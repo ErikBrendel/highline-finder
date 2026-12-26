@@ -35,9 +35,14 @@ export async function blitGeoTiff(
   const { fromArrayBuffer } = await import('geotiff')
   const tiff = await fromArrayBuffer(bytes)
   const img = await tiff.getImage()
-  const [ox, oy] = img.getOrigin()
+  const [east, north] = img.getOrigin()
   const [rx] = img.getResolution()
   const srcRes = Math.abs(rx)
+  // Baden-Württemberg gives the middle of its first cell as the corner, and Bremen writes the zone
+  // in front of its eastings.
+  const offCorner = srcRes === 1 && east % 1 === 0.5 ? 0.5 : 0
+  const ox = (east % 1e6) - offCorner
+  const oy = north + offCorner
   const w = img.getWidth()
   const h = img.getHeight()
 

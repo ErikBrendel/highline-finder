@@ -514,7 +514,7 @@ export function ProfileChart({
         </>
       )}
 
-      {tightest && (
+      {tightest && Number.isFinite(c.clearanceMin) && (
         <>
           <line
             x1={x(tightest.d)} x2={x(tightest.d)} y1={y(tightest.line)} y2={y(tightest.groundMax)}

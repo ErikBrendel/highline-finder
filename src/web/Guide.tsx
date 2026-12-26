@@ -123,9 +123,10 @@ const PlannerGuide = () => (
         which can be metres off.
       </li>
       <li>
-        Buildings in Brandenburg and Saxony, from their 3D city models: there a roof counts as
-        ground you can anchor on, at the height the survey measured it. Elsewhere a roof reads as trees where the
-        canopy is measured, and is not seen at all where it is estimated.
+        Buildings, from the 3D city models of Brandenburg and Saxony and from OpenStreetMap
+        elsewhere. A roof counts as ground you can anchor on, at the height the survey measured it.
+        Where the canopy is only estimated, that height is OpenStreetMap&rsquo;s or a guess, and the
+        line says so.
       </li>
       <li>How much there is to measure against differs by state:</li>
     </ul>
@@ -146,8 +147,8 @@ const MapGuide = ({ regions }: { regions: Region[] | null }) => (
     <ul>
       <li>
         Terrain and canopy, published free and open by the state surveys, or estimated from Meta and
-        WRI&rsquo;s satellite canopy map where a state&rsquo;s cannot be read. Buildings in
-        Brandenburg and Saxony, from their 3D city models.
+        WRI&rsquo;s satellite canopy map where a state&rsquo;s cannot be read. Buildings from
+        the 3D city models of Brandenburg and Saxony, and from OpenStreetMap elsewhere.
       </li>
       <li>
         Anywhere in Germany you can place two anchors by hand and have the span measured against

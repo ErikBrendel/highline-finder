@@ -6,14 +6,9 @@ this file's history up to commit `6aa8f96`.
 
 ## Planner
 
-- **Measured trees in more states.** The biggest gap: outside Brandenburg, Berlin, North
-  Rhine-Westphalia, Mecklenburg-Vorpommern, Saxony-Anhalt and Saxony, tree heights are only estimated from
-  a satellite map. Find-a-Line (see [related-work.md](related-work.md)) reads a 1 m surface model in
-  every state but Schleswig-Holstein and Thuringia, so its source list is the place to start. Unchecked:
-  whether a browser may read those services, or only the proxy.
-- **Buildings in more states.** Only Brandenburg and Saxony have a city model wired up. Elsewhere
-  OpenStreetMap could say where a roof is, for example from OpenFreeMap's vector tiles, and the surface
-  model how high. OpenStreetMap's own heights are often missing or guessed.
+- **Measured trees in Thuringia and Schleswig-Holstein**, the last two states where they are estimated.
+  Thuringia's download server was down when the others were added. Schleswig-Holstein publishes only files
+  far too large to read for one line; easygeodata.de has both states prepared, but asks for permission first.
 - **Aerial photos for Hamburg, Hesse and Mecklenburg-Vorpommern.** The Editor Layer Index
   (<https://osmlab.github.io/editor-layer-index/imagery.geojson>, 7 MB) lists services by area.
   Mecklenburg-Vorpommern's own service prints its credit into every tile, so it needs another source.
@@ -39,9 +34,10 @@ this file's history up to commit `6aa8f96`.
 
 ## Slackmap
 
-slackmap.com is the ISA's world map, with 897 lines in Germany. Its data is static GeoJSON any browser may
-read (`data.slackmap.com/geojson/lines/all.geojson`), but **no licence is stated for it**. Ask the ISA
-before building any of this:
+slackmap.com is the ISA's world map, with 897 lines in Germany. Its data
+(`data.slackmap.com/geojson/lines/all.geojson`) was open to anyone until it began answering 403 in December
+2026, which also stops `npm run slackmap`, and **no licence is stated for it**. Ask the ISA before building
+any of this:
 
 - **Show the known lines on our map.** The cheapest of the three.
 - **Offer our profile view for their lines.** They have no elevation data, and a link is enough.

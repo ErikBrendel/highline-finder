@@ -38,6 +38,11 @@ export function toUtm32(lat: number, lon: number): [number, number] {
   return [e, n]
 }
 
+export function utm32ToWgs84(e: number, n: number): { lat: number; lon: number } {
+  const [lon, lat] = proj4(UTM32, 'EPSG:4326', [e, n])
+  return { lat, lon }
+}
+
 /**
  * A coordinate mapping, sampled coarsely and interpolated between.
  *

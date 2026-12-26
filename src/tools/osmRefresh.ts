@@ -6,6 +6,7 @@ import { waterKind } from '../shared/water-tags.js'
 import { BLOCK, blockKeysFor, encodeBlock, type OsmFeature, type OsmKind } from '../shared/osmBlocks.js'
 import { MEMBER_WAY, readNodes, readWaysAndRelations, type PbfWay } from './osmPbf.js'
 import { ensureExtract, extractPath } from './extract.js'
+import { IdList, indexOf, stitch } from './osmGeometry.js'
 
 /**
  * Rebuilds the roads and water this project ships with itself, from an OpenStreetMap extract.
@@ -39,47 +40,6 @@ const OUT = new URL('../../data/osm/', import.meta.url).pathname
 const STATE = 'germany'
 const PBF = extractPath(STATE)
 
-/**
- * Node ids, gathered with repeats and then sorted and made unique.
- *
- * Typed rather than a Set: V8 caps a Set at 2^24 entries and Germany's roads and water refer to
- * well over a hundred million nodes.
- */
-class IdList {
-  private ids = new Float64Array(1 << 20)
-  private n = 0
-
-  push(id: number): void {
-    if (this.n === this.ids.length) {
-      const grown = new Float64Array(this.n * 2)
-      grown.set(this.ids)
-      this.ids = grown
-    }
-    this.ids[this.n++] = id
-  }
-
-  sortedUnique(): Float64Array {
-    const s = this.ids.subarray(0, this.n).sort()
-    let w = 0
-    for (let i = 0; i < s.length; i++) if (w === 0 || s[i] !== s[w - 1]) s[w++] = s[i]!
-    this.ids = new Float64Array(0)
-    return s.slice(0, w)
-  }
-}
-
-function indexOf(sorted: Float64Array, id: number): number {
-  let lo = 0
-  let hi = sorted.length - 1
-  while (lo <= hi) {
-    const mid = (lo + hi) >>> 1
-    const v = sorted[mid]!
-    if (v === id) return mid
-    if (v < id) lo = mid + 1
-    else hi = mid - 1
-  }
-  return -1
-}
-
 /** A way we intend to keep, with its classification already decided. */
 interface Kept {
   kind: OsmKind
@@ -103,60 +63,6 @@ function keep(w: PbfWay): Kept | null {
   if (w.tags.tunnel && w.tags.tunnel !== 'no') return null
   const water = waterKind(w.tags)
   return water ? { kind: water, name: water, half: 0, bridge: false, refs: w.refs } : null
-}
-
-/**
- * Stitches a multipolygon's outer member ways into closed rings.
- *
- * A big lake or a river is a relation whose outline is split across several ways that only form a
- * ring once joined end to end, and in no particular order or direction. Emitting them separately --
- * which is what the Overpass code did -- gives open polylines, and a point-in-polygon test on an
- * open polyline answers nonsense. Anything that will not close is dropped and counted.
- */
-function stitch(parts: number[][]): { rings: number[][]; dropped: number } {
-  const open = parts.filter((p) => p.length >= 4)
-  const rings: number[][] = []
-  let dropped = 0
-  const endsMatch = (a: number[], b: number[]) =>
-    Math.abs(a[a.length - 2]! - b[0]!) < 0.5 && Math.abs(a[a.length - 1]! - b[1]!) < 0.5
-
-  /** Attaches whichever remaining part continues this chain, in either direction. */
-  const extend = (ring: number[]): number[] | null => {
-    for (let i = 0; i < open.length; i++) {
-      const forward = endsMatch(ring, open[i]!)
-      if (!forward && !endsMatch(ring, reverse(open[i]!))) continue
-      const next = forward ? open[i]! : reverse(open[i]!)
-      open.splice(i, 1)
-      return ring.concat(next.slice(2))
-    }
-    return null
-  }
-
-  while (open.length) {
-    let ring = open.pop()!
-    while (!endsMatch(ring, ring)) {
-      const grown = extend(ring)
-      if (grown) {
-        ring = grown
-        continue
-      }
-      // Nothing continues this end. The seed was in the middle of the ring as often as not, so the
-      // rest of it attaches at the *front* -- turn the chain around and keep going from there.
-      // Only when neither end takes anything is the ring genuinely unfinishable.
-      const flipped = extend(reverse(ring))
-      if (!flipped) break
-      ring = flipped
-    }
-    if (endsMatch(ring, ring)) rings.push(ring)
-    else dropped++
-  }
-  return { rings, dropped }
-}
-
-const reverse = (pts: number[]): number[] => {
-  const out: number[] = []
-  for (let i = pts.length - 2; i >= 0; i -= 2) out.push(pts[i]!, pts[i + 1]!)
-  return out
 }
 
 async function main(): Promise<void> {

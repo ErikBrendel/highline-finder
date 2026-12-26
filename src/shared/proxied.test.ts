@@ -19,6 +19,14 @@ describe('upstream', () => {
     )
     expect(upstream(`/st${st}Other${window}`)).toBeNull()
     expect(upstream('/sn/public.php/dav/files/S6wwnFwX7882sZm/dgm1_33408_5652_2_sn_tiff.zip')).toBeNull()
+    const he = '/raster/dom1/ows?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=dom1&FORMAT=image/tiff'
+    expect(upstream(`/he${he}&SUBSET=E(483000,483272)&SUBSET=N(5628000,5628272)`)).toBe(
+      `https://inspire-hessen.de${he}&SUBSET=E(483000,483272)&SUBSET=N(5628000,5628272)`,
+    )
+    expect(upstream(`/he${he}`)).toBeNull()
+    expect(upstream('/by/a/dom20/DOM/32650_5480_20_DOM.tif')).toBe(
+      'https://download1.bayernwolke.de/a/dom20/DOM/32650_5480_20_DOM.tif',
+    )
     expect(upstream('/chm/forests/v2/../../secret')).toBeNull()
     expect(upstream('/constructor/x')).toBeNull()
   })

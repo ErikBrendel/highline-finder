@@ -841,9 +841,9 @@ export function MapView({
        * natural whatever the urban rectangles say.
        *
        * Two layers, because the borders say two different things. Solid is a survey that answers
-       * here at full quality, canopy included -- the five states with their own coverage service.
-       * Dashed and fainter is terrain and nothing about what stands on it, which is what the other
-       * eleven get from the republisher: the same line, a weaker promise. Which states are which is
+       * here at full quality, canopy included.
+       * Dashed and fainter is terrain with an estimate of what stands on it: the same line, a
+       * weaker promise. Which states are which is
        * read off the sources rather than listed here, so it cannot drift from them.
        *
        * Loaded rather than bundled, simplified by `npm run boundaries`. A failure is left silent,

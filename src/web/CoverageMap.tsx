@@ -9,7 +9,7 @@ import { DEV_MODE } from './devMode.js'
  *
  * The guide used to say "past the outlines you can still place two anchors by hand, though with
  * less to measure it against", which is true and tells you nothing: less than what, and where does
- * it stop being worth doing? The answer differs four ways across the country and changes as
+ * it stop being worth doing? The answer differs across the country and changes as
  * services are found, so it is drawn rather than written -- and drawn from what the code does, not
  * from a list kept beside it. See integration.ts.
  *
@@ -20,9 +20,8 @@ import { DEV_MODE } from './devMode.js'
 
 const TIERS: { id: Tier; label: string; hint: string }[] = [
   { id: 'searched', label: 'Searched', hint: 'lines already found, ready to browse' },
-  { id: 'buildings', label: 'Full measurement', hint: 'ground, canopy, and roofs to anchor on' },
-  { id: 'measured', label: 'Ground and canopy', hint: 'no building outlines, a roof reads as trees' },
-  { id: 'estimated', label: 'Canopy estimated', hint: 'trees from satellite imagery, no buildings' },
+  { id: 'measured', label: 'Full measurement', hint: 'ground, canopy and roofs' },
+  { id: 'estimated', label: 'Canopy estimated', hint: 'trees from satellite imagery, roofs from OpenStreetMap' },
 ]
 
 /**
@@ -137,12 +136,9 @@ export function CoverageMap({ regions }: { regions: Region[] | null }) {
           <Row on={here.canopy === 'measured'} label="Canopy height">
             {here.canopy === 'measured' ? 'measured' : 'estimated from satellite imagery'}
           </Row>
-          <Row on={here.buildings} label="Buildings">
-            {here.buildings
-              ? 'outlines, roofs to anchor on'
-              : here.canopy === 'measured'
-                ? 'no outlines, a roof reads as trees'
-                : 'not seen at all'}
+          <Row on={here.canopy === 'measured'} label="Buildings">
+            {here.buildings === 'survey' ? "the state's 3D model" : 'outlines from OpenStreetMap'}
+            {here.canopy === 'measured' ? ', roofs measured' : ', heights often a guess'}
           </Row>
           <Row on={here.shade === 'survey'} label="Hillshade">
             {here.shade === 'survey' ? "1 m, the state's own" : '5 m, basemap.de'}

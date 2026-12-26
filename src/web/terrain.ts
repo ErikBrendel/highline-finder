@@ -3,7 +3,10 @@ import { Grid, type Pos, type Sampler } from '../shared/grid.js'
 import { growRoofs, levelFaces, rasteriseFaces, type LevelFace } from '../shared/lod1.js'
 import type { Roofs } from '../shared/anchoring.js'
 import { fetchCached } from './tileCache.js'
-import { NoData, noteAnswered, sourcesFor, type CityModel, type Source } from './sources.js'
+import { STATES, nearState } from './coverage.js'
+import { footprintsIn, rasteriseFootprints } from './footprints.js'
+import { NoData, noteAnswered, sourcesFor, type CityModel } from './sources.js'
+import { toWgs84 } from '../shared/geo.js'
 import { report } from './report.js'
 import { surfaceAt, type CellReader } from './cellSurface.js'
 import { estimateCanopy } from './canopyMap.js'
@@ -11,20 +14,20 @@ import { estimateCanopy } from './canopyMap.js'
 /**
  * Elevation on demand, for measuring user-placed lines.
  *
- * Nothing is bundled. The Brandenburg survey publishes both the terrain and the surface model as
- * WCS coverages over the whole state with open CORS, so a window is fetched for wherever the user
- * is actually working and cached in the same IndexedDB store as the basemap tiles. That is what
- * makes this survive the AOI growing: the payload depends on where you look, not on how large the
+ * Nothing is bundled. The state surveys publish the terrain and mostly the surface model as well
+ * (see sources.ts), so a window is fetched for wherever the user is actually working and cached in
+ * the same IndexedDB store as the basemap tiles. That is what makes this survive the AOI growing: the payload depends on where you look, not on how large the
  * region is. Bundling the raster instead would have cost ~939 KB per square kilometre, or roughly
  * 28 GB for Brandenburg.
  *
- * A roof counts as ground. The third layer is the LoD1 city model, rasterised into each window
+ * A roof counts as ground. The third layer is the buildings, from the survey's LoD1 city model in
+ * Brandenburg and Saxony and from OpenStreetMap's outlines elsewhere, rasterised into each window
  * alongside the two elevation ones, and where a roof covers a cell the ground sampler returns it --
  * so an anchor dropped on a building stands on the building, and a line passing over one has to
  * clear it. That is the physical truth the two elevation products cannot express on their own: the
  * terrain model is bare earth and goes straight through a house, and the surface model knows the
- * roof is there but not that it is a roof rather than a tree. Same source and same rule as the
- * pipeline, so a planned line and a found one stand on the same buildings.
+ * roof is there but not that it is a roof rather than a tree. In Brandenburg it is the same source
+ * and the same rule as the pipeline, so a planned line and a found one stand on the same buildings.
  *
  * The city model is published per 1 km tile rather than per window, which is why it is cached a
  * level up from everything else here. A tile is 5-50 KB, so a window costs at most four small
@@ -71,14 +74,16 @@ interface Window {
   roof: Grid
   /** 1 where a roof cell is facade the surface model saw from above (see `growRoofs`), NaN elsewhere. */
   facade: Grid
+  /** 1 where a roof's height is a guess, because neither a survey nor OpenStreetMap has one. */
+  assumed: Grid
   /** Where the surface came from. See {@link Canopy}. */
   canopy: Canopy
 }
 
 /**
  * How much is known about what stands on the ground: a survey's surface model, the canopy map's
- * estimate on top of the terrain, or nothing -- the surface copied from the terrain, so the canopy
- * figures describe bare earth.
+ * estimate on top of the terrain for at least part of it, or nothing -- the surface copied from the
+ * terrain, so the canopy figures describe bare earth.
  */
 export type Canopy = 'measured' | 'estimated' | 'none'
 
@@ -182,14 +187,30 @@ async function loadRoofs(model: CityModel, e0: number, n0: number, into: Grid): 
   for (const faces of await Promise.all(tiles.map(facesFor))) rasteriseFaces(faces, into)
 }
 
+/** How much of a window may lack a value before another source is asked for the rest. */
+const HOLES = 0.01
+
 /**
- * One window, from the first source that will answer for it.
+ * Whether OpenStreetMap is needed for a window's buildings: everywhere but well inside a state whose
+ * city model was read. A model stops at its state's border, and Berlin has none in Brandenburg's.
+ */
+function needsFootprints(models: CityModel[], e: number, n: number): boolean {
+  const { lat, lon } = toWgs84(e, n)
+  const modelled = models.flatMap((m) => m.states)
+  if (!modelled.some((name) => nearState(name, lon, lat, 0))) return true
+  // The outlines are cut at 2.5 km, so nearer to a neighbour than that nobody can say whose it is.
+  return STATES.some((s) => s.code !== 'DE' && !modelled.includes(s.name) && nearState(s.name, lon, lat, 3000))
+}
+
+/**
+ * One window, from as many sources as it takes to fill it.
  *
  * Sources are tried in order and a `NoData` from one is not a failure -- it is that service saying
  * this ground is not its, which is the ordinary case a few hundred metres outside a state border.
- * Only running out of sources is a failure.
+ * Across a border each survey stops at the line, so the next is asked for what the last left empty.
+ * Only running out of sources with nothing at all is a failure.
  *
- * A source without a surface model gets the canopy map's estimate on top of its terrain, and the
+ * Ground without a surface model gets the canopy map's estimate on top of its terrain, and the
  * window says so. Where even that fails, rather than carry NaN through every canopy figure, the
  * surface is set to the terrain: that reads as bare ground, which is the assumption the numbers are
  * then making, and `canopy` is what lets the panel say the numbers are making it. The hard constraint -- clearance over terrain -- is measured
@@ -199,13 +220,12 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
   const e0 = tx * WINDOW
   const n0 = ty * WINDOW
   const grid = () => Grid.filled(WINDOW, WINDOW, e0, n0 + WINDOW, 1)
-  const roof = grid()
-  const facade = grid()
+  const [ground, surface, roof, facade, assumed] = [grid(), grid(), grid(), grid(), grid()]
+  const cells = ground.data.length
 
   const mid = { e: e0 + WINDOW / 2, n: n0 + WINDOW / 2 }
-  let used: Source | null = null
-  let ground = grid()
-  let surface = grid()
+  const models: CityModel[] = []
+  let empty = cells
   let last: unknown = new Error('no elevation source covers this ground')
   for (const source of sourcesFor(mid.e, mid.n)) {
     // Fresh grids per attempt, so a source that filled half a window before giving up cannot leave
@@ -213,15 +233,19 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
     const into = { ground: grid(), surface: grid() }
     try {
       await source.load(e0, n0, WINDOW, into)
+      const before = empty
+      for (let i = 0; i < cells; i++) {
+        if (!Number.isNaN(ground.data[i]!) || Number.isNaN(into.ground.data[i]!)) continue
+        ground.data[i] = into.ground.data[i]!
+        surface.data[i] = into.surface.data[i]!
+        empty--
+      }
       // A service asked about ground outside its state does not always say so. Brandenburg's
-      // answers a window over Leipzig with a polite raster of nothing, and a raster of nothing is
-      // indistinguishable from a decline -- so it is treated as one, and the next source is asked.
-      if (!into.ground.data.some(Number.isFinite)) throw new NoData(`${source.id} holds nothing here`)
-      ground = into.ground
-      surface = into.surface
-      used = source
-      noteAnswered(mid.e, mid.n, source)
-      break
+      // answers a window over Leipzig with a polite raster of nothing.
+      if (empty === before) throw new NoData(`${source.id} holds nothing here`)
+      if (before === cells) noteAnswered(mid.e, mid.n, source)
+      if (source.cityModel) models.push(source.cityModel)
+      if (empty <= cells * HOLES) break
     } catch (e) {
       last = e
       if (!(e instanceof NoData)) {
@@ -229,29 +253,56 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
       }
     }
   }
-  if (!used) throw last
+  if (empty === cells) throw last
+
+  const bare = (i: number) => Number.isNaN(surface.data[i]!) && !Number.isNaN(ground.data[i]!)
+  const unseen = surface.data.reduce((sum, _, i) => sum + (bare(i) ? 1 : 0), 0)
+  const estimated = grid()
   let canopy: Canopy = 'measured'
-  if (!used.hasSurface) {
-    surface.data.set(ground.data)
-    canopy = await estimateCanopy(ground, surface).then(
+  if (unseen > cells * HOLES) {
+    canopy = await estimateCanopy(ground, estimated).then(
       () => 'estimated' as const,
       (e: unknown) => {
         report(`estimating the canopy in the window at ${e0},${n0}`, e)
-        surface.data.set(ground.data)
+        estimated.data.set(ground.data)
         return 'none' as const
       },
     )
+    for (let i = 0; i < cells; i++) {
+      if (bare(i)) surface.data[i] = estimated.data[i]!
+      else estimated.data[i] = NaN
+    }
   }
 
-  // Separately, after, and caught: an outage on the city model must cost the buildings, never the
-  // elevation. The roof grid starts all NaN, which is the same answer as open ground. Only asked of
-  // a source with a city model -- of any other it would be a 404 per tile.
-  if (used.cityModel) {
-    await loadRoofs(used.cityModel, e0, n0, roof).then(() => growRoofs(roof, surface, ground, facade)).catch((e: unknown) =>
-      report(`rasterising buildings into the window at ${e0},${n0}`, e),
-    )
+  // Separately, after, and caught: an outage on the buildings must cost the buildings, never the
+  // elevation. The roof grid starts all NaN, which is the same answer as open ground.
+  try {
+    for (const model of models) await loadRoofs(model, e0, n0, roof)
+    if (needsFootprints(models, mid.e, mid.n)) {
+      rasteriseFootprints(await footprintsIn(e0, n0, WINDOW), ground, roof, assumed)
+    }
+    for (let i = 0; i < cells; i++) {
+      // Satellites see trees and no houses, so where the canopy is estimated the roof is the surface.
+      if (Number.isNaN(estimated.data[i]!)) assumed.data[i] = NaN
+      else if (!Number.isNaN(roof.data[i]!)) surface.data[i] = roof.data[i]!
+    }
+    if (canopy === 'measured') growRoofs(roof, surface, ground, facade)
+  } catch (e) {
+    report(`rasterising buildings into the window at ${e0},${n0}`, e)
   }
-  loaded.set(keyOf(tx, ty), { ground, surface, roof, facade, canopy })
+  loaded.set(keyOf(tx, ty), { ground, surface, roof, facade, assumed, canopy })
+}
+
+/** Whether a line passes over or stands on a building whose height is a guess. */
+export function assumedRoofAlong(a: Pos, b: Pos): boolean {
+  const steps = Math.ceil(Math.hypot(b.e - a.e, b.n - a.n))
+  for (let i = 0; i <= steps; i++) {
+    const t = i / Math.max(1, steps)
+    const e = a.e + (b.e - a.e) * t
+    const n = a.n + (b.n - a.n) * t
+    if (loaded.get(keyOf(colAt(e), rowAt(n)))?.assumed.nearest(e, n) === 1) return true
+  }
+  return false
 }
 
 /**

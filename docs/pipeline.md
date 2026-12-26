@@ -70,7 +70,8 @@ read the same blocks, so a found and a planned line cannot disagree about a road
 
 ```bash
 npm run osm -- --fresh          # download a new Geofabrik extract (4.7 GB), rebuild data/osm/
-npm run osm:upload              # upload under a new version, then switch the index to it
+npm run osm:buildings           # building outlines, for the planner only
+npm run osm:upload              # upload both under a new version, then switch their index to it
 npm run osm:upload -- --prune   # next time: drop all but the newest two versions
 ```
 

@@ -10,6 +10,7 @@ import {
   SHADE_SURVEYS,
 } from './surveys.js'
 import { integration } from './integration.js'
+import { SOURCES, brandenburg } from './sources.js'
 import { CANOPY_MAP_ATTRIBUTION } from './canopyMap.js'
 
 /**
@@ -20,6 +21,11 @@ import { CANOPY_MAP_ATTRIBUTION } from './canopyMap.js'
 const OSM_ATTR = '&copy; OpenStreetMap contributors (ODbL)'
 /** Every survey whose imagery can appear in a stacked basemap, since any of them may be on screen. */
 const BASEMAP_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS, FEDERAL_SHADE, ...SHADE_SURVEYS])
+
+/** The surveys the heights come from, except Brandenburg's, whose credit is the basemap's own. */
+const ELEVATION_ATTR = `Heights: ${SOURCES.filter((s) => s !== brandenburg)
+  .map((s) => s.attribution)
+  .join(' &middot; ')}`
 
 /**
  * Attribution for the data behind the measurements, shown whatever basemap is on.
@@ -34,7 +40,7 @@ const BASEMAP_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS, FEDERAL_SHADE, ...S
  * whatever the basemap is, and they are VG250 -- the survey's own boundary dataset. See
  * `npm run boundaries`.
  */
-export const DATA_ATTRIBUTION = [LGB_ATTR, OSM_ATTR, BKG_ATTR, CANOPY_MAP_ATTRIBUTION]
+export const DATA_ATTRIBUTION = [LGB_ATTR, OSM_ATTR, BKG_ATTR, CANOPY_MAP_ATTRIBUTION, ELEVATION_ATTR]
 /**
  * The relief, with the flat-ground grey underneath it.
  *
@@ -61,7 +67,7 @@ const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
  * a state that gains or loses a service changes both at once. See integration.ts.
  */
 export const CANOPY_STATES = integration(null)
-  .filter((f) => f.canopy)
+  .filter((f) => f.canopy === 'measured')
   .map((f) => f.name)
 
 /** The three maps the slider is labelled with, and which its whole numbers land on. */

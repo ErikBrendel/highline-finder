@@ -33,7 +33,7 @@ import { toUtm33 } from '../shared/geo.js'
 import { PLANNED_ID, planLine, type PlannedLine, type RigHeights } from '../shared/plan.js'
 import {
   DRAG_LOOKAHEAD, ensureTerrain, fetchingWindows, groundSampler, onBuilding, onWindowActivity,
-  roofs, canopyAlong, surfaceSampler, type Canopy,
+  roofs, assumedRoofAlong, canopyAlong, surfaceSampler, type Canopy,
 } from './terrain.js'
 import { sourceFor } from './sources.js'
 import { coverAlong, coverFailed, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
@@ -1132,7 +1132,7 @@ export function App() {
     // saying only "nothing here" would send someone away from a tool that would have answered them.
     const [e, n] = toUtm33((view[0] + view[2]) / 2, (view[1] + view[3]) / 2)
     const source = sourceFor(e, n)
-    // What will be measured here, said before the measurement rather than after it. The three
+    // What will be measured here, said before the measurement rather than after it. The
     // tiers the guide's coverage map draws are the same question, and the guide is shut by the
     // time anyone has panned this far.
     if (!source) return { where: 'nothing' as const, surface: false }
@@ -1317,6 +1317,11 @@ export function App() {
         : canopyOver(shownEnds.a, shownEnds.b, selected!.length, params),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shownEnds, params, terrainVersion],
+  )
+  const assumedRoof = useMemo(
+    () => !!shownEnds && assumedRoofAlong(shownEnds.a, shownEnds.b),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shownEnds, terrainVersion],
   )
 
   /**
@@ -1797,8 +1802,7 @@ export function App() {
                   ) : (
                     <>
                       <b>Canopy estimated here:</b> the trees come from a satellite canopy map that
-                      can be metres off, and there are no buildings in it &mdash; a roof would
-                      measure as the ground under it.
+                      can be metres off, and buildings are as high as OpenStreetMap says.
                     </>
                   )}
                 </>
@@ -1835,6 +1839,7 @@ export function App() {
               failed={terrainFailed}
               fetching={fetchingElevation}
               canopy={canopy}
+              assumedRoof={assumedRoof}
               sag={sagPct !== null ? { pct: sagPct, floor: SAG_MIN_PCT } : null}
               onSag={setSagPct}
               full={full}

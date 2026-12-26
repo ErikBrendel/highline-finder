@@ -29,10 +29,9 @@ describe('integration', () => {
   })
 
   it('reads canopy off the source that actually answers there', () => {
-    // The five surveys with a surface model, and one of the eleven without.
-    for (const code of ['BB', 'BE', 'ST', 'NW', 'MV', 'SN']) expect(byCode(code).canopy).toBe('measured')
-    expect(byCode('BY').canopy).toBe('estimated')
-    expect(byCode('BY').ground).toBe('shared')
+    const estimated = integration(null).filter((f) => f.canopy === 'estimated')
+    expect(estimated.map((f) => f.code).sort()).toEqual(['SH', 'TH'])
+    expect(byCode('SH').ground).toBe('shared')
   })
 
   /** Berlin is a hole in Brandenburg's outline, and the same survey holds both. */
@@ -52,19 +51,21 @@ describe('integration', () => {
     const own = integration(null)
       .filter((f) => f.ground === 'survey')
       .map((f) => f.code)
-    expect(own.sort()).toEqual(['BB', 'BE', 'MV', 'NW', 'SN', 'ST'])
+    expect(own.sort()).toEqual(['BB', 'BE', 'HE', 'MV', 'NI', 'NW', 'SN', 'ST'])
   })
 
-  it('ranks searched above buildings above measured above estimated', () => {
+  it('ranks searched above measured above estimated', () => {
     // Without the dataset Brandenburg is only as good as its survey makes it; lines are what
     // lift it, and they are the one fact here that does not come from a service.
-    expect(tierOf(byCode('BB'))).toBe('buildings')
+    expect(tierOf(byCode('BB'))).toBe('measured')
     const searched = integration(new Set(['Brandenburg']))
     expect(tierOf(searched.find((f) => f.code === 'BB')!)).toBe('searched')
-    expect(tierOf(byCode('SN'))).toBe('buildings')
-    expect(tierOf(byCode('BE'))).toBe('measured')
-    expect(tierOf(byCode('NW'))).toBe('measured')
-    expect(tierOf(byCode('BY'))).toBe('estimated')
+    expect(tierOf(byCode('SH'))).toBe('estimated')
+  })
+
+  it('takes buildings from a city model only in the states it covers', () => {
+    expect(byCode('BB').buildings).toBe('survey')
+    expect(byCode('BE').buildings).toBe('osm')
   })
 })
 
@@ -100,7 +101,7 @@ describe('boundaries.json', () => {
   })
 
   it('has a border to draw solid for every state whose canopy is measured', () => {
-    for (const f of integration(null).filter((f) => f.canopy)) expect(drawn).toContain(f.name)
+    for (const f of integration(null).filter((f) => f.canopy === 'measured')) expect(drawn).toContain(f.name)
   })
 })
 

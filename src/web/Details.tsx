@@ -5,6 +5,7 @@ import { DEV_MODE } from './devMode.js'
 import { TRUNK_FRACTION, rigMeans, rigRange, type Standing } from '../shared/anchoring.js'
 import type { Cover } from './landcover.js'
 import type { Canopy } from './terrain.js'
+import { ASSUMED_HEIGHT } from './footprints.js'
 import { ProfileChart, type Wings } from './ProfileChart.js'
 import { CHART_NARROW, CHART_WIDE } from './profileShape.js'
 import { FallDepthSlider } from './FallDepth.js'
@@ -215,6 +216,8 @@ interface Props {
    * ground, so the canopy figures describe a bare field. Either is only acceptable while it is said.
    */
   canopy: Canopy
+  /** Whether a building under the line has a guessed height. See footprints.ts. */
+  assumedRoof: boolean
   /**
    * The sag every line is measured at, and the lowest it may go.
    *
@@ -271,7 +274,7 @@ const KEEP_VISIBLE = 40
 
 export function Details({
   c, profile, wings, cover, params, roadState, onRoof, planned, at, failed, fetching,
-  canopy, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
+  canopy, assumedRoof, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
   rig, onRig, onFlip, guideOpen, onClose, keep, editable, holding, companions, onCompanion,
 }: Props) {
   /**
@@ -733,7 +736,7 @@ export function Details({
                 {canopy === 'measured' ? 'canopy (surface model)' : 'canopy (estimated, Meta/WRI)'}
               </span>
             )}
-            <span><i style={{ background: 'var(--building)' }} />building, counted as ground (LoD1 footprint, surface-model roof; Brandenburg and Saxony)</span>
+            <span><i style={{ background: 'var(--building)' }} />building, counted as ground</span>
             <span><i style={{ background: 'var(--water)' }} />water (OSM)</span>
             <span><i style={{ background: 'var(--road)' }} />road or rail crossed (OSM)</span>
             <span><i className="dashed" style={{ borderColor: 'var(--road)' }} />clearance required</span>
@@ -791,9 +794,8 @@ export function Details({
             <b>Canopy estimated, not measured</b>
             <div>
               No surface model for this ground can be read, so the trees come from Meta and
-              WRI&rsquo;s satellite canopy map: <strong>clearance and exposure are exact, the canopy
-              figures can be metres off</strong>. Buildings are not in it &mdash; an anchor on a roof
-              here is measured at the height of the ground beneath it.
+              WRI&rsquo;s satellite canopy map: <strong>clearance over open ground is exact, the canopy
+              figures can be metres off</strong>. Buildings here are as high as OpenStreetMap says.
             </div>
           </div>
         )}
@@ -803,9 +805,18 @@ export function Details({
             <div>
               Neither a survey&rsquo;s surface model nor the canopy map could be read here. The
               terrain is real and the canopy is not: this line is measured as though the ground were bare, so{' '}
-              <strong>clearance and exposure are exact and the canopy figures are empty</strong>.
-              Nor is there a building model &mdash; an anchor on a roof here is measured at the height
-              of the ground beneath it. Trees, walls and anything else standing are yours to check.
+              <strong>clearance over open ground is exact and the canopy figures are empty</strong>.
+              Buildings here are as high as OpenStreetMap says. Trees, walls and anything else standing are yours to check.
+            </div>
+          </div>
+        )}
+        {assumedRoof && (
+          <div className="violations" data-tone="wait">
+            <b>Height of a building unknown</b>
+            <div>
+              This line crosses or stands on a building whose height is in no source.{' '}
+              <strong>It is taken as {ASSUMED_HEIGHT} m high, which is a guess</strong>: check it
+              yourself before believing any figure near it.
             </div>
           </div>
         )}

@@ -1,6 +1,7 @@
 import type { Pos } from '../shared/grid.js'
 import { RoadIndex } from '../shared/roads.js'
 import { blockKeysFor, decodeBlock, splitFeatures, type Water } from '../shared/osmBlocks.js'
+import { blockIndex } from './blockIndex.js'
 import { osmUrl } from './hosts.js'
 import type { Roads } from '../shared/scene.js'
 import { WaterMask, type WaterCover } from '../shared/water.js'
@@ -15,7 +16,7 @@ import { report } from './report.js'
  * grain silo are the same measurement, and without a second source the app has to call both
  * "canopy". Two sources fix that, and they live in different places for a reason:
  *
- *   buildings -- the LoD1 city model. Loaded with the elevation in terrain.ts, because a roof is
+ *   buildings -- a city model or OpenStreetMap's outlines. Loaded with the elevation in terrain.ts, because a roof is
  *     not decoration: it is what an anchor stands on and what a line has to clear. This module only
  *     reads the result back for drawing.
  *
@@ -43,40 +44,9 @@ interface Block {
 /** Decoded blocks, and the ones still arriving. A block is fetched once per session. */
 const held = new Map<string, Block>()
 const loading = new Map<string, Promise<void>>()
+const index = blockIndex('')
 /** Blocks that would not load, until a corridor asks for them again. */
 const failed = new Set<string>()
-
-/**
- * Which blocks the build produced, and under which version they are published.
- *
- * Without it a block that is missing because the deployment is broken and a block that is missing
- * because there is nothing in those eight kilometres are the same silence -- and the first of those
- * would quietly stop the planner asking for height over roads. With it, absent from the index means
- * empty and present-but-unfetchable means broken, which is worth saying out loud.
- *
- * Fetched past every cache, unlike the blocks: the index is what moves to a new build, and a block
- * URL carries its version, so a stored block can never be read under another build's index.
- */
-interface Built {
-  version: string
-  blocks: Set<string>
-}
-let index: Promise<Built> | null = null
-
-function blockIndex(): Promise<Built> {
-  index ??= fetch(osmUrl('index.json'), { cache: 'no-cache' })
-    .then(async (res) => {
-      if (!res.ok) throw new Error(`${res.status} for the OSM block index`)
-      const parsed = (await res.json()) as { version: string; blocks: string[] }
-      return { version: parsed.version, blocks: new Set(parsed.blocks) }
-    })
-    .catch((e: unknown) => {
-      // Asked again by the next block, rather than every block failing for the rest of the session.
-      index = null
-      throw e
-    })
-  return index
-}
 
 /**
  * Ways already taken from some block, so one lying across a boundary is indexed once.
@@ -133,7 +103,7 @@ const EMPTY: Block = { roads: new RoadIndex(), water: { rings: [], islands: [] }
 function load(key: string): Promise<void> {
   let job = loading.get(key)
   if (job) return job
-  job = blockIndex()
+  job = index()
     .then(async ({ version, blocks }) => {
       if (!blocks.has(key)) {
         held.set(key, EMPTY)

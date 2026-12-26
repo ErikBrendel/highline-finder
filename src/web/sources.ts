@@ -1,10 +1,13 @@
 import { unzipSync } from 'fflate'
-import { Grid } from '../shared/grid.js'
+import type { Grid } from '../shared/grid.js'
 import { blitGeoTiff } from '../shared/geotiff.js'
-import { latticeProjector, tilesForBounds, toUtm32, toWgs84, zoneOf } from '../shared/geo.js'
-import { fetchCached, readCached, writeCached } from './tileCache.js'
-import { proxied, reachable } from './hosts.js'
+import { tilesForBounds, toWgs84, utm32ToWgs84, zoneOf } from '../shared/geo.js'
+import { fromArchive } from './archive.js'
+import { readCached, writeCached } from './tileCache.js'
+import { proxied } from './hosts.js'
 import { nearState } from './coverage.js'
+import type { GeoTIFFImage } from 'geotiff'
+import { fetchIfThere, partLayer, remoteImage, tileLayer, wcsLayer, type Layer } from './layers.js'
 
 /**
  * Where the elevation under a hand-planned line comes from.
@@ -38,6 +41,8 @@ export interface Source {
   attribution: string
   /** Whether it offers the surface model as well as the terrain. */
   hasSurface: boolean
+  /** Whether the terrain comes from the survey itself rather than from the republisher. */
+  ownGround: boolean
   /** Whether it can be asked about this point at all, in EPSG:25833 metres. */
   covers(e: number, n: number): boolean
   /**
@@ -64,11 +69,11 @@ export class NoData extends Error {}
 
 /* ------------------------------------------------------------------------------ survey services */
 
-interface WcsSpec {
+interface SurveySpec {
   id: string
   attribution: string
   /**
-   * The states whose outlines bound this service, as named in states.json.
+   * The states whose outlines bound this survey, as named in states.json.
    *
    * A rough polygon rather than a box, because the boxes overlap badly: Brandenburg's takes in a
    * corner of Saxony-Anhalt, so a window over Halle was offered to Brandenburg first and declined
@@ -79,129 +84,28 @@ interface WcsSpec {
    * the city from the service that holds it.
    */
   states: string[]
-  /** Full URL of each coverage, up to but not including the query string. */
-  ground: { url: string; coverage: string }
-  surface?: { url: string; coverage: string }
-  /** The zone this service publishes in. 32 means every window has to be carried across. */
-  zone: 32 | 33
+  /** Republished where the survey's own is out of a browser's reach: then hoehendaten.de has it. */
+  ground: Layer | 'republished'
+  surface: Layer
   cityModel?: CityModel
 }
 
-/**
- * A WCS 2.0 coverage, asked one window at a time.
- *
- * The differences between services are all in the spec above, and there are only two that need
- * code. One is the projection: a service in zone 32 is asked for the box its own numbers put this
- * window in, and every cell of the window is then asked where in the answer it came from. The other
- * is the envelope -- some servers return the raster alone and some wrap it in a `multipart/related`
- * message beside a GML description of it -- which is why the reply is cut at the TIFF header rather
- * than trusted to be one.
- */
-function wcsSource(spec: WcsSpec): Source {
-  const query = (coverage: string, box: [number, number, number, number]) =>
-    `?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${coverage}&FORMAT=image/tiff` +
-    `&SUBSET=x(${box[0].toFixed(0)},${box[2].toFixed(0)})` +
-    `&SUBSET=y(${box[1].toFixed(0)},${box[3].toFixed(0)})`
-
-  return {
-    id: spec.id,
-    attribution: spec.attribution,
-    hasSurface: !!spec.surface,
-    cityModel: spec.cityModel,
-    covers(e, n) {
-      const { lat, lon } = toWgs84(e, n)
-      return spec.states.some((name) => nearState(name, lon, lat))
-    },
-    async load(e0, n0, size, into) {
-      const project = spec.zone === 33 ? undefined : toZone32(e0, n0, size)
-      const box = project ? boxIn32(e0, n0, size) : ([e0, n0, e0 + size, n0 + size] as const)
-      const layers = [
-        [spec.ground, into.ground],
-        ...(spec.surface ? [[spec.surface, into.surface] as const] : []),
-      ] as const
-      await Promise.all(
-        layers.map(async ([layer, dest]) => {
-          const url = reachable(
-            `${layer.url}${query(layer.coverage, [box[0], box[1], box[2], box[3]])}`,
-          )
-          // A box is a hint about where a service answers; the service is the authority. Asked
-          // about ground just outside its state it says so -- as a 404, or as an exception report
-          // where a raster should be -- and that is this source declining rather than failing.
-          const bytes = await fetchCached(url).catch((e: unknown) => {
-            throw /\b40[0-9]\b/.test(String(e)) ? new NoData(String(e)) : e
-          })
-          // A reply that survives `tiffIn` but will not decode is the same kind of no: a coverage
-          // server handed back something that is not the raster it promised, and the next source
-          // is a better answer than an error about DataView offsets.
-          await blitGeoTiff(tiffIn(bytes), dest, project).catch((e: unknown) => {
-            throw new NoData(`unreadable coverage from ${spec.id}: ${String(e).slice(0, 80)}`)
-          })
-        }),
-      )
-    },
-  }
-}
-
-/**
- * The raster inside whatever the server wrapped it in.
- *
- * A bare `image/tiff` body starts with the header and this finds it at nought. A
- * `multipart/related` one carries a GML part first, and cutting at the header is both simpler and
- * more robust than parsing MIME for a boundary the server chose.
- */
-function tiffIn(bytes: ArrayBuffer): ArrayBuffer {
-  const view = new Uint8Array(bytes)
-  // An exception report is a service saying no in XML. Recognised before anything is decoded,
-  // because what follows would otherwise run off the end of a reply that holds no raster and raise
-  // a decoding error, which reads as this app being broken rather than as that answer.
-  const head = new TextDecoder().decode(view.subarray(0, 2048))
-  if (/ExceptionReport|ServiceException/.test(head)) {
-    throw new NoData(/<[^>]*Exception[^>]*>([^<]{0,160})/.exec(head)?.[1]?.trim() || 'declined')
-  }
-  for (let i = 0; i + 3 < Math.min(view.length, 1 << 16); i++) {
-    const le = view[i] === 0x49 && view[i + 1] === 0x49 && view[i + 2] === 0x2a && view[i + 3] === 0
-    const be = view[i] === 0x4d && view[i + 1] === 0x4d && view[i + 2] === 0 && view[i + 3] === 0x2a
-    if (le || be) return i === 0 ? bytes : bytes.slice(i)
-  }
-  // An OGC exception report where a raster should be: the service was asked about ground it does
-  // not hold, which is a "no" and not a fault.
-  throw new NoData('no raster in the coverage reply')
-}
-
-/** Where each point of a window falls in zone 32, sampled coarsely -- see `latticeProjector`. */
-const toZone32 = (e0: number, n0: number, size: number) =>
-  latticeProjector(
-    (e, n) => {
-      const w = toWgs84(e, n)
-      return toUtm32(w.lat, w.lon)
-    },
-    e0,
-    n0,
-    size,
-  )
-
-/**
- * The zone 32 box to ask for, to be sure of covering the window once it is carried back.
- *
- * A square in one zone is a slightly turned quadrilateral in the next, so its corners are not the
- * corners of the box that holds it. All four are projected and padded, and the padding is generous
- * because asking for a few metres too much costs nothing and asking for too little leaves a strip
- * of the window unmeasured.
- */
-function boxIn32(e0: number, n0: number, size: number): [number, number, number, number] {
-  const to = toZone32(e0, n0, size)
-  const xs: number[] = []
-  const ys: number[] = []
-  for (const e of [e0, e0 + size]) {
-    for (const n of [n0, n0 + size]) {
-      const [x, y] = to(e, n)
-      xs.push(x)
-      ys.push(y)
-    }
-  }
-  const pad = 8
-  return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad]
-}
+const survey = ({ states, ground, surface, ...rest }: SurveySpec): Source => ({
+  ...rest,
+  hasSurface: true,
+  ownGround: ground !== 'republished',
+  covers(e, n) {
+    const { lat, lon } = toWgs84(e, n)
+    return states.some((name) => nearState(name, lon, lat))
+  },
+  async load(e0, n0, size, into) {
+    const held = await Promise.all([
+      (ground === 'republished' ? sharedGround : ground).fill(e0, n0, size, into.ground),
+      surface.fill(e0, n0, size, into.surface),
+    ])
+    if (!held.every(Boolean)) throw new NoData(`${rest.id} does not hold this window`)
+  },
+})
 
 const BB_LOD1 = 'https://data.geobasis-bb.de/geobasis/daten/3d_gebaeude/lod1_gml'
 
@@ -209,13 +113,12 @@ const BB_LOD1 = 'https://data.geobasis-bb.de/geobasis/daten/3d_gebaeude/lod1_gml
  * Brandenburg and Berlin: the ground the pipeline searched. The city model is Brandenburg's alone;
  * Berlin publishes its own, and asking this one about the city is a 404 per kilometre.
  */
-export const brandenburg = wcsSource({
+export const brandenburg = survey({
   id: 'bb',
   attribution: 'GeoBasis-DE/LGB, dl-de/by-2.0',
   states: ['Brandenburg', 'Berlin'],
-  ground: { url: 'https://isk.geobasis-bb.de/ows/dgm_wcs', coverage: 'bb_dgm' },
-  surface: { url: 'https://isk.geobasis-bb.de/ows/bdom_wcs', coverage: 'bb_bdom' },
-  zone: 33,
+  ground: wcsLayer({ url: 'https://isk.geobasis-bb.de/ows/dgm_wcs', coverage: 'bb_dgm', zone: 33 }),
+  surface: wcsLayer({ url: 'https://isk.geobasis-bb.de/ows/bdom_wcs', coverage: 'bb_bdom', zone: 33 }),
   cityModel: {
     states: ['Brandenburg'],
     tiles: (e0, n0, size) =>
@@ -230,19 +133,20 @@ export const brandenburg = wcsSource({
  * the case the reprojection above exists for. Its INSPIRE services are read through the proxy, since
  * they send their CORS header twice; the download portal has none at all.
  */
-export const sachsenAnhalt = wcsSource({
+export const sachsenAnhalt = survey({
   id: 'st',
   attribution: 'GeoBasis-DE/LVermGeo ST, dl-de/by-2.0',
   states: ['Sachsen-Anhalt'],
-  ground: {
+  ground: wcsLayer({
     url: proxied('st', '/ows_INSPIRE_LVermGeo_ATKIS_EL_DGM_WCS'),
     coverage: 'INSPIRE_LVermGeo_EL_DGM1',
-  },
-  surface: {
+    zone: 32,
+  }),
+  surface: wcsLayer({
     url: proxied('st', '/ows_INSPIRE_LVermGeo_ATKIS_EL_DOM_WCS'),
     coverage: 'Coverage1',
-  },
-  zone: 32,
+    zone: 32,
+  }),
 })
 
 /**
@@ -258,23 +162,21 @@ export const sachsenAnhalt = wcsSource({
  * arrived pre-differenced at twice the resolution would be a second definition of canopy to keep
  * in step with the first for no measurement gained.
  */
-export const nordrheinWestfalen = wcsSource({
+export const nordrheinWestfalen = survey({
   id: 'nw',
   attribution: 'GeoBasis-DE/NRW, dl-de/zero-2.0',
   states: ['Nordrhein-Westfalen'],
-  ground: { url: 'https://www.wcs.nrw.de/geobasis/wcs_nw_dgm', coverage: 'nw_dgm' },
-  surface: { url: 'https://www.wcs.nrw.de/geobasis/wcs_nw_dom', coverage: 'nw_dom' },
-  zone: 32,
+  ground: wcsLayer({ url: 'https://www.wcs.nrw.de/geobasis/wcs_nw_dgm', coverage: 'nw_dgm', zone: 32 }),
+  surface: wcsLayer({ url: 'https://www.wcs.nrw.de/geobasis/wcs_nw_dom', coverage: 'nw_dom', zone: 32 }),
 })
 
 /** Mecklenburg-Vorpommern, which publishes both models in zone 33 and needs no carrying across. */
-export const mecklenburgVorpommern = wcsSource({
+export const mecklenburgVorpommern = survey({
   id: 'mv',
   attribution: 'GeoBasis-DE/M-V, dl-de/by-2.0',
   states: ['Mecklenburg-Vorpommern'],
-  ground: { url: 'https://www.geodaten-mv.de/dienste/dgm_wcs', coverage: 'mv_dgm' },
-  surface: { url: 'https://www.geodaten-mv.de/dienste/dom_wcs', coverage: 'mv_dom1' },
-  zone: 33,
+  ground: wcsLayer({ url: 'https://www.geodaten-mv.de/dienste/dgm_wcs', coverage: 'mv_dgm', zone: 33 }),
+  surface: wcsLayer({ url: 'https://www.geodaten-mv.de/dienste/dom_wcs', coverage: 'mv_dom1', zone: 33 }),
 })
 
 /* ------------------------------------------------------------------------------ Saxony */
@@ -282,13 +184,26 @@ export const mecklenburgVorpommern = wcsSource({
 const SN_SHARE = { dgm1: 'JCcXyifaNdLDnxZ', dom1: 'S6wwnFwX7882sZm', lod1: 'f6p5WLkLtJFef9b' } as const
 const SN_TILE = 2000
 
-/** The lower-left corners of the 2 km tiles a window touches. */
-function snCorners(e0: number, n0: number, size: number): [number, number][] {
-  const out: [number, number][] = []
-  for (let e = Math.floor(e0 / SN_TILE) * SN_TILE; e < e0 + size; e += SN_TILE) {
-    for (let n = Math.floor(n0 / SN_TILE) * SN_TILE; n < n0 + size; n += SN_TILE) out.push([e, n])
-  }
-  return out
+const snLayer = (product: 'dgm1' | 'dom1'): Layer =>
+  tileLayer({
+    name: `sn-${product}`,
+    zone: 33,
+    side: SN_TILE,
+    read: (e, n, into) =>
+      unzipInto(
+        proxied('sn', `/public.php/dav/files/${SN_SHARE[product]}/${product}_33${e / 1000}_${n / 1000}_2_sn_tiff.zip`),
+        into,
+      ),
+  })
+
+/** Every GeoTIFF in a zipped tile. False where there is no tile by that name, past the state line. */
+async function unzipInto(url: string, into: Grid): Promise<boolean> {
+  const zip = await fetchIfThere(url)
+  if (!zip) return false
+  const files = Object.values(unzipSync(new Uint8Array(zip), { filter: (f) => f.name.endsWith('.tif') }))
+  if (!files.length) throw new Error(`no GeoTIFF in ${url}`)
+  for (const tif of files) await blitGeoTiff(tif.slice().buffer, into)
+  return true
 }
 
 /**
@@ -301,91 +216,26 @@ function snCorners(e0: number, n0: number, size: number): [number, number][] {
  * LiDAR, where Brandenburg's is 0.2 m photogrammetry: it sees through small gaps in a crown that
  * bDOM bridges, so canopy figures here run a little lower for the same wood.
  */
-export const sachsen: Source = {
+export const sachsen = survey({
   id: 'sn',
   attribution: 'GeoSN, dl-de/by-2-0',
-  hasSurface: true,
-  covers(e, n) {
-    const { lat, lon } = toWgs84(e, n)
-    return nearState('Sachsen', lon, lat)
-  },
-  async load(e0, n0, size, into) {
-    let held = false
-    for (const [e, n] of snCorners(e0, n0, size)) {
-      const [ground, surface] = await Promise.all([snTile('dgm1', e, n), snTile('dom1', e, n)])
-      if (!ground) continue
-      copyInto(ground, into.ground)
-      if (surface) copyInto(surface, into.surface)
-      held = true
-    }
-    if (!held) throw new NoData('no Saxon tile covers this window')
-  },
+  states: ['Sachsen'],
+  ground: snLayer('dgm1'),
+  surface: snLayer('dom1'),
   // Same tiling. A city tile is about 1 MB zipped and 24 MB of GML, which parses in a tenth of a second.
   cityModel: {
     states: ['Sachsen'],
-    tiles: (e0, n0, size) =>
-      snCorners(e0, n0, size).map(([e, n]) =>
-        proxied('sn', `/public.php/dav/files/${SN_SHARE.lod1}/lod1_33${e / 1000}_${n / 1000}_2_sn_citygml.zip`),
-      ),
+    tiles(e0, n0, size) {
+      const out: string[] = []
+      for (let e = Math.floor(e0 / SN_TILE) * SN_TILE; e < e0 + size; e += SN_TILE) {
+        for (let n = Math.floor(n0 / SN_TILE) * SN_TILE; n < n0 + size; n += SN_TILE) {
+          out.push(proxied('sn', `/public.php/dav/files/${SN_SHARE.lod1}/lod1_33${e / 1000}_${n / 1000}_2_sn_citygml.zip`))
+        }
+      }
+      return out
+    },
   },
-}
-
-/**
- * One of Saxony's tiles, decoded once for the sixty-four windows cut from it.
- *
- * The zip is kept in the browser's tile cache like any other download; the decoded grid only in
- * memory, and only for the last few tiles, because each is sixteen megabytes of float32.
- */
-const snTiles = new Map<string, Promise<Grid | null>>()
-const SN_KEEP = 8
-
-function snTile(product: 'dgm1' | 'dom1', e: number, n: number): Promise<Grid | null> {
-  const name = `${product}_33${e / 1000}_${n / 1000}_2_sn_tiff.zip`
-  let job = snTiles.get(name)
-  if (job) {
-    snTiles.delete(name)
-    snTiles.set(name, job)
-    return job
-  }
-  job = fetchCached(proxied('sn', `/public.php/dav/files/${SN_SHARE[product]}/${name}`)).then(
-    async (zip) => {
-      const tile = Grid.filled(SN_TILE, SN_TILE, e, n + SN_TILE, 1)
-      const files = unzipSync(new Uint8Array(zip), { filter: (f) => f.name.endsWith('.tif') })
-      const tif = Object.values(files)[0]
-      if (!tif) throw new NoData(`no GeoTIFF in ${name}`)
-      await blitGeoTiff(tif.slice().buffer, tile)
-      return tile
-    },
-    // Past the state line there is simply no tile by that name.
-    (err: unknown) => {
-      if (/\b404\b/.test(String(err))) return null
-      throw err
-    },
-  )
-  job.catch(() => snTiles.delete(name))
-  snTiles.set(name, job)
-  for (const old of snTiles.keys()) {
-    if (snTiles.size <= SN_KEEP) break
-    snTiles.delete(old)
-  }
-  return job
-}
-
-/** The cells of `from` that `into` also covers, where `from` holds a value. Same lattice. */
-function copyInto(from: Grid, into: Grid): void {
-  const col0 = Math.round((into.e0 - from.e0) / from.res)
-  const row0 = Math.round((from.n1 - into.n1) / from.res)
-  for (let row = 0; row < into.h; row++) {
-    const r = row0 + row
-    if (r < 0 || r >= from.h) continue
-    for (let col = 0; col < into.w; col++) {
-      const c = col0 + col
-      if (c < 0 || c >= from.w) continue
-      const v = from.data[r * from.w + c]!
-      if (!Number.isNaN(v)) into.data[row * into.w + col] = v
-    }
-  }
-}
+})
 
 /* ------------------------------------------------------------------------------ the republisher */
 
@@ -408,17 +258,46 @@ const HD_API = 'https://api.hoehendaten.de:14444/v1/rawtif'
 const USABLE_FROM = 5.5
 const USABLE_TO = 19
 
+const sharedLayer = (zone: 32 | 33): Layer =>
+  tileLayer({
+    name: 'hoehendaten',
+    zone,
+    side: 1000,
+    async read(e, n, into) {
+      const tif = await sharedTile(zone, e, n)
+      if (!tif) return false
+      await blitGeoTiff(tif, into)
+      return true
+    },
+  })
+
+const shared = { 32: sharedLayer(32), 33: sharedLayer(33) }
+
+/**
+ * The republished terrain, for the surveys whose own is out of a browser's reach as well.
+ *
+ * Tiles are kept in the zone their state publishes in, which is not always the one the ground lies
+ * in: Bavaria is zone 32 throughout, two degrees into zone 33.
+ */
+const sharedGround: Layer = {
+  async fill(e0, n0, size, into) {
+    const zone = zoneOf(toWgs84(e0 + size / 2, n0 + size / 2).lon)
+    const held = await shared[zone].fill(e0, n0, size, into)
+    if (held && !into.data.some(Number.isNaN)) return true
+    return (await shared[zone === 32 ? 33 : 32].fill(e0, n0, size, into)) || held
+  },
+}
+
 /**
  * Höhendaten für Deutschland, which republishes the state surveys' own 1 m tiles.
  *
- * Last in the list and used wherever nothing better answers, which is still most of the country:
- * only five surveys can be read from a browser at all, Saxony and Saxony-Anhalt only through a proxy. What comes back
- * from here is the state's own GeoTIFF, unaltered, with that state's attribution attached -- so a
- * figure measured from it is as good as one measured from the source, and is credited to it.
+ * What comes back from here is the state's own GeoTIFF, unaltered, with that state's attribution
+ * attached -- so a figure measured from it is as good as one measured from the source, and is
+ * credited to it.
  *
  * Terrain only, whatever the state publishes: the surface model is not republished. So a line
- * planned in the eleven states without their own service is measured against the ground exactly and
- * knows nothing about what is standing on it, which is the difference the info map colours in.
+ * planned where no survey's surface model can be read is measured against the ground exactly, and
+ * against an estimate of what is standing on it.
  *
  * It is also a third party rather than a survey office, on a non-standard port and with a rate
  * limit of twelve hundred tiles an hour, which is the other reason it is asked last.
@@ -427,6 +306,7 @@ export const hoehendaten: Source = {
   id: 'hoehendaten',
   attribution: 'the state survey offices, via hoehendaten.de',
   hasSurface: false,
+  ownGround: false,
   covers(e, n) {
     const { lat, lon } = toWgs84(e, n)
     // Two limits, and they are different things. Germany is where the republisher can hold
@@ -435,39 +315,8 @@ export const hoehendaten: Source = {
     // an error a few seconds later rather than an answer.
     return lon >= USABLE_FROM && lon <= USABLE_TO && nearState('Germany', lon, lat)
   },
-  /**
-   * Every source tile the window reaches, not the one its middle happens to sit in.
-   *
-   * A window is 256 m and a source tile a kilometre, on lattices that do not line up -- so a window
-   * straddles a tile boundary more often than not, and taking the tile under its centre left the
-   * rest of it empty. Reprojected it is worse and stranger to look at: a square in zone 33 is a
-   * turned square in zone 32, so what went missing was a wedge rather than a strip.
-   *
-   * Each tile fills the cells it holds and the others fall outside it, to be filled by the next.
-   * Two to four tiles for a window at a boundary, cached after the first window wants them, and one
-   * everywhere else.
-   */
   async load(e0, n0, size, into) {
-    const { lon } = toWgs84(e0 + size / 2, n0 + size / 2)
-    const zone = zoneOf(lon)
-    // In its own zone the window's own box; in the other, the box that box turns into.
-    const box = zone === 33 ? ([e0, n0, e0 + size, n0 + size] as const) : boxIn32(e0, n0, size)
-    const project = zone === 33 ? undefined : toZone32(e0, n0, size)
-    let held = false
-    for (let x = Math.floor(box[0] / 1000); x <= Math.floor(box[2] / 1000); x++) {
-      for (let y = Math.floor(box[1] / 1000); y <= Math.floor(box[3] / 1000); y++) {
-        // A tile the republisher does not hold is a hole in the survey rather than a failure of the
-        // window: its neighbours still have their share of it to give.
-        const tile = await kmTile(zone, x * 1000 + 500, y * 1000 + 500).catch((e: unknown) => {
-          if (e instanceof NoData) return null
-          throw e
-        })
-        if (!tile) continue
-        await blitGeoTiff(tile, into.ground, project)
-        held = true
-      }
-    }
-    if (!held) throw new NoData('no tile covers this window')
+    if (!(await sharedGround.fill(e0, n0, size, into.ground))) throw new NoData('no tile covers this window')
   },
 }
 
@@ -482,49 +331,41 @@ export const hoehendaten: Source = {
  * Kept in the same browser database as every other tile, which the state services' windows have
  * always used. This is the source that most deserves it: a window from a WCS is a quarter of a
  * megabyte and this is ten times that, it is a shared service with a rate limit rather than a
- * survey office, and a survey epoch does not change between page loads. The in-memory map stays in
- * front of it so two windows cut from one tile share a single request.
+ * survey office, and a survey epoch does not change between page loads.
  */
-const tiles = new Map<string, Promise<ArrayBuffer>>()
-
 const CACHE_PREFIX = 'hoehendaten:v1:'
 
-function kmTile(zone: 32 | 33, e: number, n: number): Promise<ArrayBuffer> {
-  const key = `${zone}_${Math.floor(e / 1000)}_${Math.floor(n / 1000)}`
-  let job = tiles.get(key)
-  if (job) return job
-  job = (async () => {
-    const kept = await readCached(CACHE_PREFIX + key)
-    if (kept) return kept
-    const res = await fetch(HD_API, {
-      method: 'POST',
-      // Both required: the service refuses a request that does not say it wants JSON back.
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        Type: 'RawTIFRequest',
-        ID: key,
-        Attributes: { Zone: zone, Easting: e, Northing: n },
-      }),
-    })
-    if (!res.ok) throw new Error(`${res.status} from hoehendaten.de`)
-    const body = (await res.json()) as HoehendatenReply
-    const first = body.Attributes?.RawTIFs?.[0]
-    // A tile it does not hold reads as an error in its own vocabulary; here it is a "no".
-    if (!first) throw new NoData(body.Attributes?.Error?.Detail ?? 'no tile there')
-    const bytes = decodeBase64(first.Data)
-    writeCached(CACHE_PREFIX + key, bytes)
-    return bytes
-  })()
-  // A failure is not remembered: a rate limit or an outage should not turn into a permanent hole.
-  job.catch(() => tiles.delete(key))
-  tiles.set(key, job)
-  return job
+async function sharedTile(zone: 32 | 33, e: number, n: number): Promise<ArrayBuffer | null> {
+  const key = `${zone}_${e / 1000}_${n / 1000}`
+  const kept = await readCached(CACHE_PREFIX + key)
+  if (kept) return kept
+  const res = await fetch(HD_API, {
+    method: 'POST',
+    // Both required: the service refuses a request that does not say it wants JSON back.
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      Type: 'RawTIFRequest',
+      ID: key,
+      Attributes: { Zone: zone, Easting: e + 500, Northing: n + 500 },
+    }),
+  })
+  // A tile it does not hold is a 400 with an error in its own vocabulary; here it is a "no".
+  if (!res.ok && res.status !== 400) throw new Error(`${res.status} from hoehendaten.de`)
+  const body = (await res.json()) as HoehendatenReply
+  if (body.Attributes?.Error?.Detail && !/not found/.test(body.Attributes.Error.Detail)) {
+    throw new Error(`hoehendaten.de: ${body.Attributes.Error.Detail}`)
+  }
+  const first = body.Attributes?.RawTIFs?.[0]
+  if (!first) return null
+  const bytes = decodeBase64(first.Data)
+  writeCached(CACHE_PREFIX + key, bytes)
+  return bytes
 }
 
 interface HoehendatenReply {
   Attributes?: {
     RawTIFs?: { Data: string; Attribution?: string; Actuality?: string }[] | null
-    Error?: { Detail?: string }
+    Error?: { Detail?: string } | null
   }
 }
 
@@ -535,17 +376,230 @@ function decodeBase64(text: string): ArrayBuffer {
   return out.buffer
 }
 
+/* ------------------------------------------------------------------------------ surveys publishing files */
+
+/**
+ * Lower Saxony: square kilometres on object storage a browser may read, named with the year each was
+ * flown. Its catalogue is asked for the name, and lists several where a tile was flown again.
+ */
+const niLayer = (product: 'dgm1' | 'dom1'): Layer =>
+  tileLayer({
+    name: `ni-${product}`,
+    zone: 32,
+    side: 1000,
+    async read(e, n, into) {
+      const { lat, lon } = utm32ToWgs84(e + 500, n + 500)
+      const catalogue = `https://${product.slice(0, 3)}.stac.lgln.niedersachsen.de/collections/${product}/items`
+      const res = await fetch(`${catalogue}?bbox=${lon},${lat},${lon + 1e-6},${lat + 1e-6}&limit=20`)
+      if (!res.ok) throw new Error(`${res.status} for ${catalogue}`)
+      const { features } = (await res.json()) as { features: { id: string; assets: Record<string, { href: string }> }[] }
+      const newest = features
+        .filter((f) => f.id.startsWith(`${product}_32_${e / 1000}_${n / 1000}_`))
+        .sort((a, b) => b.id.localeCompare(a.id))[0]
+      const tif = newest && (await fetchIfThere(newest.assets[`${product}-tif`]!.href))
+      if (!tif) return false
+      await blitGeoTiff(tif, into)
+      return true
+    },
+  })
+
+export const niedersachsen = survey({
+  id: 'ni',
+  attribution: 'GeoBasis-DE/LGLN, CC BY 4.0',
+  states: ['Niedersachsen'],
+  ground: niLayer('dgm1'),
+  surface: niLayer('dom1'),
+})
+
+const RP_OLDEST = 2022
+/** The year that was right last, tried first: a quarter of the state is flown at a time. */
+let rpYear = new Date().getFullYear()
+
+async function rpSurface(e: number, n: number): Promise<GeoTIFFImage | null> {
+  const years = new Set([rpYear])
+  for (let year = new Date().getFullYear(); year >= RP_OLDEST; year--) years.add(year)
+  for (const year of years) {
+    const image = await remoteImage(
+      `https://geobasis-rlp.de/data/dom1/current/tif/dom1_32_${e}_${n}_1_rp_${year}.tif`,
+    )
+    if (!image) continue
+    rpYear = year
+    return image
+  }
+  return null
+}
+
+let rpSearch: Promise<unknown> = Promise.resolve()
+
+/**
+ * Rhineland-Palatinate: square kilometres named with their year, which has to be tried out, one tile
+ * after the other so that the first finds it for the rest. The server is slow and often overloaded,
+ * so files are read in parts, and the terrain comes from elsewhere although it is published here too.
+ */
+export const rheinlandPfalz = survey({
+  id: 'rp',
+  attribution: 'GeoBasis-DE/LVermGeoRP, dl-de/by-2.0',
+  states: ['Rheinland-Pfalz'],
+  ground: 'republished',
+  surface: partLayer('rp-dom1', (e, n) => {
+    const image = rpSearch.then(() => rpSurface(e, n))
+    rpSearch = image.catch(() => {})
+    return image
+  }),
+})
+
+/** Hesse, a plain WCS that refuses any request carrying a browser's Origin header, hence the proxy. */
+export const hessen = survey({
+  id: 'he',
+  attribution: 'HVBG, dl-de/zero-2.0',
+  states: ['Hessen'],
+  ground: wcsLayer({ url: proxied('he', '/raster/dgm1/ows'), coverage: 'he_dgm1', zone: 32, axes: ['E', 'N'] }),
+  surface: wcsLayer({ url: proxied('he', '/raster/dom1/ows'), coverage: 'dom1', zone: 32, axes: ['E', 'N'] }),
+})
+
+/**
+ * Baden-Württemberg: 2 km tiles of four GeoTIFFs in a ZIP. Its terrain comes as 116 MB of text for
+ * the same tile, so that is read from the republisher.
+ */
+export const badenWuerttemberg = survey({
+  id: 'bw',
+  attribution: 'LGL, www.lgl-bw.de, dl-de/by-2.0',
+  states: ['Baden-Württemberg'],
+  ground: 'republished',
+  surface: tileLayer({
+    name: 'bw-dom1',
+    zone: 32,
+    side: 2000,
+    origin: [1000, 0],
+    read: (e, n, into) => unzipInto(proxied('bw', `/data/dom1/dom1_32_${e / 1000}_${n / 1000}_2_bw.zip`), into),
+  }),
+})
+
+/** Bavaria: 0.2 m tiles of 48 MB per square kilometre, which is why they are read in parts. */
+export const bayern = survey({
+  id: 'by',
+  attribution: 'Bayerische Vermessungsverwaltung, CC BY 4.0',
+  states: ['Bayern'],
+  ground: 'republished',
+  surface: partLayer('by-dom20', (e, n) => remoteImage(proxied('by', `/a/dom20/DOM/32${e}_${n}_20_DOM.tif`))),
+})
+
+/** The surface model of a survey that publishes a whole city or district as one ZIP. */
+const archiveLayer = (
+  name: string,
+  archives: string[],
+  file: (eKm: number, nKm: number) => string,
+  put: (bytes: Uint8Array, into: Grid) => Promise<void> | void,
+  floor?: number,
+): Layer =>
+  tileLayer({
+    name,
+    zone: 32,
+    side: 1000,
+    floor,
+    async read(e, n, into) {
+      for (const archive of archives) {
+        const bytes = await fromArchive(archive, file(e / 1000, n / 1000))
+        if (!bytes) continue
+        await put(bytes, into)
+        return true
+      }
+      return false
+    },
+  })
+
+const putGeoTiff = (bytes: Uint8Array, into: Grid) => blitGeoTiff(bytes.slice().buffer, into)
+
+export const hamburg = survey({
+  id: 'hh',
+  attribution: 'Freie und Hansestadt Hamburg, LGV, dl-de/by-2.0',
+  states: ['Hamburg'],
+  ground: 'republished',
+  surface: archiveLayer(
+    'hh-dom1',
+    [proxied('hh', '/opendata/Digitales_Hoehenmodell_bDOM/dom1_hh_2022-11-21.zip')],
+    (e, n) => `dom1_32_${e}_${n}_1_hh_2022.tif`,
+    putGeoTiff,
+  ),
+})
+
+const SL_SHARE = 'NK8ndP55qAqGEZD'
+const SL_DISTRICTS = ['MZG', 'NK', 'SB', 'SLS', 'SPK', 'WND']
+
+export const saarland = survey({
+  id: 'sl',
+  attribution: 'GeoBasis DE/LVGL-SL (2025), dl-de/by-2.0',
+  states: ['Saarland'],
+  ground: 'republished',
+  surface: archiveLayer(
+    'sl-dom1',
+    SL_DISTRICTS.map((district) =>
+      proxied('sl', `/cloud/public.php/dav/files/${SL_SHARE}/OD_DOM1_2025_tif_LK/DOM1_tif_${district}_EPSG-25832_Entstehung-2025.zip`),
+    ),
+    (e, n) => `dom1_32_${e}_${n}_1_sl_2025.tif`,
+    putGeoTiff,
+    // The survey holds a few patches at 0 m, and no ground in the state is below 137.
+    100,
+  ),
+})
+
+/** Bremen and Bremerhaven, a line of text for every square metre. */
+export const bremen = survey({
+  id: 'hb',
+  attribution: 'Landesamt GeoInformation Bremen, CC BY 4.0',
+  states: ['Bremen'],
+  ground: 'republished',
+  surface: archiveLayer(
+    'hb-dom1',
+    ['2017_HB', '2015_BHV'].map((city) =>
+      proxied('hb', `/inspire/download/DOM/data/Gitternetz_DOM1_${city}_ASCII_XYZ.zip`),
+    ),
+    (e, n) => `dom1_32${e}_${n}_1_hb.xyz`,
+    putPoints,
+  ),
+})
+
+/** Lines of `east north height`, east with the zone in front of it in some files. Exported for its test. */
+export function putPoints(text: Uint8Array, into: Grid): void {
+  const line = [0, 0, 0]
+  let field = 0
+  let value = 0
+  let scale = 0
+  let sign = 1
+  const endField = () => {
+    if (field < 3) line[field] = sign * value
+    field++
+    value = 0
+    scale = 0
+    sign = 1
+  }
+  for (let i = 0; i <= text.length; i++) {
+    const c = i < text.length ? text[i]! : 10
+    if (c >= 48 && c <= 57) {
+      if (scale) {
+        value += (c - 48) * scale
+        scale /= 10
+      } else value = value * 10 + c - 48
+    } else if (c === 46) scale = 0.1
+    else if (c === 45) sign = -1
+    else if (c === 32) endField()
+    else if (c === 10) {
+      endField()
+      const col = Math.floor((line[0]! % 1e6) - into.e0)
+      const row = into.h - 1 - Math.floor(line[1]! - (into.n1 - into.h))
+      if (field === 3 && col >= 0 && col < into.w && row >= 0 && row < into.h) into.data[row * into.w + col] = line[2]!
+      field = 0
+    }
+  }
+}
+
 /**
  * Survey services first, then the republisher.
  *
- * Their boxes overlap -- Brandenburg's bounding box takes in a corner of Saxony-Anhalt, and no
- * rectangle can separate two states that interlock -- so which one answers is settled by asking.
- * The one that holds the ground returns a raster and the others decline, which costs a wasted
- * request at a border and nothing at all after {@link answeredHere} has watched one succeed.
- *
- * The five surveys are the ones a browser can read a height out of, and being asked first is not a
- * preference for the local office: they are the only ones that hold a surface model, so wherever
- * one answers a line knows what is standing under it and everywhere else it does not.
+ * Being asked first is not a preference for the local office: a survey here is one that holds a
+ * surface model, so wherever one answers a line knows what is standing under it. Around a border
+ * several cover the same window, and each is asked for what the ones before it left empty. The
+ * small states come before the ones around them, whose margin reaches across all of them.
  */
 export const SOURCES: Source[] = [
   brandenburg,
@@ -553,15 +607,23 @@ export const SOURCES: Source[] = [
   nordrheinWestfalen,
   mecklenburgVorpommern,
   sachsen,
+  hamburg,
+  bremen,
+  saarland,
+  niedersachsen,
+  rheinlandPfalz,
+  hessen,
+  badenWuerttemberg,
+  bayern,
   hoehendaten,
 ]
 
 /**
- * Which source last answered for a square kilometre, so a second window there starts with it.
+ * Which survey last answered for a square kilometre, so a second window there starts with it.
  *
  * Planning happens in one place at a time: a drag crosses a dozen windows inside the same few
- * square kilometres, and without this every one of them would re-ask the services that declined
- * the first.
+ * square kilometres, and near a border without this every one of them would re-ask the surveys
+ * that declined the first.
  */
 const answeredHere = new Map<string, string>()
 

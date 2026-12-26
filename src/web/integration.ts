@@ -1,5 +1,5 @@
 import { STATES } from './coverage.js'
-import { SOURCES, hoehendaten } from './sources.js'
+import { SOURCES } from './sources.js'
 import { ORTHO_SURVEYS, SHADE_SURVEYS, statesCovered } from './surveys.js'
 import { toUtm33 } from '../shared/geo.js'
 import type { Region } from '../shared/types.js'
@@ -14,8 +14,8 @@ import type { Region } from '../shared/types.js'
  * first time a service moved it would go on saying the old thing.
  *
  * What it is for is the map in the guide. "Past the border you can still place two anchors by hand"
- * was true and useless: it said nothing about what you would get, and what you get now differs four
- * ways across sixteen states.
+ * was true and useless: it said nothing about what you would get, and what you get differs
+ * across sixteen states.
  */
 
 export type Provenance = 'survey' | 'shared'
@@ -27,15 +27,14 @@ export interface StateFacts {
   ground: Provenance
   /**
    * What is known about what stands on the ground: a survey's surface model, or the canopy map's
-   * estimate, which covers every state and has no buildings in it.
+   * estimate, which covers every state.
    */
   canopy: 'measured' | 'estimated'
   /**
-   * Whether building outlines are known, so a roof counts as somewhere to stand. Only where a
-   * source's city model reaches (see `CityModel`); elsewhere a roof is just something tall in the
-   * surface model, which reads as canopy -- or, where the canopy is estimated, is not seen at all.
+   * Where building outlines come from: the survey's city model (see `CityModel`), or OpenStreetMap.
+   * Their heights are the surface model's wherever the canopy is measured.
    */
-  buildings: boolean
+  buildings: 'survey' | 'osm'
   /** Relief: the state's own at a metre, or the federal one at five. */
   shade: Provenance
   /** Imagery: the state's own at twenty centimetres or better, or Sentinel-2 at ten metres. */
@@ -47,21 +46,14 @@ export interface StateFacts {
 /**
  * What the colour on the map means, worst to best.
  *
- * Four bands rather than six columns, because a square two hundred pixels wide cannot say five
+ * Three bands rather than six columns, because a square two hundred pixels wide cannot say five
  * things at once and the hover says them all anyway. They are ordered by what changes the answer
- * most: whether a line was found for you, then whether roofs are known as roofs, then whether the
- * trees are measured or only estimated.
+ * most: whether a line was found for you, then whether trees and roofs are measured or only
+ * estimated.
  */
-export type Tier = 'estimated' | 'measured' | 'buildings' | 'searched'
+export type Tier = 'estimated' | 'measured' | 'searched'
 
-export const tierOf = (f: StateFacts): Tier =>
-  f.lines
-    ? 'searched'
-    : f.canopy === 'estimated'
-      ? 'estimated'
-      : f.buildings
-        ? 'buildings'
-        : 'measured'
+export const tierOf = (f: StateFacts): Tier => (f.lines ? 'searched' : f.canopy)
 
 /**
  * A point that is definitely inside a state, for asking the sources what they hold there.
@@ -203,9 +195,9 @@ export function integration(searched: Set<string> | null): StateFacts[] {
     return {
       code: s.code,
       name: s.name,
-      ground: source && source !== hoehendaten ? 'survey' : 'shared',
+      ground: source?.ownGround ? 'survey' : 'shared',
       canopy: source?.hasSurface ? 'measured' : 'estimated',
-      buildings: source?.cityModel?.states.includes(s.name) ?? false,
+      buildings: source?.cityModel?.states.includes(s.name) ? 'survey' : 'osm',
       shade: SHADE_STATES.has(s.name) ? 'survey' : 'shared',
       ortho: ORTHO_STATES.has(s.name) ? 'survey' : 'shared',
       lines: searched?.has(s.name) ?? false,

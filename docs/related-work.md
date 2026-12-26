@@ -18,13 +18,13 @@ from its documentation; its results have not been compared with this project's y
 |---|---|---|
 | Search | On request, anywhere, as a job on a server or on the user's own computer | Precomputed; the planner measures any line in Germany at once |
 | German terrain | 1 m in every state but Thuringia (30 m) | 1 m in all sixteen states |
-| German surface model | 1 m, every state but Schleswig-Holstein and Thuringia | Measured in five surveys, estimated from a canopy map elsewhere |
+| German surface model | 1 m, every state but Schleswig-Holstein and Thuringia | The same states, read from the surveys directly; the other two estimated from a canopy map |
 | Clearance | Formula with a 6 m leash fall, or an elastic webbing model | Sag and fall depth per line, with a rig calculator |
 | Backup fall | Says plainly that it is not checked | Calculated by the rig calculator |
 | Getting in | GitHub or Google sign-in, possibly approval by hand; or a local install | A link, no account |
 
-Worth learning from: it reads surface models from states this project only estimates, it searches any
-place on request, and its getting-started page walks a highliner through a first search with pictures.
+Worth learning from: it searches any place on request, and its getting-started page walks a highliner
+through a first search with pictures.
 
 ## HighlineScout, and why it skipped Germany
 

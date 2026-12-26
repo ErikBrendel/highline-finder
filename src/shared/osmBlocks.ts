@@ -128,11 +128,11 @@ export function blockOrigin(key: string): { e: number; n: number } {
   return { e: bx * BLOCK, n: by * BLOCK }
 }
 
-/** Every block key a bounding box touches. */
-export function blockKeysFor(minE: number, minN: number, maxE: number, maxN: number): string[] {
+/** Every block key a bounding box touches, on this file's lattice or one of another side. */
+export function blockKeysFor(minE: number, minN: number, maxE: number, maxN: number, side = BLOCK): string[] {
   const out: string[] = []
-  for (let bx = Math.floor(minE / BLOCK); bx <= Math.floor(maxE / BLOCK); bx++) {
-    for (let by = Math.floor(minN / BLOCK); by <= Math.floor(maxN / BLOCK); by++) {
+  for (let bx = Math.floor(minE / side); bx <= Math.floor(maxE / side); bx++) {
+    for (let by = Math.floor(minN / side); by <= Math.floor(maxN / side); by++) {
       out.push(`${bx}-${by}`)
     }
   }
@@ -140,9 +140,13 @@ export function blockKeysFor(minE: number, minN: number, maxE: number, maxN: num
 }
 
 /** Growable byte sink. Doubling rather than concatenating; a block is a few hundred kilobytes. */
-class Writer {
-  private buf = new Uint8Array(1 << 16)
+export class Writer {
+  private buf: Uint8Array
   private at = 0
+
+  constructor(size = 1 << 16) {
+    this.buf = new Uint8Array(size)
+  }
 
   private room(n: number): void {
     if (this.at + n <= this.buf.length) return
@@ -184,7 +188,7 @@ class Writer {
   }
 }
 
-class ByteReader {
+export class ByteReader {
   at = 0
 
   constructor(private readonly buf: Uint8Array) {}
