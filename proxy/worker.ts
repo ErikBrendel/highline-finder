@@ -22,28 +22,32 @@ interface Env {
 
 const ALLOWED = /^(https:\/\/erikbrendel\.github\.io|http:\/\/localhost(:\d+)?)$/
 const MONTH = 30 * 24 * 3600
-const PATIENCE_MS = 5000
+const PATIENCE_MS = 3000
+const HURRIED_ATTEMPTS = 3
 
 /**
- * A fetch that gives up on a silent host twice before waiting it out.
+ * A fetch that gives up on a silent host a few times before waiting it out.
  *
- * Saxony-Anhalt's server ignores a good share of the connections Cloudflare opens to it: it answers
- * in under two seconds or not at all, and not at all costs twenty seconds and a 522. The last try has
- * no limit, so a host that is merely slow still gets to answer.
+ * Saxony-Anhalt's server never answers about a third of the windows asked for through Cloudflare, and
+ * it is the same windows every time, while asked directly it serves them all. Cloudflare seems to
+ * choose the machine a request leaves from by its URL, and that server to ignore some of them. So a
+ * retry has to be a different URL, which a parameter nobody reads makes it. The last attempt has no
+ * limit, so a host that is merely slow still gets to answer.
  */
 async function persistentFetch(url: string, init: RequestInit): Promise<Response> {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const variant = (attempt: number) => (attempt ? `${url}${url.includes('?') ? '&' : '?'}attempt=${attempt}` : url)
+  for (let attempt = 0; attempt < HURRIED_ATTEMPTS; attempt++) {
     const patience = new AbortController()
     const timer = setTimeout(() => patience.abort(), PATIENCE_MS)
     try {
-      return await fetch(url, { ...init, signal: patience.signal })
+      return await fetch(variant(attempt), { ...init, signal: patience.signal })
     } catch (e) {
       if (!patience.signal.aborted) throw e
     } finally {
       clearTimeout(timer)
     }
   }
-  return fetch(url, init)
+  return fetch(variant(HURRIED_ATTEMPTS), init)
 }
 
 export default {
