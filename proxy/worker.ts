@@ -1,13 +1,13 @@
 import { upstream } from '../src/shared/proxied.js'
 
 /**
- * The CORS header three open-data hosts will not send properly, added on the way through -- and the
+ * The CORS header some open-data hosts will not send properly, added on the way through -- and the
  * OpenStreetMap blocks, served out of R2 under /osm/ with the same header.
  *
  * GET and HEAD only, and only the paths src/shared/proxied.ts names. Range requests pass through,
- * because the canopy map is a cloud-optimised GeoTIFF read a few tiles at a time out of 190 MB.
- * The surveys' tiles and windows are fetched whole, so those are cached at the edge as well: a survey
- * epoch does not change for months, and a second planner in the same valley should not cost GeoSN another 30 MB.
+ * because the canopy map and several surveys are files of up to a gigabyte read a few pieces at a time.
+ * What is fetched whole is cached at the edge as well: a survey epoch does not change for months, and
+ * a second planner in the same valley should not cost GeoSN another 30 MB.
  */
 
 /** Just the part of Cloudflare's R2 binding this uses. */
@@ -33,14 +33,20 @@ const HURRIED_ATTEMPTS = 3
  * choose the machine a request leaves from by its URL, and that server to ignore some of them. So a
  * retry has to be a different URL, which a parameter nobody reads makes it. The last attempt has no
  * limit, so a host that is merely slow still gets to answer.
+ *
+ * A whole file in reply to a range is asked for again too: right after a deployment Hamburg's and
+ * Bremen's archives came back that way, a gigabyte each.
  */
 async function persistentFetch(url: string, init: RequestInit): Promise<Response> {
+  const ranged = new Headers(init.headers).has('Range')
   const variant = (attempt: number) => (attempt ? `${url}${url.includes('?') ? '&' : '?'}attempt=${attempt}` : url)
   for (let attempt = 0; attempt < HURRIED_ATTEMPTS; attempt++) {
     const patience = new AbortController()
     const timer = setTimeout(() => patience.abort(), PATIENCE_MS)
     try {
-      return await fetch(variant(attempt), { ...init, signal: patience.signal })
+      const reply = await fetch(variant(attempt), { ...init, signal: patience.signal })
+      if (!ranged || reply.status !== 200) return reply
+      await reply.body?.cancel()
     } catch (e) {
       if (!patience.signal.aborted) throw e
     } finally {
@@ -81,7 +87,9 @@ export default {
     const reply = await persistentFetch(target, {
       method: request.method,
       headers: range ? { Range: range } : {},
-      cf: range ? undefined : { cacheEverything: true, cacheTtlByStatus: { '200-299': MONTH, '300-599': 0 } },
+      ...(range
+        ? { cache: 'no-store' }
+        : { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': MONTH, '300-599': 0 } } }),
     } as RequestInit)
     const headers = new Headers(cors)
     for (const name of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'ETag', 'Last-Modified']) {
