@@ -204,7 +204,7 @@ ahead, and the places where they could be reached.
 
 This section covers the *technical* neighbours — mapping and engineering tools that do something
 this one also does. The *community* neighbours — the spot databases people in the sport actually
-use, and the one direct competitor — are in [`docs/related-work.md`](docs/related-work.md). One
+use, and the direct competitors — are in [`docs/related-work.md`](docs/related-work.md). One
 fact from there belongs here, because it is the clearest statement of what this project is for:
 HighlineScout computes candidate highlines from terrain data, is asked by German highliners to
 cover Germany, and declines on the grounds that the finest freely available German topographic data
@@ -250,6 +250,27 @@ Smaller, and aimed straight at *Filters against what people actually rig*: CalTo
 lets the user write the rule — over elevation, slope, aspect and tree cover — instead of shipping a
 threshold. The honest answer to a `minExposure` floor that was never set against evidence may be to
 expose it rather than to defend it.
+
+### Ideas from HiLo Profiler
+
+<https://github.com/vizsim/hilo_profiler>, read December 2026. It declares no licence, so these are
+ideas to build, not code to copy. All three services answered with an open CORS header.
+
+- **Place search.** There is none here: a visitor has to find their crag by dragging the map. HiLo
+  Profiler uses Photon (<https://photon.komoot.io>), which needs no key. The cheapest item here and the
+  one a first-time visitor notices most.
+- **Aerial photos from the Editor Layer Index**
+  (<https://osmlab.github.io/editor-layer-index/imagery.geojson>), which lists imagery services by
+  area. Look there for the three states without a usable orthophoto: Hamburg, Hesse and
+  Mecklenburg-Vorpommern. The index is 7 MB, so read it in a tool, not in the visitor's browser.
+- **OpenStreetMap buildings in the planner** where no city model is wired up, which is every state but
+  Brandenburg, Berlin and Saxony. HiLo Profiler reads them from OpenFreeMap's vector tiles. Heights are
+  often missing or guessed, so they should say *where* a roof is and the surface model how high.
+- **A profile with waypoints.** Its route takes points in between; here a profile is always one span.
+  Useful for the walk in, and for several lines rigged from one anchor.
+
+Not worth taking: its Mapterhorn terrain, about 6 m a pixel against 1 m here, except as a coarse
+preview while the survey is still loading.
 
 ### Ways this could reach the tools people already use
 
@@ -575,8 +596,8 @@ matters because the scoring is shared.
 **Saxony-Anhalt is the awkward one.** Its tile picker is a job-based basket -- five tiles at a time,
 EPSG:4647 -- rather than flat URLs. What it does have is the statewide DGM1 as four zips, of which
 part one is 11.5 GB so the set is near 39 GB, and **no statewide DOM at all**, which means no canopy.
-The usable path is its INSPIRE WCS, the one the browser planner already reads: it serves 2x2 km at
-1 m for both DGM and DOM in about twelve seconds a request. That is a different access pattern from
+The usable path is its INSPIRE WCS, the one the browser planner reads through the proxy: it serves
+2x2 km at 1 m for both DGM and DOM in about twelve seconds a request. That is a different access pattern from
 bulk tiles, and the state is **UTM zone 32**, so every tile has to be carried into the zone 33
 lattice. `blitGeoTiff` already takes a `project` callback for exactly this, but it resamples twice.
 
@@ -621,9 +642,10 @@ and answered for twelve of thirteen states probed, each with that state's own at
 9.5 E cut-off had nothing to do with data and everything to do with a worry about zone 33 geometry,
 which `groundDistance` now answers directly.
 
-**Four surveys can be read from a browser, and only those four give canopy.** Brandenburg + Berlin,
-Saxony-Anhalt, North Rhine-Westphalia and Mecklenburg-Vorpommern publish a WCS with both models and
-send CORS headers. NRW is the fastest of them at about 0.5 s a window against Brandenburg's 2-3,
+**Four surveys publish a WCS with both models, and only those four gave canopy.** Brandenburg +
+Berlin, North Rhine-Westphalia and Mecklenburg-Vorpommern can be read from a browser directly;
+Saxony-Anhalt sends its CORS header twice (seen December 2026), which browsers refuse, so it comes
+through the proxy below. NRW is the fastest at about 0.5 s a window against Brandenburg's 2-3,
 and also publishes `nw_ndom` -- the surface model already differenced against the terrain, at half a
 metre. Not used: this app differences the two itself everywhere else, and a pre-differenced source
 at twice the resolution would be a second definition of canopy to keep in step with the first.
@@ -632,8 +654,10 @@ at twice the resolution would be a second definition of canopy to keep in step w
 Hamburg, Hesse, Lower Saxony, Rhineland-Palatinate, Saarland, Saxony, Schleswig-Holstein and
 Thuringia were each probed under several plausible endpoint names; what they publish is display
 services and bulk downloads. So a line planned there is measured against the ground exactly and
-knows nothing about the trees, which is the difference the coverage map colours in. **This is the
-single biggest gap left**, and the general answer is not sixteen more services: it is the OSM
+knows the trees only from the canopy map's estimate, which is the difference the coverage map colours
+in. **This is the single biggest gap left**. Find-a-Line (see `docs/related-work.md`) reads a 1 m surface model for
+every state but Schleswig-Holstein and Thuringia, Hesse's over a WCS this survey missed, so its
+source list is the place to start; whether a browser may read them is unchecked. Otherwise the general answer is not sixteen more services: it is the OSM
 building and landuse work already in Anchors, plus a canopy source that is not per-state.
 
 **Hillshade is nationwide** since basemap.de's `de_basemapde_web_raster_hillshade` went in. It needs
@@ -700,7 +724,7 @@ A budget alert on the account reports anything else.
 A server-side fetch has no CORS, which is the entire Saxony problem: GeoSN's WMS renders pictures
 rather than serving values and geocloud sends no ACAO header, so nothing a browser holds can read a
 height there. A proxy makes both moot -- GeoSN declined to add the header and suggested exactly this --
-and promotes the Sachsen-Anhalt Vite dev proxy from a development crutch to a production path.
+and Saxony-Anhalt's coverages go the same way.
 
 Two limits shape it. The free plan allows 10 ms of CPU per invocation and 100,000 requests a day;
 network wait does not count toward CPU, so passing bytes through is comfortable but decoding a

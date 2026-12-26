@@ -1,12 +1,34 @@
 # Related work — the tools people already use to find lines
 
 Surveyed November 2026, from the community's own forums and pages rather than from search-engine
-summaries; every URL here was opened. This is the *community* neighbourhood — spot databases and the
+summaries; every URL here was opened. Find-a-Line and HiLo Profiler were added in December 2026, from
+their repositories. This is the *community* neighbourhood — spot databases and the
 habits that stand in for them. For the *technical* neighbourhood — CalTopo, SEILAPLAN, PLS-CADD,
 Skitourenguru and what their elevation data is — see `## Prior art, and what it would take to plug
 into it` in [`ROADMAP.md`](../ROADMAP.md).
 
-## The one direct competitor, and why it skipped Germany
+## Find-a-Line: the direct competitor, and it covers Germany
+
+**Find-a-Line** — <https://findaline.lukawski.org>, code at
+<https://github.com/reastdignity/Find-a-Line-WebUI> (Apache 2.0, started October 2026, based on
+<https://github.com/ptarmagain/Find-a-Line>) — searches a circle the user draws, worldwide, and shows
+the lines it finds with profile, 3D view, filters and favourites. Its introduction for users is
+<https://github.com/reastdignity/Find-a-Line-WebUI/blob/main/getting-started.md>. Everything here is
+from its documentation; its results have not been compared with this project's yet.
+
+| | Find-a-Line | This project |
+|---|---|---|
+| Search | On request, anywhere, as a job on a server or on the user's own computer | Precomputed; the planner measures any line in Germany at once |
+| German terrain | 1 m in every state but Thuringia (30 m) | 1 m in all sixteen states |
+| German surface model | 1 m, every state but Schleswig-Holstein and Thuringia | Measured in five surveys, estimated from a canopy map elsewhere |
+| Clearance | Formula with a 6 m leash fall, or an elastic webbing model | Sag and fall depth per line, with a rig calculator |
+| Backup fall | Says plainly that it is not checked | Calculated by the rig calculator |
+| Getting in | GitHub or Google sign-in, possibly approval by hand; or a local install | A link, no account |
+
+Worth learning from: it reads surface models from states this project only estimates, it searches any
+place on request, and its getting-started page walks a highliner through a first search with pictures.
+
+## HighlineScout, and why it skipped Germany
 
 **HighlineScout** — <https://highlinescout.com>, "The smarter way to scout your next line" — computes
 candidate highline spots from terrain data, which is this project's premise. It is Spanish, built
@@ -23,9 +45,17 @@ Two German commenters asked its author to add Germany. His answer, in full:
 
 That premise is wrong, and the correction is the whole reason this project exists: Brandenburg
 publishes a 1 m bare-earth DGM and a 0.2 m surface model as open data, and twelve other states
-publish comparable LiDAR. The competitor nearest to this one abandoned the country on a twenty-fold
+publish comparable LiDAR. HighlineScout abandoned the country on a twenty-fold
 misreading of what the surveys give away — and there is demonstrated German demand sitting unanswered
 in that thread.
+
+## HiLo Profiler: the same planner idea, smaller
+
+**HiLo Profiler** — <https://vizsim.github.io/hilo_profiler>, code at
+<https://github.com/vizsim/hilo_profiler> (no licence declared, so ideas only, no code) — draws a
+route between clicked points and shows its elevation profile with the buildings it crosses. Terrain is
+Mapterhorn at about 6 m a pixel, buildings are OpenStreetMap's. No sag, no trees, no clearance. The
+ideas worth taking are in [`ROADMAP.md`](../ROADMAP.md) under `### Ideas from HiLo Profiler`.
 
 ## Every spot database is crowd-sourced, and every one of them is starved
 
@@ -51,7 +81,7 @@ compete with it.
 - **Nobody serves the person at the receiving end.** Every tool above is built for whoever is
   deciding where to rig. Not one has anything for the friend who was sent a location and has to
   decide whether to spend their Saturday on it — which is this product's main arrival.
-- **Nobody measures.** Every spot resource in the sport is a list of places someone typed in. The
+- **No spot database measures.** Every one is a list of places someone typed in. The
   numbers — length, clearance, exposure, what the ground does between the anchors — are not in any
   of them.
 
