@@ -12,7 +12,7 @@ import { join } from 'node:path'
  * `--prune` then deletes every version but the newest two. The index is cached for five minutes, so
  * the one before is still being read by tabs opened just before the swap; prune on the next update.
  *
- * Talks to R2 through its S3 API with the aws CLI. See ROADMAP.md, "R2 for the OSM blocks".
+ * Talks to R2 through its S3 API with the aws CLI. See docs/roadmap.md, "R2 for the OSM blocks".
  */
 
 const BUCKET = 'highline-finder-osm'

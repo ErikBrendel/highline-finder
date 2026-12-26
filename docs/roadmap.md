@@ -1,7 +1,7 @@
 # Roadmap
 
-Everything deliberately left out of the MVP. The MVP is: Brandenburg terrain + canopy, ground
-anchors only, one AOI, static viewer.
+What is not built yet, and what was measured or decided along the way. What exists is described in
+[measurement.md](measurement.md) and [pipeline.md](pipeline.md).
 
 ## Anchors
 
@@ -67,9 +67,7 @@ anchors only, one AOI, static viewer.
 - **Coupling the band to the sag control.** The band's half-width is `sideClearanceRatio` of the
   span, fixed at generation time. Physically it should follow the sag: both are `F·L/(4·T)` and
   differ only in which way the load points, so loosening the tension widens the band as surely as it
-  deepens the sag — and the browser's sag slider does not move it. Invisible for now, because
-  `storeProfiles` is off and the browser re-samples the raster for whichever line is opened, but a
-  line with a stored profile under-reports its band at a loosened sag. Two ways to fix it, and the
+  deepens the sag — and the browser's sag slider does not move it. Two ways to fix it, and the
   choice is a UI question rather than a physics one: derive the band from the live sag, or expose
   tension once and let both fall out of it. A third option is worth considering alongside — letting
   the two be set independently, since "how much sag I rig at" and "how much side excursion I want
@@ -204,7 +202,7 @@ ahead, and the places where they could be reached.
 
 This section covers the *technical* neighbours — mapping and engineering tools that do something
 this one also does. The *community* neighbours — the spot databases people in the sport actually
-use, and the direct competitors — are in [`docs/related-work.md`](docs/related-work.md). One
+use, and the direct competitors — are in [related-work.md](related-work.md). One
 fact from there belongs here, because it is the clearest statement of what this project is for:
 HighlineScout computes candidate highlines from terrain data, is asked by German highliners to
 cover Germany, and declines on the grounds that the finest freely available German topographic data
@@ -652,7 +650,7 @@ Hamburg, Hesse, Lower Saxony, Rhineland-Palatinate, Saarland, Saxony, Schleswig-
 Thuringia were each probed under several plausible endpoint names; what they publish is display
 services and bulk downloads. So a line planned there is measured against the ground exactly and
 knows the trees only from the canopy map's estimate, which is the difference the coverage map colours
-in. **This is the single biggest gap left**. Find-a-Line (see `docs/related-work.md`) reads a 1 m surface model for
+in. **This is the single biggest gap left**. Find-a-Line (see [related-work.md](related-work.md)) reads a 1 m surface model for
 every state but Schleswig-Holstein and Thuringia, Hesse's over a WCS this survey missed, so its
 source list is the place to start; whether a browser may read them is unchecked. Otherwise the general answer is not sixteen more services: it is the OSM
 building and landuse work already in Anchors, plus a canopy source that is not per-state.

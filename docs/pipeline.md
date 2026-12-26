@@ -1,0 +1,86 @@
+# The search pipeline
+
+Finds candidate lines in Berlin and Brandenburg and writes the dataset the site ships
+(`candidates.json`, `hotspots.json`, `meta.json` in `src/web/public/`). The planner does not need it.
+How a single line is judged is in [measurement.md](measurement.md).
+
+## Running it
+
+```bash
+npm run osm                                                    # once first: roads and water, see below
+npm run pipeline                                               # searches only what has no cached result
+npm run pipeline -- --chunk 53_729 --chunk 52_729              # recompute these superchunks
+npm run pipeline -- 52.134358 13.367475 52.141191 13.392128    # recompute this rectangle: S W N E
+npm run pipeline -- --all                                      # recompute everything
+```
+
+- **A computed region stays computed.** Neither changed code nor changed parameters trigger a rebuild, so
+  after changing the search, name the ground or use `--all`. Each region records when it was computed; the
+  run log and the map's `areas` view show it. Reasons: [`regionCache.ts`](../src/pipeline/regionCache.ts).
+- **Naming ground selects, it does not replace.** Every region still reaches the output.
+- **Never run two pipelines at once.** Tiles are written non-atomically, so one run can read a file the
+  other has half written.
+
+The ground is divided into **superchunks**: 560 squares of 8 km that cover both states (`DEFAULT_CHUNKS`).
+Each loads a kilometre beyond its edges and reports only lines whose first anchor it owns, so none is found
+twice. A hand-drawn rectangle works too. Do not let one overlap a chunk: the lines are deduplicated, the
+hotspots would count double.
+
+Roofs are used as anchors only inside `URBAN_AREAS`, currently Eberswalde. Elsewhere they are obstacles.
+
+## How it works
+
+The naive search is every pair of cells, about 3.7 × 10¹¹ for 1 km². Each stage logs what it eliminated.
+
+1. **Coarse pre-pass.** A 16 m terrain grid decides which 1 km tiles are worth fetching at 1 m. Statewide
+   it keeps 18 %.
+2. **Ingest.** Download those terrain tiles and assemble a 1 m grid in EPSG:25833.
+3. **Openness scan.** For every point on a 5 m grid, cast rays in 64 directions and keep those where
+   nothing is in the way and the ground falls away.
+4. **Pairing.** Join anchors within `maxLength` that are open towards each other.
+5. **Heights.** Pick the attachment heights, 0 to 1.5 m on the ground, that are most level and then
+   highest. Offlevel is capped at 3 % of span.
+6. **Profile.** Sample the sagging line and measure its clearance. The 0.2 m surface model, more than
+   20 times the size of the terrain, is fetched only for corridors a line really crosses.
+7. **Score and dedup.** Two lines are the same when both ends are within `dedupRadius`.
+8. **Refine.** Move both anchors up to 3 m to the best nearby position.
+
+Each module documents its own algorithm and limits: [`coarse.ts`](../src/pipeline/coarse.ts),
+[`openness.ts`](../src/pipeline/openness.ts), [`lines.ts`](../src/pipeline/lines.ts),
+[`hotspots.ts`](../src/pipeline/hotspots.ts), [`cache.ts`](../src/pipeline/cache.ts) for the data sources,
+[`types.ts`](../src/shared/types.ts) for the output format.
+
+## What comes out
+
+Lines are filed by their anchors: **natural** with both ends on the ground, **urban** with a roof at one
+end or both. Surroundings do not count, because what makes a line urban is having to get onto a building.
+
+Elevation profiles are not in the file; the browser measures a line again when it is opened.
+
+**Hotspots** are the ends of all lines with at most 20 % canopy blockage and a score of at least 55,
+clustered at 50 m. They answer which valley is worth a trip, not which line to walk.
+
+`anchors.json`, `mask.json` and `tiles.json` are diagnostics, gitignored and never deployed. They feed the
+`anchors` and `debug layers` buttons under `npm run dev`.
+
+## OpenStreetMap data
+
+Roads and water for all of Germany are built here, not queried from Overpass. The pipeline and the browser
+read the same blocks, so a found and a planned line cannot disagree about a road.
+
+```bash
+npm run osm -- --fresh          # download a new Geofabrik extract (4.7 GB), rebuild data/osm/
+npm run osm:upload              # upload under a new version, then switch the index to it
+npm run osm:upload -- --prune   # next time: drop all but the newest two versions
+```
+
+The blocks live in the `highline-finder-osm` R2 bucket, served by the proxy as `/osm/`. A block missing
+from the index means there is nothing in that square; a listed block that does not load is a broken
+deployment. Format: [`osmBlocks.ts`](../src/shared/osmBlocks.ts).
+
+## Caching
+
+Everything fetched is kept: by the pipeline in `data/cache/`, by the browser in IndexedDB. So a failed run
+resumes where it stopped. A 404 is an answer too and is cached as an empty file.
+
+`npm run downsample -- bdom 1 33407-5784 33408-5784` fills the cache for single tiles ahead of a run.

@@ -5,7 +5,7 @@ summaries; every URL here was opened. Find-a-Line and HiLo Profiler were added i
 their repositories. This is the *community* neighbourhood — spot databases and the
 habits that stand in for them. For the *technical* neighbourhood — CalTopo, SEILAPLAN, PLS-CADD,
 Skitourenguru and what their elevation data is — see `## Prior art, and what it would take to plug
-into it` in [`ROADMAP.md`](../ROADMAP.md).
+into it` in [roadmap.md](roadmap.md).
 
 ## Find-a-Line: the direct competitor, and it covers Germany
 
@@ -55,7 +55,7 @@ in that thread.
 <https://github.com/vizsim/hilo_profiler> (no licence declared, so ideas only, no code) — draws a
 route between clicked points and shows its elevation profile with the buildings it crosses. Terrain is
 Mapterhorn at about 6 m a pixel, buildings are OpenStreetMap's. No sag, no trees, no clearance. The
-ideas worth taking are in [`ROADMAP.md`](../ROADMAP.md) under `### Ideas from HiLo Profiler`.
+ideas worth taking are in [roadmap.md](roadmap.md) under `### Ideas from HiLo Profiler`.
 
 ## Every spot database is crowd-sourced, and every one of them is starved
 
