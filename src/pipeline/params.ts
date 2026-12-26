@@ -146,7 +146,8 @@ export const DEFAULT_PARAMS: Params = {
   // That measurement can only speak about tightening, though. The anchors it scores against were
   // themselves produced by a run using these values, so an anchor this rule skipped is not in the
   // file to be missed -- "nothing lost at 10 m" is true by construction. What the rule actually
-  // misses is measurable only by fetching ground it rejected and looking; see ROADMAP.
+  // misses is measurable only by fetching ground it rejected and looking. Done once, on Mueggelberge
+  // with maskMinDrop 0: every tile fetched, byte-identical output.
   maskRes: 16,
   maskRadius: 32,
   maskMinDrop: 10,
