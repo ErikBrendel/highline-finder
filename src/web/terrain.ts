@@ -201,7 +201,6 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
   const grid = () => Grid.filled(WINDOW, WINDOW, e0, n0 + WINDOW, 1)
   const roof = grid()
   const facade = grid()
-  emit({ tx, ty, state: 'loading' })
 
   const mid = { e: e0 + WINDOW / 2, n: n0 + WINDOW / 2 }
   let used: Source | null = null
@@ -230,10 +229,7 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
       }
     }
   }
-  if (!used) {
-    emit({ tx, ty, state: 'failed' })
-    throw last
-  }
+  if (!used) throw last
   let canopy: Canopy = 'measured'
   if (!used.hasSurface) {
     surface.data.set(ground.data)
@@ -256,7 +252,6 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
     )
   }
   loaded.set(keyOf(tx, ty), { ground, surface, roof, facade, canopy })
-  emit({ tx, ty, state: 'loaded' })
 }
 
 /**
@@ -338,8 +333,21 @@ export async function ensureTerrain(a: Pos, b: Pos, margin = WINDOW): Promise<bo
       const key = keyOf(tx, ty)
       let job = inFlight.get(key)
       if (!job) {
-        job = loadWindow(tx, ty).finally(() => inFlight.delete(key))
+        // Counted before it is announced, both ways: listeners answer an event by asking
+        // `fetchingWindows`, which has to include this window from its first event to before its last.
+        const settle = (state: 'loaded' | 'failed') => {
+          inFlight.delete(key)
+          emit({ tx, ty, state })
+        }
+        job = loadWindow(tx, ty).then(
+          () => settle('loaded'),
+          (e: unknown) => {
+            settle('failed')
+            throw e
+          },
+        )
         inFlight.set(key, job)
+        emit({ tx, ty, state: 'loading' })
       }
       return job
     }),

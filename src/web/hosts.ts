@@ -31,7 +31,7 @@ export function reachable(url: string): string {
 }
 
 /**
- * The hosts that send no CORS header at all, through the Cloudflare worker in proxy/.
+ * The hosts that send no CORS header, or a broken one, through the Cloudflare worker in proxy/.
  *
  * In development the dev server stands in for it on the same paths (see vite.config.ts), so a
  * change to the routes can be tried before the worker is redeployed.

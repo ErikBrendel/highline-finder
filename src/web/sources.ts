@@ -227,19 +227,19 @@ export const brandenburg = wcsSource({
  * Saxony-Anhalt, which publishes both models and publishes them in zone 32.
  *
  * Halle sits at 11.97 degrees east, a few kilometres the wrong side of the zone line, so this is
- * the case the reprojection above exists for. Its INSPIRE services are the only ones in the state
- * a browser can reach: the download portal has no CORS headers at all.
+ * the case the reprojection above exists for. Its INSPIRE services are read through the proxy, since
+ * they send their CORS header twice; the download portal has none at all.
  */
 export const sachsenAnhalt = wcsSource({
   id: 'st',
   attribution: 'GeoBasis-DE/LVermGeo ST, dl-de/by-2.0',
   states: ['Sachsen-Anhalt'],
   ground: {
-    url: 'https://geodatenportal.sachsen-anhalt.de/ows_INSPIRE_LVermGeo_ATKIS_EL_DGM_WCS',
-    coverage: 'Coverage1',
+    url: proxied('st', '/ows_INSPIRE_LVermGeo_ATKIS_EL_DGM_WCS'),
+    coverage: 'INSPIRE_LVermGeo_EL_DGM1',
   },
   surface: {
-    url: 'https://geodatenportal.sachsen-anhalt.de/ows_INSPIRE_LVermGeo_ATKIS_EL_DOM_WCS',
+    url: proxied('st', '/ows_INSPIRE_LVermGeo_ATKIS_EL_DOM_WCS'),
     coverage: 'Coverage1',
   },
   zone: 32,
@@ -412,7 +412,7 @@ const USABLE_TO = 19
  * Höhendaten für Deutschland, which republishes the state surveys' own 1 m tiles.
  *
  * Last in the list and used wherever nothing better answers, which is still most of the country:
- * only five surveys can be read from a browser at all, Saxony only through a proxy. What comes back
+ * only five surveys can be read from a browser at all, Saxony and Saxony-Anhalt only through a proxy. What comes back
  * from here is the state's own GeoTIFF, unaltered, with that state's attribution attached -- so a
  * figure measured from it is as good as one measured from the source, and is credited to it.
  *

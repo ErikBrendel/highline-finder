@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { standingGround, windowsFor } from './terrain.js'
+import { ensureTerrain, fetchingWindows, onWindowActivity, standingGround, windowsFor } from './terrain.js'
 import { Grid } from '../shared/grid.js'
 
 const TILE = 256
@@ -12,6 +12,18 @@ const TILE = 256
  * the window size, and the reader answers NaN there.
  */
 const windowOf = (e: number, n: number) => `${Math.floor(e / TILE)}_${Math.ceil(n / TILE) - 1}`
+
+describe('fetchingWindows', () => {
+  it('is already true when a fetch is announced, and false once the last window has failed', async () => {
+    const seen: [string, boolean][] = []
+    const off = onWindowActivity((e) => seen.push([e.state, fetchingWindows()]))
+    // Far outside Germany, so no source covers it and nothing is requested.
+    const nowhere = { e: 400_100, n: 100 }
+    await expect(ensureTerrain(nowhere, nowhere, 1)).rejects.toThrow('no elevation source')
+    off()
+    expect(seen).toEqual([['loading', true], ['failed', false]])
+  })
+})
 
 describe('windowsFor', () => {
   it('covers every point along the line', () => {

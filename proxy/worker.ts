@@ -1,13 +1,13 @@
 import { upstream } from '../src/shared/proxied.js'
 
 /**
- * The CORS header two open-data hosts will not send, added on the way through -- and the
+ * The CORS header three open-data hosts will not send properly, added on the way through -- and the
  * OpenStreetMap blocks, served out of R2 under /osm/ with the same header.
  *
  * GET and HEAD only, and only the paths src/shared/proxied.ts names. Range requests pass through,
  * because the canopy map is a cloud-optimised GeoTIFF read a few tiles at a time out of 190 MB.
- * Saxony's tiles are fetched whole, so those are cached at the edge as well: a survey epoch does not
- * change for months, and a second planner in the same valley should not cost GeoSN another 30 MB.
+ * The surveys' tiles and windows are fetched whole, so those are cached at the edge as well: a survey
+ * epoch does not change for months, and a second planner in the same valley should not cost GeoSN another 30 MB.
  */
 
 /** Just the part of Cloudflare's R2 binding this uses. */
@@ -38,7 +38,7 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('method not allowed', { status: 405, headers: cors })
     }
-    const path = new URL(request.url).pathname
+    const { pathname: path, search } = new URL(request.url)
     if (path.startsWith('/osm/')) {
       const object = await env.OSM.get(path.slice(1))
       if (!object) return new Response('no such block', { status: 404, headers: cors })
@@ -47,14 +47,14 @@ export default {
       headers.set('ETag', object.httpEtag)
       return new Response(request.method === 'HEAD' ? null : object.body, { headers })
     }
-    const target = upstream(path)
+    const target = upstream(path + search)
     if (!target) return new Response('not proxied', { status: 404, headers: cors })
 
     const range = request.headers.get('Range')
     const reply = await fetch(target, {
       method: request.method,
       headers: range ? { Range: range } : {},
-      cf: range ? undefined : { cacheEverything: true, cacheTtl: MONTH },
+      cf: range ? undefined : { cacheEverything: true, cacheTtlByStatus: { '200-299': MONTH, '300-599': 0 } },
     } as RequestInit)
     const headers = new Headers(cors)
     for (const name of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'ETag', 'Last-Modified']) {

@@ -423,6 +423,8 @@ export function App() {
         setTerrainVersion((v) => v + 1)
       })
     })
+    // A child's effects run before this one, so the 3D view's first fetches were already announced.
+    setFetchingElevation(fetchingWindows())
     return () => {
       off()
       if (queued) cancelAnimationFrame(queued)

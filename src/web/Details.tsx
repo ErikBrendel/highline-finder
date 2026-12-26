@@ -498,7 +498,7 @@ export function Details({
   const rows: { label: string; value: string; neg?: boolean }[] = [
     {
       label: 'Walk (no-fall zones off)',
-      value: planned ? stat((c) => `${planned.walk.toFixed(0)} of ${c.length.toFixed(0)} m`) : DASH,
+      value: planned && !unmeasured ? stat((c) => `${planned.walk.toFixed(0)} of ${c.length.toFixed(0)} m`) : DASH,
     },
     { label: 'Exposure (max air)', value: stat((c) => `${c.exposure.toFixed(1)} m`) },
     { label: 'Min terrain clearance', value: stat((c) => `${c.clearanceMin.toFixed(1)} m`) },
@@ -514,7 +514,7 @@ export function Details({
     },
     {
       label: 'Offlevel',
-      value: stat((c) => `${c.offLevel.toFixed(1)} m · ${(c.offLevelRatio * 100).toFixed(1)} %`),
+      value: assumedEnds > 0 ? DASH : stat((c) => `${c.offLevel.toFixed(1)} m · ${(c.offLevelRatio * 100).toFixed(1)} %`),
     },
     // Named here as well as shown per end below, because it is what the anchor filter splits on.
     { label: 'Anchors', value: stat((c) => KIND_TEXT[c.kind]) },
@@ -712,9 +712,9 @@ export function Details({
                   <strong>No profile for this line</strong>
                   {failed}
                   <em>
-                    Elevation comes from the Brandenburg survey (isk.geobasis-bb.de), which covers
-                    Brandenburg and Berlin only. Outside that there is nothing to fetch; inside it,
-                    this is a request that failed &mdash; the browser console has the detail.
+                    Elevation comes from the German state surveys. Outside Germany there is nothing
+                    to fetch; inside it, this is a request that failed &mdash; the browser console
+                    has the detail.
                   </em>
                 </span>
               ) : (
@@ -777,9 +777,9 @@ export function Details({
               {fetching
                 ? 'The figures below cover the part that has arrived, so they can only improve as ' +
                   'the rest does. Clearance especially: the tightest point may be in the gap.'
-                : 'The survey covers Brandenburg and Berlin only, and part of this line falls ' +
-                  'outside it. The figures below describe the rest, which makes every one of them ' +
-                  'the best case — the tightest clearance may be in the stretch nobody measured.'}
+                : 'Its elevation could not be loaded, or it lies outside Germany. Any figures below ' +
+                  'describe the rest, which makes every one of them the best case — the tightest ' +
+                  'clearance may be in the stretch nobody measured.'}
             </div>
           </div>
         )}
@@ -853,7 +853,7 @@ export function Details({
                 ))}
               </ul>
             </div>
-          ) : (
+          ) : unmeasured === 0 && roadState === 'ok' && (
             <div className="note" style={{ margin: '8px 0 0' }}>
               {DEV_MODE
                 ? 'Meets every hard constraint.'
