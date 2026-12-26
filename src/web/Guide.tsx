@@ -93,6 +93,10 @@ const PlannerGuide = () => (
     <h2><span className="ico">✏️</span>Plan a line</h2>
     <ul>
       <li>
+        Find the spot with the <b>search field</b> on the map, by name or by pasted coordinates. Names
+        are looked up by komoot&rsquo;s Photon, so what you type there is sent to them.
+      </li>
+      <li>
         Press <b>Plan a line</b>, then tap the map twice: once for each anchor. Right-clicking the
         map, or tapping it on a phone, sets either point on its own.
       </li>

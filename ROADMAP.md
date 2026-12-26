@@ -254,11 +254,8 @@ expose it rather than to defend it.
 ### Ideas from HiLo Profiler
 
 <https://github.com/vizsim/hilo_profiler>, read December 2026. It declares no licence, so these are
-ideas to build, not code to copy. All three services answered with an open CORS header.
+ideas to build, not code to copy. The place search it had and this did not is built (`geocode.ts`).
 
-- **Place search.** There is none here: a visitor has to find their crag by dragging the map. HiLo
-  Profiler uses Photon (<https://photon.komoot.io>), which needs no key. The cheapest item here and the
-  one a first-time visitor notices most.
 - **Aerial photos from the Editor Layer Index**
   (<https://osmlab.github.io/editor-layer-index/imagery.geojson>), which lists imagery services by
   area. Look there for the three states without a usable orthophoto: Hamburg, Hesse and

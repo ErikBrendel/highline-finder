@@ -46,6 +46,7 @@ import { fitHeader } from './headerFit.js'
 import { ShareButton } from './ShareButton.js'
 import { useRemembered } from './remembered.js'
 import { watchLocation, type Fix } from './locate.js'
+import { PlaceSearch } from './PlaceSearch.js'
 import { overlaps, touches, type Bbox } from './inView.js'
 import { failureText, report } from './report.js'
 import { FallDepthSlider } from './FallDepth.js'
@@ -1529,6 +1530,7 @@ export function App() {
         )}
         <div className="mapwrap">
           <div className="controls">
+          <PlaceSearch onPick={(place) => setFocus({ bbox: place.bbox, key: Date.now() })} />
           <div className="basemaps">
             <input
               type="range"
