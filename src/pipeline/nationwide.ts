@@ -39,6 +39,20 @@ import { chunksOfState } from './stateGround.js'
 const COARSE_ZOOM = 12
 const NO_ROOF = { covers: () => false }
 
+const ATTEMPTS = 4
+
+/** A single dropped request would otherwise cost the whole chunk. */
+async function persistently<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; attempt < ATTEMPTS; attempt++) {
+    try {
+      return await run()
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt))
+    }
+  }
+  return run()
+}
+
 /** The ground with the canopy map's trees on it, for these 1 km tiles. */
 async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
   const surface = Grid.shared(ground.w, ground.h, ground.e0, ground.n1, ground.res)
@@ -54,7 +68,7 @@ async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
       bare.data.set(ground.data.subarray(from, from + side), r * side)
     }
     const treed = Grid.filled(side, side, e, n + 1000, ground.res)
-    await estimateCanopy(bare, treed)
+    await persistently(() => estimateCanopy(bare, treed))
     for (let r = 0; r < side; r++) {
       surface.data.set(treed.data.subarray(r * side, (r + 1) * side), (row + r) * ground.w + col)
     }
@@ -104,7 +118,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
     const crossed = corridorTiles(pairsOf(table, found.pairs), p.refineRadius + p.profileStep)
     const surface = await timed('canopy', () => loadCanopy(ground, crossed))
     await pool.broadcast({ kind: 'surface', grid: surface.share() })
-    const scored = await timed('score', () => scoreInParallel(pool, table, found, p))
+    const scored = await timed('score', () => scoreInParallel(pool, table, found, p, true))
     counts.feasible = scored.pairsFeasible
     counts.distinct = scored.candidates.length
     return result((await timed('refine', () => refineInParallel(pool, scored.candidates))).candidates)
@@ -130,9 +144,14 @@ async function main(): Promise<void> {
   if (!chunks.length) throw new Error('name some chunks, or --states')
   await mkdir(RESULTS_DIR, { recursive: true })
   for (const [i, chunk] of chunks.entries()) {
-    const out = await searchChunk(chunk, zoom, DEFAULT_PARAMS)
-    await writeFile(join(RESULTS_DIR, `${chunk}.json`), JSON.stringify(out))
-    console.log(`${i + 1}/${chunks.length} ${chunk}: ${out.lines.length} lines`, out.counts, out.seconds)
+    try {
+      const out = await searchChunk(chunk, zoom, DEFAULT_PARAMS)
+      await writeFile(join(RESULTS_DIR, `${chunk}.json`), JSON.stringify(out))
+      console.log(`${i + 1}/${chunks.length} ${chunk}: ${out.lines.length} lines`, out.counts, out.seconds)
+    } catch (e) {
+      console.error(`${i + 1}/${chunks.length} ${chunk} failed`, e)
+      process.exitCode = 1
+    }
   }
 }
 

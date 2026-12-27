@@ -9,8 +9,8 @@
   "scripts": {
     "pipeline": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/pipeline/run.ts",
     "nationwide": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/pipeline/nationwide.ts",
-    "nationwide:compare": "tsx src/tools/compareNationwide.ts",
-    "nationwide:publish": "tsx src/tools/publishNationwide.ts",
+    "nationwide:compare": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/tools/compareNationwide.ts",
+    "nationwide:publish": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/tools/publishNationwide.ts",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",

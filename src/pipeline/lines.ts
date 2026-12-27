@@ -544,6 +544,8 @@ export function terrainPairs(
 /** Everything one chunk of the profile pass produced, before dedup pools them. */
 export interface Scored {
   feasible: Candidate[]
+  /** How many were feasible, which is more than `feasible` holds after `distinctOnly`. */
+  found: number
   rejects: Record<string, number>
   roadKills: Pos[]
 }
@@ -572,7 +574,20 @@ export function scorePairs(
     }
     feasible.push(c)
   }
-  return { feasible, rejects, roadKills }
+  return { feasible, found: feasible.length, rejects, roadKills }
+}
+
+/**
+ * A chunk's result without its near-duplicates and road kills, for searches too big to pool whole:
+ * a quarry has 7 million feasible lines in one 8 km chunk, and 35,000 distinct ones.
+ *
+ * Not exactly what deduping the union gives: a line dropped here for a better one can have been the
+ * survivor, had a third line from another chunk removed that better one first.
+ * Measured on 52_729: 1,555 distinct lines instead of 1,832, but of the 140 worth publishing 99 % are
+ * within 100 m of one found the exact way, and the best 50 within 25 m.
+ */
+export function distinctOnly(scored: Scored, radius: number): Scored {
+  return { ...scored, feasible: dedupe(scored.feasible, radius), roadKills: [] }
 }
 
 /**
@@ -669,7 +684,9 @@ export function poolScored(parts: Scored[], found: TerrainPairs, p: Params): Fin
   const feasible: Candidate[] = []
   const rejects: Record<string, number> = {}
   const roadKills: Pos[] = []
+  let pairsFeasible = 0
   for (const part of parts) {
+    pairsFeasible += part.found
     for (const c of part.feasible) feasible.push(c)
     for (const at of part.roadKills) roadKills.push(at)
     for (const [why, n] of Object.entries(part.rejects)) rejects[why] = (rejects[why] ?? 0) + n
@@ -683,7 +700,7 @@ export function poolScored(parts: Scored[], found: TerrainPairs, p: Params): Fin
     pairsInRange: found.pairsInRange,
     pairsSectorPassed: found.pairsSectorPassed,
     pairsLevelEnough: found.pairsLevelEnough,
-    pairsFeasible: feasible.length,
+    pairsFeasible,
     candidatesAfterDedup: candidates.length,
     rejects,
     roadKills,

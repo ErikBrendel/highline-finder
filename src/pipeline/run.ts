@@ -486,7 +486,7 @@ async function searchArea(area: WorkArea, p: Params, label: string): Promise<Are
 
     const r = await stage(
       'profiles and score',
-      () => scoreInParallel(pool, table, found, p),
+      () => scoreInParallel(pool, table, found, p, false),
       (out) => ({
         from: [found.count, 'pairs'],
         to: [out.candidatesAfterDedup, 'distinct'],

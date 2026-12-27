@@ -6,6 +6,7 @@ import { enablePhases, takeCounts, takePhases } from '../shared/phases.js'
 import { loadRoads } from './roads.js'
 import {
   bucketAnchors,
+  distinctOnly,
   pairsOf,
   refine,
   scorePairs,
@@ -81,9 +82,10 @@ function handle(job: Job): unknown {
   }
   if (job.kind === 'score') {
     const pairs = new Int32Array(job.pairs, 0, job.total * 2)
-    return scorePairs(
+    const scored = scorePairs(
       pairsOf(job.anchors, pairs, job.from, job.to), ground, surface, region.params, scene,
     )
+    return job.distinct ? distinctOnly(scored, region.params.dedupRadius) : scored
   }
   if (job.kind === 'refine') return refine(job.candidates, ground, surface, region.params, scene)
   surface = Grid.adopt(job.grid)

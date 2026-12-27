@@ -71,6 +71,7 @@ export async function scoreInParallel(
   table: AnchorTable,
   found: TerrainPairs,
   p: Params,
+  distinct: boolean,
 ): Promise<FindResult> {
   const shared = new Int32Array(new SharedArrayBuffer(found.pairs.length * 4))
   shared.set(found.pairs)
@@ -82,6 +83,7 @@ export async function scoreInParallel(
       anchors: table,
       from,
       to,
+      distinct,
     })),
   )
   fold(results)

@@ -54,6 +54,8 @@ export type Job =
       anchors: AnchorTable
       from: number
       to: number
+      /** Whether to send back distinct lines only. See `distinctOnly`. */
+      distinct: boolean
     }
   | { kind: 'refine'; candidates: Candidate[] }
   | { kind: 'surface'; grid: GridShare }
