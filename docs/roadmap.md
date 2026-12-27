@@ -85,8 +85,8 @@ any of this:
 - **Recompute what a change touches.** Naming ground should also select every chunk within `maxLength`.
 - **Share anchors between neighbouring chunks.** About 23 % are scanned twice.
 - **Load candidates by map view.** One `candidates.json` (17 MB) will not survive a much larger search.
-- **The pipeline on GitHub Actions**, one job per region. The obstacles are the raster cache, which is
-  larger than the Actions cache allows, and survey servers that may throttle a nightly job.
+- **The nationwide search in the app** ([pipeline.md](pipeline.md#every-state-the-nationwide-search)): show its
+  lines by map view, and check the best ones against real surface models. Then the remaining states.
 - **Search in the browser**, for any area. The algorithms are platform-independent. Missing: running them
   off the main thread, and deciding how much to fetch.
 

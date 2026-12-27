@@ -63,6 +63,22 @@ clustered at 50 m. They answer which valley is worth a trip, not which line to w
 `anchors.json`, `mask.json` and `tiles.json` are diagnostics, gitignored and never deployed. They feed the
 `anchors` and `debug layers` buttons under `npm run dev`.
 
+## Every state: the nationwide search
+
+The same stages on data that exists for all of Germany: Mapterhorn's terrain, the canopy height map, and
+OpenStreetMap's buildings as obstacles. Natural lines only, trees are an estimate, and the app does not show
+the result yet.
+
+```bash
+npm run nationwide -- 52_729                  # one 8 km chunk, into data/nationwide/
+npm run nationwide:compare                    # against the published Brandenburg lines
+gh workflow run nationwide.yml -f states=Brandenburg,Sachsen -f publish=true
+```
+
+The workflow splits the states over 20 jobs, merges them and publishes to R2, served by the proxy as
+`/lines/`. A publish replaces the index, so name every state that should stay. Which lines are kept is decided
+in the merge ([`bestLines.ts`](../src/pipeline/bestLines.ts)), so that rule can change without a new search.
+
 ## OpenStreetMap data
 
 Roads and water for all of Germany are built here, not queried from Overpass. The pipeline and the browser
