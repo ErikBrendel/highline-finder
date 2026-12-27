@@ -1,0 +1,71 @@
+name: Search for lines
+
+on:
+  workflow_dispatch:
+    inputs:
+      states:
+        description: States to search, by name, separated by commas
+        default: Brandenburg
+      zoom:
+        description: Terrain tiles to search on, 16 (0.75 m) or 14 (3 m)
+        default: '16'
+      publish:
+        description: Publish the result to R2
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nationwide
+  cancel-in-progress: false
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run nationwide -- --states "$STATES" --zoom "$ZOOM" --part "$PART/20"
+        env:
+          STATES: ${{ inputs.states }}
+          ZOOM: ${{ inputs.zoom }}
+          PART: ${{ matrix.part }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: chunks-${{ matrix.part }}
+          path: data/nationwide/
+          retention-days: 14
+
+  merge:
+    needs: search
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: chunks-*
+          path: data/nationwide/
+          merge-multiple: true
+      - run: npm run nationwide:compare
+      - if: inputs.publish && needs.search.result == 'success'
+        run: npm run nationwide:publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

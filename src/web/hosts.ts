@@ -1,4 +1,4 @@
-import type { ProxiedHost } from '../shared/proxied.js'
+import { PROXIED, type ProxiedHost } from '../shared/proxied.js'
 
 /**
  * The surveys that will not answer a development machine.
@@ -34,12 +34,15 @@ export function reachable(url: string): string {
  * The hosts that send no CORS header, or a broken one, through the Cloudflare worker in proxy/.
  *
  * In development the dev server stands in for it on the same paths (see vite.config.ts), so a
- * change to the routes can be tried before the worker is redeployed.
+ * change to the routes can be tried before the worker is redeployed. In Node there is no CORS to
+ * get around, so the pipeline and the tools ask the host itself.
  */
 const PROXY = 'https://highline-finder-proxy.erik-brendel.workers.dev'
 
 /** The OpenStreetMap blocks, which the same worker serves out of R2 -- in development too. */
 export const osmUrl = (path: string): string => `${PROXY}/osm/${path}`
 
-export const proxied = (host: ProxiedHost, path: string): string =>
-  import.meta.env?.DEV ? `/via/${host}${path}` : `${PROXY}/${host}${path}`
+export function proxied(host: ProxiedHost, path: string): string {
+  if (!import.meta.env) return PROXIED[host].origin + path
+  return import.meta.env.DEV ? `/via/${host}${path}` : `${PROXY}/${host}${path}`
+}

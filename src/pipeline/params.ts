@@ -307,3 +307,5 @@ export const DEFAULT_CHUNKS: string[] = STATE_ROWS.flatMap(([n, ...spans]) =>
   }),
 )
 
+/** Lines the nationwide search publishes per square kilometre, best first. */
+export const KEEP_PER_KM2 = 20

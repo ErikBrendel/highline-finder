@@ -195,6 +195,13 @@ export class RoofMask implements Roofs {
     }
   }
 
+  /** Marks one cell by its index in the grid, and says whether it was unmarked until now. */
+  mark(i: number): boolean {
+    if (this.bits[i >> 3]! & (1 << (i & 7))) return false
+    this.bits[i >> 3]! |= 1 << (i & 7)
+    return true
+  }
+
   covers(e: number, n: number): boolean {
     const i = this.indexAt(e, n)
     return i >= 0 && (this.bits[i >> 3]! & (1 << (i & 7))) !== 0

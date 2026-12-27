@@ -1,0 +1,142 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { Grid } from '../shared/grid.js'
+import type { Candidate, Params } from '../shared/types.js'
+import { WaterMask } from '../shared/water.js'
+import { estimateCanopy } from '../web/canopyMap.js'
+import { RESULTS_DIR, type ChunkResult } from './chunkResult.js'
+import { chunkArea, parseChunk } from './chunks.js'
+import { dropField, tilesWorthLoading } from './coarse.js'
+import { locate, pairsOf } from './lines.js'
+import { inLanes, loadMapterhorn } from './mapterhorn.js'
+import { packAnchors, scanAnchors } from './openness.js'
+import { ensureRoads, raiseOntoFootprints } from './osmDisk.js'
+import { pairInParallel, refineInParallel, scoreInParallel } from './parallel.js'
+import { DEFAULT_PARAMS } from './params.js'
+import { Pool } from './pool.js'
+import { corridorTiles } from './raster.js'
+import type { Box } from './regions.js'
+import { loadRoads } from './roads.js'
+import { shipped } from './shipped.js'
+import { chunksOfState } from './stateGround.js'
+
+/**
+ * The search on data every state has, one 8 km chunk at a time.
+ *
+ * Same stages as run.ts, on other rasters: Mapterhorn's terrain instead of a state's own, the
+ * canopy height map instead of a surface model, OpenStreetMap's buildings instead of a city model.
+ * Roofs are obstacles only, so every line is a natural one.
+ *
+ *   npm run nationwide -- 52_729 53_731            these chunks
+ *   npm run nationwide -- --states Sachsen,Berlin   every chunk holding some of these states
+ *   npm run nationwide -- --states Sachsen --part 3/20   every 20th of them, from the third
+ *   npm run nationwide -- --zoom 14 52_729         on the 3 m tiles instead of the 0.75 m ones
+ *
+ * One file per chunk in data/nationwide/, holding every distinct line. Which of them are worth
+ * showing is decided when the chunks are merged, so that rule can change without a new search.
+ */
+
+const COARSE_ZOOM = 12
+const NO_ROOF = { covers: () => false }
+
+/** The ground with the canopy map's trees on it, for these 1 km tiles. */
+async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
+  const surface = Grid.shared(ground.w, ground.h, ground.e0, ground.n1, ground.res)
+  const side = 1000 / ground.res
+  await inLanes([...tiles], 12, async (tile) => {
+    const [e, n] = tile.slice(2).split('-').map((km) => Number(km) * 1000) as [number, number]
+    const col = (e - ground.e0) / ground.res
+    const row = (ground.n1 - n) / ground.res - side
+    if (col < 0 || row < 0 || col + side > ground.w || row + side > ground.h) return
+    const bare = Grid.filled(side, side, e, n + 1000, ground.res)
+    for (let r = 0; r < side; r++) {
+      const from = (row + r) * ground.w + col
+      bare.data.set(ground.data.subarray(from, from + side), r * side)
+    }
+    const treed = Grid.filled(side, side, e, n + 1000, ground.res)
+    await estimateCanopy(bare, treed)
+    for (let r = 0; r < side; r++) {
+      surface.data.set(treed.data.subarray(r * side, (r + 1) * side), (row + r) * ground.w + col)
+    }
+  })
+  return surface
+}
+
+async function searchChunk(chunk: string, zoom: number, p: Params): Promise<ChunkResult> {
+  const area = chunkArea(parseChunk(chunk))
+  const bbox: Box = area.bbox
+  const seconds: Record<string, number> = {}
+  const timed = async <T>(name: string, run: () => T | Promise<T>): Promise<T> => {
+    const from = performance.now()
+    const out = await run()
+    seconds[name] = Math.round((performance.now() - from) / 100) / 10
+    return out
+  }
+  const counts = { tiles: 0, anchors: 0, pairs: 0, feasible: 0, distinct: 0 }
+  const result = (lines: Candidate[]): ChunkResult => ({
+    chunk, zoom, generatedAt: new Date().toISOString(), seconds, counts, lines: lines.map(locate).map(shipped),
+  })
+
+  const coarse = await timed('coarse', () => loadMapterhorn(bbox, p.maskRes, COARSE_ZOOM))
+  const tiles = tilesWorthLoading(dropField(coarse, p.maskRadius), p.maskMinDrop, p.maskMinCoverage, p.maxLength)
+  counts.tiles = tiles.size
+  if (!tiles.size) return result([])
+
+  const ground = await timed('terrain', () => loadMapterhorn(bbox, 1, zoom, tiles))
+  const roofs = await timed('buildings', () => raiseOntoFootprints(ground, bbox))
+  const anchors = await timed('scan', () => scanAnchors(ground, p, roofs, NO_ROOF).anchors)
+  counts.anchors = anchors.length
+  if (!anchors.length) return result([])
+
+  const water = await timed('roads', async () => {
+    await ensureRoads(bbox)
+    const mask = WaterMask.shared(ground)
+    mask.add((await loadRoads(bbox)).water)
+    return mask
+  })
+  const pool = new Pool({ ground: ground.share(), roofs: roofs.share(), water: water.share(), bbox, params: p })
+  try {
+    const table = packAnchors(anchors, p.sectorCount)
+    const found = await timed('pairs', () => pairInParallel(pool, table, area.owns!))
+    counts.pairs = found.count
+    if (!found.count) return result([])
+
+    const crossed = corridorTiles(pairsOf(table, found.pairs), p.refineRadius + p.profileStep)
+    const surface = await timed('canopy', () => loadCanopy(ground, crossed))
+    await pool.broadcast({ kind: 'surface', grid: surface.share() })
+    const scored = await timed('score', () => scoreInParallel(pool, table, found, p))
+    counts.feasible = scored.pairsFeasible
+    counts.distinct = scored.candidates.length
+    return result((await timed('refine', () => refineInParallel(pool, scored.candidates))).candidates)
+  } finally {
+    await pool.close()
+  }
+}
+
+function asked(args: string[]): { zoom: number; chunks: string[] } {
+  const value = (flag: string) => {
+    const at = args.indexOf(flag)
+    return at < 0 ? null : args.splice(at, 2)[1] ?? null
+  }
+  const zoom = Number(value('--zoom') ?? 16)
+  const states = value('--states')
+  const [nth, of] = (value('--part') ?? '1/1').split('/').map(Number) as [number, number]
+  const chunks = states ? [...new Set(states.split(',').flatMap(chunksOfState))] : args
+  return { zoom, chunks: chunks.filter((_, i) => i % of === nth - 1) }
+}
+
+async function main(): Promise<void> {
+  const { zoom, chunks } = asked(process.argv.slice(2))
+  if (!chunks.length) throw new Error('name some chunks, or --states')
+  await mkdir(RESULTS_DIR, { recursive: true })
+  for (const [i, chunk] of chunks.entries()) {
+    const out = await searchChunk(chunk, zoom, DEFAULT_PARAMS)
+    await writeFile(join(RESULTS_DIR, `${chunk}.json`), JSON.stringify(out))
+    console.log(`${i + 1}/${chunks.length} ${chunk}: ${out.lines.length} lines`, out.counts, out.seconds)
+  }
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})

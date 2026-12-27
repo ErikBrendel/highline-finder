@@ -1,6 +1,6 @@
 import type { GeoTIFFImage } from 'geotiff'
 import type { Grid } from '../shared/grid.js'
-import { latticeProjector, toWgs84 } from '../shared/geo.js'
+import { latticeProjector, MERCATOR_HALF as HALF, toMercator } from '../shared/geo.js'
 import { proxied } from './hosts.js'
 
 /**
@@ -19,14 +19,8 @@ import { proxied } from './hosts.js'
 export const CANOPY_MAP_ATTRIBUTION = 'Canopy &copy; Meta, WRI (CC BY 4.0)'
 
 const ZOOM = 10
-const HALF = 20037508.342789244
 const TILE = (2 * HALF) / 2 ** ZOOM
 const PATH = '/forests/v2/global/dinov3_global_chm_v2_ml3/chm/'
-
-const mercator = (e: number, n: number): [number, number] => {
-  const { lat, lon } = toWgs84(e, n)
-  return [(lon * HALF) / 180, Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137]
-}
 
 /** The quadkey naming the file that holds a Web Mercator point. */
 export function tileAt(x: number, y: number): string {
@@ -37,13 +31,16 @@ export function tileAt(x: number, y: number): string {
   return key
 }
 
+/** Pieces of 64 KB kept per file. The default of 100 is less than a dozen windows read at once need. */
+const CACHED_PIECES = 400
+
 const images = new Map<string, Promise<GeoTIFFImage>>()
 
 function imageOf(key: string): Promise<GeoTIFFImage> {
   let job = images.get(key)
   if (!job) {
     job = import('geotiff').then(async ({ fromUrl }) =>
-      (await fromUrl(proxied('chm', `${PATH}${key}.tif`), { allowFullFile: false })).getImage(),
+      (await fromUrl(proxied('chm', `${PATH}${key}.tif`), { allowFullFile: false, cacheSize: CACHED_PIECES })).getImage(),
     )
     job.catch(() => images.delete(key))
     images.set(key, job)
@@ -71,7 +68,7 @@ interface Block {
 export async function estimateCanopy(ground: Grid, surface: Grid): Promise<void> {
   const size = ground.w * ground.res
   const n0 = ground.n1 - ground.h * ground.res
-  const to = latticeProjector(mercator, ground.e0, n0, size)
+  const to = latticeProjector(toMercator, ground.e0, n0, size)
   const corners = [to(ground.e0, n0), to(ground.e0 + size, n0), to(ground.e0, ground.n1), to(ground.e0 + size, ground.n1)]
   const xs = corners.map((c) => c[0])
   const ys = corners.map((c) => c[1])
@@ -94,12 +91,14 @@ export async function estimateCanopy(ground: Grid, surface: Grid): Promise<void>
     }),
   )
 
+  const read = [...blocks.values()]
   const height = (x: number, y: number): number => {
-    const b = blocks.get(tileAt(x, y))
-    if (!b) return NaN
-    const c = Math.floor((x - b.x0) / b.res)
-    const r = Math.floor((b.y0 - y) / b.res)
-    return c < 0 || r < 0 || c >= b.w || r >= b.h ? NaN : b.data[r * b.w + c]!
+    for (const b of read) {
+      const c = Math.floor((x - b.x0) / b.res)
+      const r = Math.floor((b.y0 - y) / b.res)
+      if (c >= 0 && r >= 0 && c < b.w && r < b.h) return b.data[r * b.w + c]!
+    }
+    return NaN
   }
   const q = ground.res / 4
   for (let row = 0; row < ground.h; row++) {

@@ -2,7 +2,8 @@ import { upstream } from '../src/shared/proxied.js'
 
 /**
  * The CORS header some open-data hosts will not send properly, added on the way through -- and the
- * OpenStreetMap blocks, served out of R2 under /osm/ with the same header.
+ * OpenStreetMap blocks, served out of R2 under /osm/ with the same header, and what the nationwide
+ * search found, under /lines/.
  *
  * GET and HEAD only, and only the paths src/shared/proxied.ts names. Range requests pass through,
  * because the canopy map and several surveys are files of up to a gigabyte read a few pieces at a time.
@@ -16,7 +17,7 @@ interface Bucket {
 }
 
 interface Env {
-  /** The OpenStreetMap blocks, published by `npm run osm:upload`. */
+  /** The OpenStreetMap blocks from `npm run osm:upload`, and the lines from `npm run nationwide:publish`. */
   OSM: Bucket
 }
 
@@ -72,7 +73,7 @@ export default {
       return new Response('method not allowed', { status: 405, headers: cors })
     }
     const { pathname: path, search } = new URL(request.url)
-    if (path.startsWith('/osm/')) {
+    if (path.startsWith('/osm/') || path.startsWith('/lines/')) {
       const object = await env.OSM.get(path.slice(1))
       if (!object) return new Response('no such block', { status: 404, headers: cors })
       const headers = new Headers(cors)

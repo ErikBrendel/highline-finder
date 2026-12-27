@@ -1,0 +1,49 @@
+import { readFileSync } from 'node:fs'
+import { toWgs84, utmBounds } from '../shared/geo.js'
+import { stateBox } from '../web/coverage.js'
+import { CHUNK_M, chunkBounds, chunkName, chunksOver } from './chunks.js'
+
+const BOUNDARIES = new URL('../web/public/boundaries.json', import.meta.url).pathname
+
+interface Boundaries {
+  features: { properties: { name: string }; geometry: { coordinates: [number, number][][] } }[]
+}
+
+const rings = new Map(
+  (JSON.parse(readFileSync(BOUNDARIES, 'utf8')) as Boundaries).features.map((f) => [
+    f.properties.name,
+    f.geometry.coordinates,
+  ]),
+)
+
+export const STATE_NAMES = [...rings.keys()]
+
+/** Whether a point in EPSG:25833 is on a state's ground, to the 100 m or so its outline is good for. */
+export function inState(name: string, e: number, n: number): boolean {
+  const { lat, lon } = toWgs84(e, n)
+  let inside = false
+  for (const ring of rings.get(name)!) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i]!
+      const [xj, yj] = ring[j]!
+      if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside
+    }
+  }
+  return inside
+}
+
+const SAMPLES = 24
+
+/** Every chunk holding some of a state's ground, by the same sampling as STATE_ROWS in params.ts. */
+export function chunksOfState(name: string): string[] {
+  if (!rings.has(name)) throw new Error(`no state named ${name}, only ${STATE_NAMES.join(', ')}`)
+  const [west, south, east, north] = stateBox(name)
+  const step = CHUNK_M / SAMPLES
+  const offsets = Array.from({ length: SAMPLES }, (_, i) => (i + 0.5) * step)
+  return chunksOver(utmBounds({ west, south, east, north }))
+    .filter((c) => {
+      const { minE, minN } = chunkBounds(c)
+      return offsets.some((de) => offsets.some((dn) => inState(name, minE + de, minN + dn)))
+    })
+    .map(chunkName)
+}

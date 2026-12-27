@@ -43,6 +43,14 @@ export function utm32ToWgs84(e: number, n: number): { lat: number; lon: number }
   return { lat, lon }
 }
 
+/** Half the width of the Web Mercator square, in its own metres. */
+export const MERCATOR_HALF = 20037508.342789244
+
+export function toMercator(e: number, n: number): [number, number] {
+  const { lat, lon } = toWgs84(e, n)
+  return [(lon * MERCATOR_HALF) / 180, Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137]
+}
+
 /**
  * A coordinate mapping, sampled coarsely and interpolated between.
  *
@@ -71,6 +79,8 @@ export function latticeProjector(
     }
   }
   const side = steps + 1
+  // No helper functions in here: tsx names each one anew on every call, which made this eight times
+  // slower than the arithmetic in it.
   return (e, n) => {
     const fx = Math.min(steps - 1e-9, Math.max(0, (e - e0) / step))
     const fy = Math.min(steps - 1e-9, Math.max(0, (n - n0) / step))
@@ -78,13 +88,15 @@ export function latticeProjector(
     const cy = Math.floor(fy)
     const tx = fx - cx
     const ty = fy - cy
-    const at = (a: Float64Array, r: number, c: number) => a[r * side + c]!
-    const mix = (a: Float64Array) =>
-      at(a, cy, cx) * (1 - tx) * (1 - ty) +
-      at(a, cy, cx + 1) * tx * (1 - ty) +
-      at(a, cy + 1, cx) * (1 - tx) * ty +
-      at(a, cy + 1, cx + 1) * tx * ty
-    return [mix(xs), mix(ys)]
+    const i = cy * side + cx
+    const w00 = (1 - tx) * (1 - ty)
+    const w10 = tx * (1 - ty)
+    const w01 = (1 - tx) * ty
+    const w11 = tx * ty
+    return [
+      xs[i]! * w00 + xs[i + 1]! * w10 + xs[i + side]! * w01 + xs[i + side + 1]! * w11,
+      ys[i]! * w00 + ys[i + 1]! * w10 + ys[i + side]! * w01 + ys[i + side + 1]! * w11,
+    ]
   }
 }
 
