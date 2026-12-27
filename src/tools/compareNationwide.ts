@@ -1,9 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mergeChunks } from '../pipeline/bestLines.js'
+import { apart, mergeChunks } from '../pipeline/bestLines.js'
 import { RESULTS_DIR, type ChunkResult } from '../pipeline/chunkResult.js'
 import { chunkAt, chunkName } from '../pipeline/chunks.js'
-import { DEFAULT_PARAMS, KEEP_PER_KM2 } from '../pipeline/params.js'
+import { DEFAULT_PARAMS } from '../pipeline/params.js'
 import type { Candidate } from '../shared/types.js'
 
 /**
@@ -34,12 +34,6 @@ function indexEnds(lines: Line[]): Map<string, Line[]> {
     }
   }
   return out
-}
-
-/** The distance of the worse end, whichever way round fits better. */
-function apart(x: Line, y: Line): number {
-  const d = (p: Line['a'], q: Line['a']) => Math.hypot(p.e - q.e, p.n - q.n)
-  return Math.min(Math.max(d(x.a, y.a), d(x.b, y.b)), Math.max(d(x.a, y.b), d(x.b, y.a)))
 }
 
 function nearest(line: Line, index: Map<string, Line[]>): { line: Line; apart: number } | null {
@@ -87,9 +81,9 @@ async function main(): Promise<void> {
   const { lines } = JSON.parse(await readFile(PUBLISHED, 'utf8')) as { lines: { natural: Line[] } }
   const known = lines.natural.filter((l) => searched.has(ownerOf(l)))
   const found: Line[] = results.flatMap((r) => r.lines)
-  const kept = mergeChunks(results, DEFAULT_PARAMS.dedupRadius, KEEP_PER_KM2)
+  const kept = mergeChunks(results, DEFAULT_PARAMS.dedupRadius)
   console.log(`${results.length} chunks: ${known.length} published natural lines, ${found.length} found now, ` +
-    `${kept.length} of them kept as the best ${KEEP_PER_KM2} per km2`)
+    `${kept.length} of them kept`)
 
   report('Published lines found again within', known, found)
   report('The same, among the kept lines only', known, kept)

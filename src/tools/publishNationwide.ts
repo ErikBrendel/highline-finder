@@ -4,7 +4,7 @@ import { mergeChunks } from '../pipeline/bestLines.js'
 import { RESULTS_DIR, type ChunkResult } from '../pipeline/chunkResult.js'
 import { chunkAt, chunkName } from '../pipeline/chunks.js'
 import { inLanes } from '../pipeline/mapterhorn.js'
-import { DEFAULT_PARAMS, KEEP_PER_KM2 } from '../pipeline/params.js'
+import { DEFAULT_PARAMS } from '../pipeline/params.js'
 import { shipped } from '../pipeline/shipped.js'
 
 /**
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   const results = await Promise.all(
     files.map(async (f) => JSON.parse(await readFile(join(RESULTS_DIR, f), 'utf8')) as ChunkResult),
   )
-  const lines = mergeChunks(results, DEFAULT_PARAMS.dedupRadius, KEEP_PER_KM2)
+  const lines = mergeChunks(results, DEFAULT_PARAMS.dedupRadius)
 
   const squares = new Map<string, ReturnType<typeof shipped>[]>()
   for (const line of lines) {

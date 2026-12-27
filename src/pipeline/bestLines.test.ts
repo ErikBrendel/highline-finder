@@ -7,7 +7,12 @@ const line = (id: string, e: number, score: number) =>
 
 describe('bestPerKm2', () => {
   it('keeps the best lines of each square kilometre, counted by their middle', () => {
-    const kept = bestPerKm2([line('low', 200, 10), line('high', 300, 30), line('mid', 990, 20), line('next', 1010, 5)], 2)
-    expect(kept.map((l) => l.id)).toEqual(['high', 'mid', 'next'])
+    const lines = [line('low', 200, 10), line('high', 400, 30), line('mid', 990, 20), line('next', 1200, 5)]
+    expect(bestPerKm2(lines, 2, 100).map((l) => l.id)).toEqual(['high', 'mid', 'next'])
+  })
+
+  it('drops a line too near a better one, across the edge of a square too', () => {
+    const lines = [line('better', 990, 20), line('twin', 1010, 10), line('other', 1100, 5)]
+    expect(bestPerKm2(lines, 2, 100).map((l) => l.id)).toEqual(['better', 'other'])
   })
 })
