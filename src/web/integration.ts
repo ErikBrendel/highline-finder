@@ -90,7 +90,7 @@ const ORTHO_STATES = statesCovered(ORTHO_SURVEYS)
 const SHADE_STATES = statesCovered(SHADE_SURVEYS)
 
 /**
- * Which states the search actually covered, from the regions the dataset reports.
+ * Which states were actually covered, from the ground each search reports.
  *
  * Covered, not touched. The pipeline runs on an 8 km chunk grid laid over Brandenburg's bounding
  * box, so the chunks along every border own ground on the far side of it -- and Brandenburg's own
@@ -121,7 +121,9 @@ const SAMPLE = 0.04
 /** Searched ground as a set of keys, so a sample costs a lookup instead of scanning 560 boxes. */
 const SEARCH_CELL = 2000
 
-export function searchedStates(regions: Pick<Region, 'owns25833'>[] | null): Set<string> | null {
+export type SearchedGround = Pick<Region, 'owns25833'>
+
+export function searchedStates(regions: SearchedGround[] | null): Set<string> | null {
   if (!regions) return null
   const cells = new Set<string>()
   const reach = { minE: Infinity, minN: Infinity, maxE: -Infinity, maxN: -Infinity }

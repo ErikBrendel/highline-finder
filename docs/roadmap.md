@@ -84,9 +84,9 @@ any of this:
   used 4.4 of 9 threads.
 - **Recompute what a change touches.** Naming ground should also select every chunk within `maxLength`.
 - **Share anchors between neighbouring chunks.** About 23 % are scanned twice.
-- **Load candidates by map view.** One `candidates.json` (17 MB) will not survive a much larger search.
-- **The nationwide search in the app** ([pipeline.md](pipeline.md#every-state-the-nationwide-search)): show its
-  lines by map view, and check the best ones against real surface models. Then the remaining states.
+- **Check the nationwide lines** ([pipeline.md](pipeline.md#every-state-the-nationwide-search)): the best ones
+  against real surface models, and against highlines known to exist. On rock the score hardly tells good from
+  very good.
 - **Search in the browser**, for any area. The algorithms are platform-independent. Missing: running them
   off the main thread, and deciding how much to fetch.
 

@@ -132,6 +132,7 @@ header[data-measuring] .spacer { flex: none; }
   color: var(--bg);
   font-weight: 600;
 }
+.toggles.sources span { align-self: center; padding: 0 6px; font-size: 10px; color: var(--muted); }
 .toggles button {
   flex: 1;
   padding: 6px 2px;

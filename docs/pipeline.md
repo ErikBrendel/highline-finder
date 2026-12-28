@@ -58,7 +58,7 @@ end or both. Surroundings do not count, because what makes a line urban is havin
 Elevation profiles are not in the file; the browser measures a line again when it is opened.
 
 **Hotspots** are the ends of all lines with at most 20 % canopy blockage and a score of at least 55,
-clustered at 50 m. They answer which valley is worth a trip, not which line to walk.
+clustered at 200 m. They answer which valley is worth a trip, not which line to walk.
 
 `anchors.json`, `mask.json` and `tiles.json` are diagnostics, gitignored and never deployed. They feed the
 `anchors` and `debug layers` buttons under `npm run dev`.
@@ -66,18 +66,26 @@ clustered at 50 m. They answer which valley is worth a trip, not which line to w
 ## Every state: the nationwide search
 
 The same stages on data that exists for all of Germany: Mapterhorn's terrain, the canopy height map, and
-OpenStreetMap's buildings as obstacles. Natural lines only, trees are an estimate, and the app does not show
-the result yet.
+OpenStreetMap's buildings as obstacles. Natural lines only, and trees are an estimate.
+
+Two names keep the searches apart: **survey** is the exact one above, on Brandenburg's own survey data,
+**nationwide** is this one. In developer mode the map shows the survey lines in Brandenburg and the nationwide
+ones elsewhere; the switch above the map puts the nationwide ones into Brandenburg too, to compare.
 
 ```bash
 npm run nationwide -- 52_729                  # one 8 km chunk, into data/nationwide/
-npm run nationwide:compare                    # against the published Brandenburg lines
-gh workflow run nationwide.yml -f states=Brandenburg,Sachsen -f publish=true
+npm run nationwide:compare                    # against the survey lines
+gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
 ```
 
-The workflow splits the states over 20 jobs, merges them and publishes to R2, served by the proxy as
-`/lines/`. A publish replaces the index, so name every state that should stay. Which lines are kept is decided
-in the merge ([`bestLines.ts`](../src/pipeline/bestLines.ts)), so that rule can change without a new search.
+The workflow splits the states over 20 jobs. Each chunk's raw result goes to R2 as soon as it is done, and a
+chunk already there is not searched again, so a run that failed or ran out of time is simply started again.
+The last job merges everything stored so far and publishes it, served by the proxy as `/lines/`. Which lines
+are kept is decided in that merge ([`bestLines.ts`](../src/pipeline/bestLines.ts)), so that rule can change
+without a new search. A change to the search itself needs a new number in
+[`chunkResult.ts`](../src/pipeline/chunkResult.ts).
+
+The app loads one file of hotspots, and the lines in 8 km squares around the view from zoom 11 on.
 
 ## OpenStreetMap data
 

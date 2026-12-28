@@ -17,10 +17,13 @@ const rings = new Map(
 )
 
 export const STATE_NAMES = [...rings.keys()]
+const boxes = new Map(STATE_NAMES.map((name) => [name, stateBox(name)]))
 
 /** Whether a point in EPSG:25833 is on a state's ground, to the 100 m or so its outline is good for. */
 export function inState(name: string, e: number, n: number): boolean {
   const { lat, lon } = toWgs84(e, n)
+  const [west, south, east, north] = boxes.get(name)!
+  if (lat < south || lat > north || lon < west || lon > east) return false
   let inside = false
   for (const ring of rings.get(name)!) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

@@ -202,6 +202,9 @@ export type LineKind = (typeof LINE_KINDS)[number]
 /** One value per kind, which is how both the line list and the hotspot layer are stored. */
 export type ByKind<T> = Record<LineKind, T>
 
+export const byKind = <T>(make: (kind: LineKind) => T): ByKind<T> =>
+  Object.fromEntries(LINE_KINDS.map((kind) => [kind, make(kind)])) as ByKind<T>
+
 /**
  * Traffic classes, by how much air a line over them needs. See shared/roads.ts for what falls into
  * each and why, and `Params.roadClearance` for the metres.

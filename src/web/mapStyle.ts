@@ -246,16 +246,13 @@ export const lineOpacity = (emphasis: number): number =>
  *
  * Below it they are not lines. A 400 m span is about a pixel at z9 and five at z11, so a whole
  * state's worth is a red smear that says only "there are lines here" -- which is the question the
- * heatmap answers properly. The floor is set where a line first reads as a mark on the map rather
- * than where it reads as a line: arriving at your own district and finding the map bare is worse
- * than a little smear, and the two layers overlapping for a few zooms costs nothing.
- *
- * It is also most of the work a phone does with this map: twenty-five thousand two-point features
- * rasterised every frame to produce that smear.
+ * heatmap answers properly. The floor is also what keeps the
+ * loading small, because the lines around a view are fetched from here on: a wide screen shows six
+ * squares at z12, fifteen at z11 and forty-five at z10.
  *
  * The hit layer carries the same floor. A line nobody can see is not one anybody meant to click.
  */
-export const LINES_FROM = 9
+export const LINES_FROM = 11
 
 /**
  * A square of `size` metres centred on a point, as a ring of its four true corners.

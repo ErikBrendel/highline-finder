@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { STATES } from './coverage.js'
-import { integration, searchedStates, tierOf, type StateFacts, type Tier } from './integration.js'
-import type { Region } from '../shared/types.js'
+import { integration, searchedStates, tierOf, type SearchedGround, type StateFacts, type Tier } from './integration.js'
 import { DEV_MODE } from './devMode.js'
 
 /**
@@ -51,8 +50,8 @@ const VIEW_W = 236
 const VIEW_H = 300
 const at = projector(VIEW_W, VIEW_H)
 
-export function CoverageMap({ regions }: { regions: Region[] | null }) {
-  const facts = useMemo(() => integration(searchedStates(regions)), [regions])
+export function CoverageMap({ searched }: { searched: SearchedGround[] | null }) {
+  const facts = useMemo(() => integration(searchedStates(searched)), [searched])
   /**
    * Biggest first, so a city state is drawn on top of the state around it rather than under it.
    *

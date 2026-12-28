@@ -28,7 +28,7 @@ import { shipped } from './shipped.js'
  */
 const ceilOver = (of: Candidate[], pick: (c: Candidate) => number, floor: number) =>
   Math.ceil(of.reduce((m, c) => Math.max(m, pick(c)), floor))
-import { HOTSPOT_RADIUS, clusterSpots, isWalkable, spotOf } from './hotspots.js'
+import { HOTSPOT_RADIUS, hotspotArrays } from './hotspots.js'
 import type { Grid, Pos } from '../shared/grid.js'
 import type { Anchor } from './openness.js'
 import { DEFAULT_AOIS, DEFAULT_CHUNKS, DEFAULT_PARAMS, URBAN_AREAS } from './params.js'
@@ -38,14 +38,13 @@ import { record, renderReport, stage } from './report.js'
 import { Pool, poolSize } from './pool.js'
 import { pairInParallel, refineInParallel, scoreInParallel } from './parallel.js'
 import { enablePhases } from '../shared/phases.js'
-import { LINE_KINDS } from '../shared/types.js'
+import { LINE_KINDS, byKind } from '../shared/types.js'
 import type {
   Aoi,
   AnchorDump,
   ByKind,
   Candidate,
   Dataset,
-  HotspotArrays,
   Hotspots,
   MaskCells,
   Params,
@@ -118,22 +117,8 @@ interface AreaResult {
   }
 }
 
-/** One entry per kind, built fresh so the three never share an array. */
-function byKind<T>(make: () => T): ByKind<T> {
-  return Object.fromEntries(LINE_KINDS.map((k) => [k, make()])) as ByKind<T>
-}
-
-const emptyHotspots = (): HotspotArrays => ({
-  lat: [], lon: [], count: [], score: [],
-  lengthMin: [], lengthMax: [], exposureMax: [], canopyMin: [], offLevelMin: [],
-})
-
 /** Rounded to a metre-ish, which is all any coordinate in an exported file needs. */
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6
-
-const r1 = (v: number) => Math.round(v * 10) / 10
-/** For the two attributes carried as fractions, whose sliders are in per cent. */
-const r4 = (v: number) => Math.round(v * 1e4) / 1e4
 
 const kmTile = (e: number, n: number) => `${Math.floor(e / 1000)}_${Math.floor(n / 1000)}`
 
@@ -742,40 +727,20 @@ async function main() {
   const emitHotspots = async (
     lines: Candidate[], timed: typeof stage, say: (line: string) => void,
   ) => {
-    const hotspots: Hotspots = { radius: HOTSPOT_RADIUS, ...byKind<HotspotArrays>(emptyHotspots) }
-    const ends = lines.flatMap(endpointsOf).filter(isWalkable)
-    const spotCounts = await timed('hotspot clustering', () =>
-      LINE_KINDS.map((kind) => {
-        const spots = clusterSpots(
-          ends.filter((e) => e.kind === kind).map(spotOf), HOTSPOT_RADIUS,
-        )
-        spots.sort((a, b) => b.count - a.count)
-        for (const s of spots) {
-          const { lat, lon } = toWgs84(s.e, s.n)
-          hotspots[kind].lat.push(r6(lat))
-          hotspots[kind].lon.push(r6(lon))
-          hotspots[kind].count.push(s.count)
-          hotspots[kind].score.push(r1(s.score))
-          // Rounded like everything else that gets exported. A tenth of a metre either way cannot
-          // move a slider off a spot it would otherwise have kept.
-          hotspots[kind].lengthMin.push(r1(s.lengthMin))
-          hotspots[kind].lengthMax.push(r1(s.lengthMax))
-          hotspots[kind].exposureMax.push(r1(s.exposureMax))
-          hotspots[kind].canopyMin.push(r4(s.canopyMin))
-          hotspots[kind].offLevelMin.push(r4(s.offLevelMin))
-        }
-        return spots.length
-      }),
-    (out) => ({
-      from: [ends.length, 'walkable line ends'],
-      to: [out.reduce((n, spots) => n + spots, 0), 'spots'],
+    const ends = lines.flatMap(endpointsOf)
+    const hotspots: Hotspots = await timed('hotspot clustering', () => ({
+      radius: HOTSPOT_RADIUS,
+      ...byKind((kind) => hotspotArrays(ends.filter((e) => e.kind === kind))),
+    }), (out) => ({
+      from: [ends.length, 'line ends'],
+      to: [LINE_KINDS.reduce((n, kind) => n + out[kind].lat.length, 0), 'spots'],
     }))
     const hotspotsText = JSON.stringify(hotspots)
     await writeFile(HOTSPOTS_OUT, hotspotsText)
     const hotKb = (hotspotsText.length / 1024).toFixed(0)
     say(
-      `hotspots: ${lines.length} lines -> ${ends.length} ends worth a trip ` +
-        `-> ${LINE_KINDS.map((k, i) => `${spotCounts[i]} ${k}`).join(', ')} spots ` +
+      `hotspots: ${lines.length} lines -> ` +
+        `${LINE_KINDS.map((k) => `${hotspots[k].lat.length} ${k}`).join(', ')} spots ` +
         `@${HOTSPOT_RADIUS}m (${hotKb} KB)`,
     )
   }

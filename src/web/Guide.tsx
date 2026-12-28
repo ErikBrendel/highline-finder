@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { GuideKind } from './useGuide.js'
 import { CoverageMap } from './CoverageMap.js'
 import { DEV_MODE, setDevMode } from './devMode.js'
-import type { Region } from '../shared/types.js'
+import type { SearchedGround } from './integration.js'
 
 /**
  * The panel that says what this is, open until it is closed.
@@ -130,17 +130,17 @@ const PlannerGuide = () => (
       </li>
       <li>How much there is to measure against differs by state:</li>
     </ul>
-    <CoverageMap regions={null} />
+    <CoverageMap searched={null} />
 
     <Caveat />
   </>
 )
 
 /** For someone who arrived at the map with the search on. The original guide. */
-const MapGuide = ({ regions }: { regions: Region[] | null }) => (
+const MapGuide = ({ searched }: { searched: SearchedGround[] | null }) => (
   <>
     <p className="lead">
-      Candidate highlines, found by measuring the public LiDAR survey of Berlin and Brandenburg.
+      Candidate highlines, found by a program that measures public elevation data.
     </p>
 
     <h2><span className="ico">🛰️</span>The data</h2>
@@ -155,12 +155,12 @@ const MapGuide = ({ regions }: { regions: Region[] | null }) => (
         the real ground. What differs is how much there is to measure it against:
       </li>
     </ul>
-    <CoverageMap regions={regions} />
+    <CoverageMap searched={searched} />
 
     <h2><span className="ico">🗺️</span>On the map</h2>
     <ul>
       <li>
-        <b>Lines</b> hang where they are drawn, from a district-wide zoom inward. Click one for its
+        <b>Lines</b> hang where they are drawn, from a town-wide zoom inward. Click one for its
         ground profile.
       </li>
       <li><b>Hotspots</b> are the same lines clustered, for browsing zoomed out.</li>
@@ -171,16 +171,16 @@ const MapGuide = ({ regions }: { regions: Region[] | null }) => (
 
     <h2><span className="ico">🌲</span>Natural and urban</h2>
     <ul>
-      <li><b>Natural</b> &mdash; both ends on the ground. Complete: the whole state, one search.</li>
+      <li><b>Natural</b> &mdash; both ends on the ground, in every state searched.</li>
       <li>
-        <b>Urban</b> &mdash; one end on a roof. Unfinished: only inside the outlined rectangles,
-        and never in Berlin, which the building model does not cover.
+        <b>Urban</b> &mdash; one end on a roof. Unfinished: only inside the outlined rectangles
+        in Brandenburg.
       </li>
     </ul>
 
     <h2><span className="ico">🎚️</span>Filters</h2>
     <ul>
-      <li><b>Fall depth</b> re-measures every line against the terrain.</li>
+      <li><b>Fall depth</b> hides the lines that would no longer clear the terrain.</li>
       <li>Use score, length, exposure, canopy and offlevel to narrow the results.</li>
     </ul>
 
@@ -199,11 +199,11 @@ const MapGuide = ({ regions }: { regions: Region[] | null }) => (
 export function Guide({
   kind,
   onClose,
-  regions,
+  searched,
 }: {
   kind: GuideKind
   onClose: () => void
-  regions: Region[] | null
+  searched: SearchedGround[] | null
 }) {
   /**
    * Kept on the page until it has finished leaving.
@@ -260,7 +260,7 @@ export function Guide({
           {kind === 'line' ? (
             <LineGuide />
           ) : DEV_MODE ? (
-            <MapGuide regions={regions} />
+            <MapGuide searched={searched} />
           ) : (
             <PlannerGuide />
           )}
@@ -299,7 +299,7 @@ function DevSwitch() {
     <div className="devswitch" data-asking>
       <p>
         <b>Switch on the automated search?</b> It shows tens of thousands of lines found by a
-        program, over Berlin and Brandenburg only. It is unfinished: many of them are not riggable,
+        program, in some states so far. It is unfinished: many of them are not riggable,
         and the data takes a while to load. The page reloads.
       </p>
       <button onClick={() => setDevMode(true)}>Switch on</button>

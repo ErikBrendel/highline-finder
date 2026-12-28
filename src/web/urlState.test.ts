@@ -22,6 +22,7 @@ const everything: UrlState = {
   showHotspots: false,
   showAreas: true,
   full: true,
+  brandenburg: 'nationwide',
   kinds: ['natural', 'urban'],
   filters: { minScore: 40, maxCanopy: 25 },
 }

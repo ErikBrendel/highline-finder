@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LINE_KINDS } from '../shared/types.js'
+import { LINE_KINDS, byKind } from '../shared/types.js'
 import type { Pos } from '../shared/grid.js'
-import { withSpan } from '../shared/roads.js'
 import type {
   AnchorDump,
   ByKind,
@@ -16,9 +15,10 @@ import type {
   Region,
   TileUsage,
 } from '../shared/types.js'
-import { rescoreAtSag } from '../shared/scoring.js'
 import { VIEWER_PROFILE, measuredHalfWidth, unpackProfile } from '../shared/profile.js'
+import { chunkAt, chunkBounds, chunkName, parseChunk } from '../pipeline/chunks.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
+import type { FoundLine } from '../shared/foundLines.js'
 import { DEV_MODE } from './devMode.js'
 import { MapView, type TileLayer } from './MapView.js'
 import { BASEMAPS, DEBUG_COLORS, LINES_FROM, MIX_MAX, SAME_VINTAGE_MS } from './mapStyle.js'
@@ -47,12 +47,13 @@ import { ShareButton } from './ShareButton.js'
 import { useRemembered } from './remembered.js'
 import { watchLocation, type Fix } from './locate.js'
 import { PlaceSearch } from './PlaceSearch.js'
-import { overlaps, touches, type Bbox } from './inView.js'
+import { touches, type Bbox } from './inView.js'
 import { failureText, report } from './report.js'
 import { FallDepthSlider } from './FallDepth.js'
 import { RangeSlider, Slider } from './Slider.js'
 import { cacheStats, clearTileCache } from './tileCache.js'
-import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch } from './urlState.js'
+import { squaresInView, useNationwide } from './foundSquares.js'
+import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch, type SearchName } from './urlState.js'
 import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
 import { emitProbes } from './probeOverlay.js'
 
@@ -60,7 +61,7 @@ import { emitProbes } from './probeOverlay.js'
  * The tightest sag a line may be measured at, in per cent of span.
  *
  * A planned line is measured from the terrain on the spot, so it can be measured at any sag. Only
- * the found lines are bound to the sag the dataset was generated at -- see `rescored`.
+ * the found lines are bound to the sag the dataset was generated at -- see `visible`.
  */
 const SAG_MIN_PCT = 1
 
@@ -299,14 +300,12 @@ function CacheBadge() {
   )
 }
 
-/**
- * A count, and the whole of which it is part when the two differ.
- *
- * Same number twice is not information, so at the opening view -- where everything switched on is
- * also on screen -- the button reads exactly as it always did.
- */
-const here = (shown: number, total: number) =>
-  shown === total ? total.toLocaleString() : `${shown.toLocaleString()} of ${total.toLocaleString()}`
+const NO_SQUARES: ReadonlySet<string> = new Set()
+
+const SEARCH_HELP: Record<SearchName, string> = {
+  survey: "The first search, on Brandenburg's own survey data: measured trees, and roofs as anchors",
+  nationwide: 'The search that covers every state: estimated trees, and buildings only as obstacles',
+}
 
 /** A button's label while what it counts is still on the wire. */
 const Spinner = ({ label }: { label: string }) => (
@@ -366,12 +365,14 @@ export function App() {
    */
   const [bbox, setBbox] = useState(initial.bbox)
   // Google's map zoom is the same web-mercator scale MapLibre uses, so it transfers directly.
-  const [zoom, setZoom] = useState(13)
+  // Zero until the map reports its own, so that nothing is fetched for a view nobody sees yet.
+  const [zoom, setZoom] = useState(0)
   // OSM by default: paths, roads and place names orient you before you know where you are looking.
   const [basemapMix, setBasemapMix] = useState(
     Math.min(MIX_MAX, Math.max(0, initial.basemapMix ?? MIX_MAX)),
   )
   const [showLines, setShowLines] = useState(initial.showLines ?? true)
+  const [brandenburg, setBrandenburg] = useState<SearchName>(initial.brandenburg ?? 'survey')
   /**
    * Which anchor classes are shown. All three by default: the split exists so a person can put the
    * town away when they want a forest line, not so the app decides for them which they wanted.
@@ -628,46 +629,36 @@ export function App() {
       })
   }, [])
 
-  /**
-   * The three stored lists as one, with the kind each list implies written back onto its lines.
-   *
-   * The file omits it per line because the list already says it -- see Dataset.lines -- so this is
-   * where the two halves of that arrangement meet. Everything downstream then sees one shape and
-   * one list, exactly as it did when there was only ever one.
-   *
-   * Crossings are repaired here for the same reason: a dataset written before crossings became a
-   * stretch of span carries neither end of one, and one place to put that right beats a fallback at
-   * every point that reads them.
-   */
-  const candidates = useMemo(
-    () =>
-      lines
-        ? LINE_KINDS.flatMap((kind) =>
-            lines[kind].map((c) => ({
-              ...c,
-              kind,
-              crossings: c.crossings?.map(withSpan),
-            })),
-          )
-        : [],
-    [lines],
+  /** The squares the survey search covered, which show either its lines or the nationwide ones. */
+  const surveyed = useMemo(
+    () => meta && new Set(meta.regions.flatMap((r) => {
+      const own = r.owns25833
+      return own ? [chunkName(chunkAt(own.minE, own.minN))] : []
+    })),
+    [meta],
+  )
+  const hiddenSquares = brandenburg === 'survey' ? surveyed : NO_SQUARES
+  const nationwide = useNationwide(DEV_MODE, bbox, zoom, hiddenSquares)
+  const searchedGround = useMemo(
+    () => meta && [
+      ...meta.regions,
+      ...(nationwide.index?.searched ?? []).map((name) => ({ owns25833: chunkBounds(parseChunk(name)) })),
+    ],
+    [meta, nationwide.index],
   )
 
   /**
-   * Sag is re-applied client side rather than baked in: the stored profile carries terrain and
-   * canopy heights, and the two attachment heights give the chord, so the line at any sag follows
-   * without the raster. Only tightening is offered -- candidates the pipeline rejected are absent
-   * from the dataset, so a lower sag would report an incomplete set as if it were complete.
+   * The survey search's three stored lists with the kind each list implies written back onto its
+   * lines, and the nationwide lines around the view.
    */
-  const rescored = useMemo(() => {
-    if (!meta || sagPct === null) return []
-    // A sag looser than the dataset's leaves its lines where the dataset put them.
-    const generated = meta.params.sagRatio * 100
-    if (sagPct <= generated) return candidates
-    return candidates
-      .map((c) => rescoreAtSag(c, sagPct / 100, meta.params))
-      .filter((c): c is Candidate => c !== null)
-  }, [meta, candidates, sagPct])
+  const surveyLines = useMemo(
+    () => (lines ? LINE_KINDS.flatMap((kind) => lines[kind].map((c): FoundLine => ({ ...c, kind }))) : []),
+    [lines],
+  )
+  const found = useMemo(
+    () => (brandenburg === 'survey' ? [...surveyLines, ...nationwide.lines] : nationwide.lines),
+    [brandenburg, surveyLines, nationwide.lines],
+  )
 
   /**
    * The "where is anything possible at all" layer, loaded eagerly and shown by default: it is 6 KB,
@@ -747,12 +738,11 @@ export function App() {
    * exists to avoid. Wrong in the generous direction only -- a spot is never hidden while a line
    * there still matches.
    *
-   * The sag slider is the one filter this cannot follow. It re-evaluates every line against a
-   * different sag before the others are applied, and the bounds here were measured at the sag the
-   * dataset was generated with.
+   * The sag slider is the one filter this cannot follow: a spot does not say how far its lines
+   * could sag.
    */
   const shownHotspots = useMemo((): DrawnSpots | null => {
-    if (!hotspots) return null
+    if (!hotspots && !nationwide.hotspots) return null
     const passes = (h: HotspotArrays, i: number) =>
       h.score[i]! >= minScore &&
       h.lengthMax[i]! >= minLength &&
@@ -760,17 +750,23 @@ export function App() {
       h.exposureMax[i]! >= minExposure &&
       h.canopyMin[i]! * 100 <= maxCanopy &&
       h.offLevelMin[i]! * 100 <= maxOffLevel
+    const surveySpots = hotspots && brandenburg === 'survey'
+      ? LINE_KINDS.filter((k) => kinds.has(k)).map((k) => hotspots[k])
+      : []
+    const nationwideSpots = kinds.has('natural') && hiddenSquares
+      ? Object.entries(nationwide.hotspots ?? {}).flatMap(([name, h]) => (hiddenSquares.has(name) ? [] : [h]))
+      : []
     // flatMap rather than push(...spread): the spots are already in the thousands, and spreading an
     // array of that size as arguments is what already broke the endpoint pooling in the pipeline.
-    const kept = LINE_KINDS.filter((k) => kinds.has(k)).map((k) => {
-      const h = hotspots[k]
-      return { h, at: h.lat.map((_, i) => i).filter((i) => passes(h, i)) }
-    })
+    const kept = [...surveySpots, ...nationwideSpots].map((h) => (
+      { h, at: h.lat.map((_, i) => i).filter((i) => passes(h, i)) }
+    ))
     const column = (name: keyof DrawnSpots) =>
       kept.flatMap(({ h, at }) => at.map((i) => h[name][i]!))
     return { lat: column('lat'), lon: column('lon'), count: column('count'), score: column('score') }
   }, [
-    hotspots, kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
+    hotspots, nationwide.hotspots, brandenburg, hiddenSquares,
+    kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
   ])
 
   const customUtm = useMemo(() => {
@@ -1074,12 +1070,17 @@ export function App() {
       })
   }
 
+  /**
+   * Only tightening the sag is offered, and it is a filter like the others: every line knows the
+   * loosest one it still clears the terrain at.
+   */
   const visible = useMemo(() => {
-    if (!lines) return []
-    return rescored
+    const tightened = meta && sagPct !== null && sagPct > meta.params.sagRatio * 100 ? sagPct / 100 : 0
+    return found
       .filter(
         (c) =>
           kinds.has(c.kind) &&
+          c.maxSagRatio >= tightened &&
           c.score >= minScore &&
           c.length >= minLength &&
           c.length <= maxLength &&
@@ -1088,15 +1089,11 @@ export function App() {
           c.offLevelRatio * 100 <= maxOffLevel,
       )
       .sort((a, b) => b.score - a.score)
-  }, [lines, rescored, kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel])
+  }, [meta, found, sagPct, kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel])
 
   /**
-   * How much of what is switched on is actually on screen.
-   *
-   * A tester who zooms to their own village sees empty ground beside a button claiming twenty-two
-   * thousand lines, and cannot tell "nothing here" from "your filters hid it". So the button says
-   * both figures -- but only when they differ, because at the opening view they are the same number
-   * twice and a count of everything out of everything is noise.
+   * How many lines are on screen. Not out of how many: outside Brandenburg only the lines around the
+   * view are ever loaded.
    *
    * Lines only. A hotspot is a cluster whose size depends on the clustering radius rather than on
    * anything in the terrain, so counting them measures the algorithm and not the ground -- the
@@ -1122,11 +1119,9 @@ export function App() {
   const offMap = useMemo(() => {
     if (!view) return null
     if (DEV_MODE) {
-      if (!meta) return null
-      const searched = meta.regions.some((r) =>
-        r.aois.some((a) => overlaps(view, [a.south, a.west, a.north, a.east])),
-      )
-      if (searched) return null
+      if (!surveyed || !nationwide.index) return null
+      const searched = new Set(nationwide.index.searched)
+      if (squaresInView(view).some((name) => searched.has(name) || surveyed.has(name))) return null
     }
     // Two different nothings. Ground the search never covered can still be measured by hand, and
     // saying only "nothing here" would send someone away from a tool that would have answered them.
@@ -1138,7 +1133,7 @@ export function App() {
     if (!source) return { where: 'nothing' as const, surface: false }
     if (!DEV_MODE && source.hasSurface) return null
     return { where: 'plannable' as const, surface: source.hasSurface }
-  }, [view, meta])
+  }, [view, surveyed, nationwide.index])
 
   // The planned line is exempt from every filter and from the validity gate, by design.
   const selected = open ? (planned?.candidate ?? null) : null
@@ -1389,16 +1384,17 @@ export function App() {
           ? {
               showLines: changed(showLines, true),
               showHotspots: changed(showHotspots, true),
+              brandenburg: changed(brandenburg, 'survey'),
               // Every class on is the default, so only a narrowed selection is worth a parameter.
               kinds: kinds.size === LINE_KINDS.length ? null : LINE_KINDS.filter((k) => kinds.has(k)),
               filters: movedFilters({
                 minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
               }),
             }
-          : { showLines: null, showHotspots: null, kinds: null, filters: {} }),
+          : { showLines: null, showHotspots: null, brandenburg: null, kinds: null, filters: {} }),
       }),
     [
-      bbox, line, ownName, basemapMix, showLines, showHotspots, showAreas, full,
+      bbox, line, ownName, basemapMix, showLines, showHotspots, brandenburg, showAreas, full,
       kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
     ],
   )
@@ -1419,13 +1415,17 @@ export function App() {
   /**
    * Everything below tolerates there being no dataset yet, and that is the point.
    *
-   * candidates.json is four megabytes over the wire, and in dev mode the whole page used to be one
+   * candidates.json is three megabytes over the wire, and in dev mode the whole page used to be one
    * `Loading…` in the corner until it landed. Nothing about the map needs it: the basemaps, the
    * borders, the terrain probe and placing a line by hand all work on their own, so they are on
    * screen within a frame and the found lines drop in on top when they arrive. Every readout that
    * genuinely does depend on the file says so by omitting its figure rather than by blocking.
    */
   const regions = meta?.regions ?? []
+  const nationwideCount = Object.entries(nationwide.index?.squares ?? {})
+    .reduce((n, [name, held]) => (hiddenSquares?.has(name) ? n : n + held), 0)
+  const lineCounts = byKind((kind) =>
+    (brandenburg === 'survey' ? (meta?.lineCounts[kind] ?? 0) : 0) + (kind === 'natural' ? nationwideCount : 0))
   /**
    * Where each slider's track ends. Null until meta.json has landed, which is nearly at once.
    *
@@ -1439,10 +1439,10 @@ export function App() {
           // The filter slider cannot go looser than the dataset, whatever the line's own slider says.
           sag: Math.max(sagPct, meta.params.sagRatio * 100),
           sagFloor: meta.params.sagRatio * 100,
-          maxScore: meta.ranges.score,
+          maxScore: Math.max(meta.ranges.score, nationwide.index?.ranges.score ?? 0),
           minLen: Math.floor(meta.params.minLength),
-          maxLen: meta.ranges.length,
-          maxExp: meta.ranges.exposure,
+          maxLen: Math.max(meta.ranges.length, nationwide.index?.ranges.length ?? 0),
+          maxExp: Math.max(meta.ranges.exposure, nationwide.index?.ranges.exposure ?? 0),
           // The pipeline already caps offlevel, so the slider only needs to reach that cap.
           offLevelCap: Math.ceil(meta.params.maxOffLevelRatio * 100 * 10) / 10,
         }
@@ -1571,14 +1571,14 @@ export function App() {
               onFocus={() => setEmphasiseLines(true)}
               onBlur={() => setEmphasiseLines(false)}
             >
-              {!lines ? (
-                <Spinner label="lines" />
-              ) : zoom < LINES_FROM ? (
+              {zoom < LINES_FROM ? (
                 // Below this zoom the layer draws nothing, so a count of what is "here" would be a
                 // count of things nobody can see. Say why the map is bare instead.
-                `${visible.length.toLocaleString()} lines · zoom in`
+                'zoom in for lines'
+              ) : !lines || nationwide.loading ? (
+                <Spinner label="lines" />
               ) : (
-                `${here(linesHere, visible.length)} lines`
+                `${linesHere.toLocaleString()} lines`
               )}
             </button>
             <button data-active={showHotspots} onClick={() => setShowHotspots(!showHotspots)}>
@@ -1620,7 +1620,25 @@ export function App() {
             </button>
           </div>
           )}
+          {DEV_MODE && (
+            <div className="toggles sources" role="group" aria-label="Whose lines Brandenburg shows">
+              <span>Brandenburg:</span>
+              {(['survey', 'nationwide'] as const).map((name) => (
+                <button
+                  key={name}
+                  data-active={brandenburg === name}
+                  onClick={() => setBrandenburg(name)}
+                  title={SEARCH_HELP[name]}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           {layerError && <div className="togglenote">{layerError}</div>}
+          {nationwide.error !== null && (
+            <div className="togglenote">nationwide lines: {failureText(nationwide.error)}</div>
+          )}
           {locateError && <div className="togglenote">{locateError}</div>}
           {import.meta.env.DEV && debugLayer !== 'none' && (
             <DebugLegend
@@ -1645,10 +1663,7 @@ export function App() {
               <h2>Rigging</h2>
               <FallDepthSlider value={bounds.sag} min={bounds.sagFloor} lengthM={selected?.length ?? null} onChange={setSagPct} />
               <div className="note">
-                {lines
-                  ? `${rescored.length} of ${candidates.length} lines still clear the terrain at ` +
-                    `${bounds.sag.toFixed(1)} %. `
-                  : 'Applies to the lines as they arrive. '}
+                Hides the lines that would no longer clear the terrain.{' '}
                 Cannot go below {bounds.sagFloor.toFixed(1)} % &mdash; the dataset was generated
                 there, so shallower lines were never evaluated.
               </div>
@@ -1663,7 +1678,7 @@ export function App() {
                     title={KIND_HELP[kind]}
                   >
                     <b>{kind}</b>
-                    <span>{meta.lineCounts[kind].toLocaleString()}</span>
+                    <span>{lineCounts[kind].toLocaleString()}</span>
                   </button>
                 ))}
               </div>
@@ -1792,7 +1807,7 @@ export function App() {
                 <>
                   {DEV_MODE && (
                     <>
-                      No lines were searched here &mdash; that covers Berlin and Brandenburg only.
+                      No lines were searched here yet.
                       You can still <b>right-click to place two anchors</b> and have a line measured
                       against the survey for this ground.{' '}
                     </>
@@ -1867,7 +1882,7 @@ export function App() {
         <Guide
           kind={full && open ? 'line' : 'map'}
           onClose={guide.close}
-          regions={meta?.regions ?? null}
+          searched={searchedGround}
         />
       )}
     </>

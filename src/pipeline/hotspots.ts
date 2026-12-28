@@ -1,4 +1,5 @@
-import type { LineKind } from '../shared/types.js'
+import { toWgs84 } from '../shared/geo.js'
+import type { HotspotArrays, LineKind } from '../shared/types.js'
 
 /**
  * Collapses the anchors of the kept lines into a handful of "interesting spots".
@@ -97,10 +98,10 @@ export const HOTSPOT_MAX_BLOCKED = 0.2
 export const HOTSPOT_MIN_SCORE = 55
 
 /**
- * Radius the drawn spots collapse over. Ten times the candidate `dedupRadius`: this answers "is
- * this valley worth a trip", where two spots 60 m apart are the same answer.
+ * Radius the drawn spots collapse over. This answers "is this valley worth a trip", where two spots
+ * 150 m apart are the same answer, and every spot in the country is loaded at once.
  */
-export const HOTSPOT_RADIUS = 50
+export const HOTSPOT_RADIUS = 200
 
 /** Whether a line is good enough to mark the ground around it as worth going to look at. */
 export function isWalkable(p: Endpoint): boolean {
@@ -171,4 +172,26 @@ export function clusterSpots(points: Spot[], radius: number): Spot[] {
     else index.set(key, [spot])
   }
   return spots
+}
+
+/** The spots around these line ends as they are exported, busiest first. */
+export function hotspotArrays(ends: Endpoint[]): HotspotArrays {
+  const r1 = (v: number) => Math.round(v * 10) / 10
+  const r4 = (v: number) => Math.round(v * 1e4) / 1e4
+  const r5 = (v: number) => Math.round(v * 1e5) / 1e5
+  const spots = clusterSpots(ends.filter(isWalkable).map(spotOf), HOTSPOT_RADIUS)
+    .sort((a, b) => b.count - a.count)
+    .map((s) => ({ ...s, ...toWgs84(s.e, s.n) }))
+  return {
+    lat: spots.map((s) => r5(s.lat)),
+    lon: spots.map((s) => r5(s.lon)),
+    count: spots.map((s) => s.count),
+    score: spots.map((s) => r1(s.score)),
+    // A tenth of a metre either way cannot move a slider off a spot it would otherwise have kept.
+    lengthMin: spots.map((s) => r1(s.lengthMin)),
+    lengthMax: spots.map((s) => r1(s.lengthMax)),
+    exposureMax: spots.map((s) => r1(s.exposureMax)),
+    canopyMin: spots.map((s) => r4(s.canopyMin)),
+    offLevelMin: spots.map((s) => r4(s.offLevelMin)),
+  }
 }

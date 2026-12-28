@@ -3,7 +3,6 @@ import maplibregl, { type Map as MlMap } from 'maplibre-gl'
 import type {
   Aoi,
   AnchorDump,
-  Candidate,
   DatasetMeta,
   DrawnSpots,
   MaskCells,
@@ -11,6 +10,7 @@ import type {
   Region,
   TileUsage,
 } from '../shared/types.js'
+import type { FoundLine } from '../shared/foundLines.js'
 import { utmBounds } from '../shared/geo.js'
 import { report } from './report.js'
 import {
@@ -37,7 +37,7 @@ import { sideHalfWidthAt } from '../shared/profile.js'
  * the order the caller passes -- and after the index is assigned, so ids still line up with the
  * array the selection effect searches.
  */
-function toGeoJson(cs: Candidate[]): GeoJSON.FeatureCollection {
+function toGeoJson(cs: FoundLine[]): GeoJSON.FeatureCollection {
   return {
     type: 'FeatureCollection',
     features: cs
@@ -459,7 +459,7 @@ interface Props {
   meta: DatasetMeta | null
   /** What the band around the planned line is measured with. Null until it is known. */
   params: Params | null
-  visible: Candidate[]
+  visible: FoundLine[]
   /** Swell the found lines, while the control that counts them is under the pointer. */
   emphasiseLines: boolean
   /** Whether the planned line's panel is open, which is what a tap on bare map closes first. */
@@ -799,25 +799,23 @@ export function MapView({
         type: 'heatmap',
         source: 'hotspots',
         paint: {
-          // Log-scaled, because the counts are long-tailed either way: a linear ramp leaves
-          // everything but the busiest spot invisible. The stops sit on the distribution the line
-          // list actually produces -- a median of 3 lines per spot, a ninetieth percentile of 11
-          // and a ceiling around 40. They were three times higher when a spot counted every
-          // feasible span rather than every kept line, and a ramp topping out at 316 now saturates
-          // nowhere at all.
+          // Log-scaled, because the counts are long-tailed: a linear ramp leaves everything but the
+          // busiest spot invisible. The stops sit on the distribution the survey's line list
+          // produces: a median of 9 lines per spot, a ninetieth percentile of 42, a ceiling
+          // around 120.
           'heatmap-weight': [
             'interpolate', ['linear'], ['log10', ['max', ['get', 'count'], 1]],
             0, 0.15,
-            0.5, 0.4,
-            1, 0.7,
-            1.6, 1,
+            1, 0.45,
+            1.6, 0.75,
+            2.1, 1,
           ],
           'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 11, 1.2, 16, 2.5],
           'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 6, 5, 11, 16, 16, 60],
           // Faded out by the time individual lines are legible: past here the candidates
           // themselves are the better answer, and a red wash over them only obscures them. Zoom
           // rather than a scale in metres, so the exact hand-over shifts a little with window size.
-          'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 14, 1, 16, 0],
+          'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 12, 1, 14, 0],
           'heatmap-color': [
             'interpolate', ['linear'], ['heatmap-density'],
             0, 'rgba(0,0,0,0)',

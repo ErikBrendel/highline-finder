@@ -1,10 +1,11 @@
+import { spawnSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Grid } from '../shared/grid.js'
 import type { Candidate, Params } from '../shared/types.js'
 import { WaterMask } from '../shared/water.js'
 import { estimateCanopy } from '../web/canopyMap.js'
-import { RESULTS_DIR, type ChunkResult } from './chunkResult.js'
+import { RESULTS_DIR, storedChunks, storeResult, type ChunkResult } from './chunkResult.js'
 import { chunkArea, parseChunk } from './chunks.js'
 import { dropField, tilesWorthLoading } from './coarse.js'
 import { locate, pairsOf } from './lines.js'
@@ -31,9 +32,11 @@ import { chunksOfState } from './stateGround.js'
  *   npm run nationwide -- --states Sachsen,Berlin   every chunk holding some of these states
  *   npm run nationwide -- --states Sachsen --part 3/20   every 20th of them, from the third
  *   npm run nationwide -- --zoom 14 52_729         on the 3 m tiles instead of the 0.75 m ones
+ *   npm run nationwide -- --store --states Sachsen   into R2, and only the chunks not in there yet
  *
- * One file per chunk in data/nationwide/, holding every distinct line. Which of them are worth
- * showing is decided when the chunks are merged, so that rule can change without a new search.
+ * One file per chunk, in data/nationwide/ without --store, holding every distinct line. Which of
+ * them are worth showing is decided when the chunks are merged, so that rule can change without a new
+ * search.
  */
 
 const COARSE_ZOOM = 12
@@ -88,7 +91,11 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
   }
   const counts = { tiles: 0, anchors: 0, pairs: 0, feasible: 0, distinct: 0 }
   const result = (lines: Candidate[]): ChunkResult => ({
-    chunk, zoom, generatedAt: new Date().toISOString(), seconds, counts, lines: lines.map(locate).map(shipped),
+    chunk, zoom, generatedAt: new Date().toISOString(), seconds, counts, 
+    lines: lines.map((line) => {
+      const { crossings: _, ...rest } = shipped(locate(line))
+      return rest
+    }),
   })
 
   const coarse = await timed('coarse', () => loadMapterhorn(bbox, p.maskRes, COARSE_ZOOM))
@@ -127,7 +134,13 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
   }
 }
 
-function asked(args: string[]): { zoom: number; chunks: string[] } {
+interface Asked {
+  zoom: number
+  store: boolean
+  chunks: string[]
+}
+
+function asked(args: string[]): Asked {
   const value = (flag: string) => {
     const at = args.indexOf(flag)
     return at < 0 ? null : args.splice(at, 2)[1] ?? null
@@ -135,24 +148,38 @@ function asked(args: string[]): { zoom: number; chunks: string[] } {
   const zoom = Number(value('--zoom') ?? 16)
   const states = value('--states')
   const [nth, of] = (value('--part') ?? '1/1').split('/').map(Number) as [number, number]
-  const chunks = states ? [...new Set(states.split(',').flatMap(chunksOfState))] : args
-  return { zoom, chunks: chunks.filter((_, i) => i % of === nth - 1) }
+  const store = args.includes('--store')
+  const chunks = states ? [...new Set(states.split(',').flatMap(chunksOfState))] : args.filter((a) => a !== '--store')
+  return { zoom, store, chunks: chunks.filter((_, i) => i % of === nth - 1) }
+}
+
+async function searchOne(chunk: string, { zoom, store }: Asked): Promise<void> {
+  const out = await searchChunk(chunk, zoom, DEFAULT_PARAMS)
+  if (store) await storeResult(out)
+  else await writeFile(join(RESULTS_DIR, `${chunk}.json`), JSON.stringify(out))
+  console.log(`${chunk}: ${out.lines.length} lines`, JSON.stringify(out.counts), JSON.stringify(out.seconds))
+}
+
+/** Each chunk in a process of its own, so one that runs out of memory costs only itself. */
+async function searchEach({ zoom, store, chunks }: Asked): Promise<void> {
+  const done = new Set(store ? await storedChunks() : [])
+  const missing = chunks.filter((chunk) => !done.has(chunk))
+  console.log(`${missing.length} of ${chunks.length} chunks to search`)
+  for (const [i, chunk] of missing.entries()) {
+    console.log(`${i + 1}/${missing.length}`)
+    const args = [...process.execArgv, process.argv[1]!, '--zoom', String(zoom), ...(store ? ['--store'] : []), chunk]
+    const { status, signal } = spawnSync(process.execPath, args, { stdio: 'inherit' })
+    if (status === 0) continue
+    console.error(`${chunk} failed (${signal ?? `exit code ${status}`})`)
+    process.exitCode = 1
+  }
 }
 
 async function main(): Promise<void> {
-  const { zoom, chunks } = asked(process.argv.slice(2))
-  if (!chunks.length) throw new Error('name some chunks, or --states')
+  const wanted = asked(process.argv.slice(2))
   await mkdir(RESULTS_DIR, { recursive: true })
-  for (const [i, chunk] of chunks.entries()) {
-    try {
-      const out = await searchChunk(chunk, zoom, DEFAULT_PARAMS)
-      await writeFile(join(RESULTS_DIR, `${chunk}.json`), JSON.stringify(out))
-      console.log(`${i + 1}/${chunks.length} ${chunk}: ${out.lines.length} lines`, out.counts, out.seconds)
-    } catch (e) {
-      console.error(`${i + 1}/${chunks.length} ${chunk} failed`, e)
-      process.exitCode = 1
-    }
-  }
+  if (wanted.chunks.length === 1) return searchOne(wanted.chunks[0]!, wanted)
+  return searchEach(wanted)
 }
 
 main().catch((e) => {

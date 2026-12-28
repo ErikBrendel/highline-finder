@@ -1,59 +1,62 @@
-import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
-import { mergeChunks } from '../pipeline/bestLines.js'
-import { RESULTS_DIR, type ChunkResult } from '../pipeline/chunkResult.js'
-import { chunkAt, chunkName } from '../pipeline/chunks.js'
+import { bestOfChunk, mergeBest } from '../pipeline/bestLines.js'
+import { readStored, storedChunks } from '../pipeline/chunkResult.js'
+import { chunkOf } from '../pipeline/chunks.js'
+import { hotspotArrays } from '../pipeline/hotspots.js'
+import { endpointsOf } from '../pipeline/lines.js'
 import { inLanes } from '../pipeline/mapterhorn.js'
-import { DEFAULT_PARAMS } from '../pipeline/params.js'
-import { shipped } from '../pipeline/shipped.js'
+import { put } from '../pipeline/r2.js'
+import { toRow, type LinesIndex, type SquareHotspots } from '../shared/foundLines.js'
+import type { Candidate } from '../shared/types.js'
 
 /**
- * Merges the chunks in data/nationwide/ and publishes the lines to R2, for the proxy to serve
- * under /lines/.
+ * Merges every chunk the nationwide search has stored and publishes the lines for the app.
  *
- * One file per 8 km square under a new version, then the index naming it, for the same reason as in
- * osmUpload.ts. Runs in GitHub Actions, so it talks to Cloudflare's own API with the deploy token.
+ * One file per 8 km square and one with all hotspots under a new version, then the index naming it,
+ * for the same reason as in osmUpload.ts.
  */
 
-const BUCKET =
-  'https://api.cloudflare.com/client/v4/accounts/053ba900a5229724c70287fff3635098/r2/buckets/highline-finder-osm/objects'
+const FOREVER = 'public, max-age=31536000, immutable'
 
-async function put(key: string, value: unknown, cacheControl: string): Promise<void> {
-  const res = await fetch(`${BUCKET}/${key}`, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
-      'Content-Type': 'application/json',
-      'Cache-Control': cacheControl,
-    },
-    body: JSON.stringify(value),
-  })
-  if (!res.ok) throw new Error(`${key}: HTTP ${res.status} ${await res.text()}`)
-}
+const highest = (lines: Candidate[], pick: (l: Candidate) => number) =>
+  Math.ceil(lines.reduce((most, l) => Math.max(most, pick(l)), 0))
 
 async function main(): Promise<void> {
-  const files = (await readdir(RESULTS_DIR)).filter((f) => /^\d+_\d+\.json$/.test(f))
-  const results = await Promise.all(
-    files.map(async (f) => JSON.parse(await readFile(join(RESULTS_DIR, f), 'utf8')) as ChunkResult),
-  )
-  const lines = mergeChunks(results, DEFAULT_PARAMS.dedupRadius)
+  const searched = (await storedChunks()).sort()
+  const best: Candidate[][] = []
+  await inLanes(searched, 8, async (chunk) => {
+    best.push(bestOfChunk(await readStored(chunk)))
+  })
+  const lines = mergeBest(best)
+  console.log(`${searched.length} chunks merged into ${lines.length} lines`)
 
-  const squares = new Map<string, ReturnType<typeof shipped>[]>()
+  const squares = new Map<string, Candidate[]>()
   for (const line of lines) {
-    const key = chunkName(chunkAt((line.a.e + line.b.e) / 2, (line.a.n + line.b.n) / 2))
-    squares.set(key, [...(squares.get(key) ?? []), shipped(line)])
+    const held = squares.get(chunkOf(line))
+    if (held) held.push(line)
+    else squares.set(chunkOf(line), [line])
   }
 
   const version = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13)
-  await inLanes([...squares], 8, ([key, held]) =>
-    put(`lines/${version}/${key}.json`, held, 'public, max-age=31536000, immutable'))
-  await put('lines/index.json', {
+  const publish = (path: string, value: unknown, cacheControl: string) =>
+    put(`lines/${path}`, JSON.stringify(value), 'application/json', cacheControl)
+
+  await inLanes([...squares], 8, ([key, held]) => publish(`${version}/${key}.json`, held.map(toRow), FOREVER))
+  const hotspots: SquareHotspots = Object.fromEntries(
+    [...squares].map(([key, held]) => [key, hotspotArrays(held.flatMap(endpointsOf))]),
+  )
+  await publish(`${version}/hotspots.json`, hotspots, FOREVER)
+  const index: LinesIndex = {
     version,
-    zoom: results[0]!.zoom,
-    searched: results.map((r) => r.chunk).sort(),
+    searched,
     squares: Object.fromEntries([...squares].map(([key, held]) => [key, held.length])),
-  }, 'public, max-age=300')
-  console.log(`published ${lines.length} lines in ${squares.size} squares as ${version}`)
+    ranges: {
+      score: highest(lines, (l) => l.score),
+      length: highest(lines, (l) => l.length),
+      exposure: highest(lines, (l) => l.exposure),
+    },
+  }
+  await publish('index.json', index, 'public, max-age=300')
+  console.log(`published ${squares.size} squares as ${version}`)
 }
 
 main().catch((e) => {

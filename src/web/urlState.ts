@@ -55,6 +55,12 @@ const FILTER_PARAMS: Record<keyof Filters, string> = {
   maxOffLevel: 'level',
 }
 
+/**
+ * The two searches whose lines the map can show. The survey search ran on Brandenburg's own survey
+ * data, the nationwide one on data every state has.
+ */
+export type SearchName = 'survey' | 'nationwide'
+
 export interface UrlState {
   /** south, west, north, east. */
   bbox: [number, number, number, number] | null
@@ -77,6 +83,8 @@ export interface UrlState {
    * on -- and a link that was sent from the full view is a link to that view of the line.
    */
   full: boolean | null
+  /** Whose lines Brandenburg shows. Null is the survey search, which is the default. */
+  brandenburg: SearchName | null
   /** Anchor classes shown. Null means all of them, which is the default. */
   kinds: LineKind[] | null
   /** Only the sliders that have been moved off {@link FILTER_DEFAULTS}. */
@@ -92,6 +100,7 @@ const EMPTY: UrlState = {
   showHotspots: null,
   showAreas: null,
   full: null,
+  brandenburg: null,
   kinds: null,
   filters: {},
 }
@@ -211,6 +220,7 @@ export function parseUrl(search: string): UrlState {
     showHotspots: toggle(q.get('spots')),
     showAreas: toggle(q.get('areas')),
     full: toggle(q.get('full')),
+    brandenburg: q.get('brandenburg') === 'nationwide' ? 'nationwide' : null,
     kinds: kinds(q.get('kinds')),
     filters,
   }
@@ -230,6 +240,7 @@ export function toSearch(s: UrlState): string {
   if (s.showHotspots === false) q.set('spots', '0')
   if (s.showAreas === true) q.set('areas', '1')
   if (s.full === true) q.set('full', '1')
+  if (s.brandenburg) q.set('brandenburg', s.brandenburg)
   if (s.kinds) q.set('kinds', s.kinds.join(','))
   for (const [field, param] of Object.entries(FILTER_PARAMS) as [keyof Filters, string][]) {
     const v = s.filters[field]

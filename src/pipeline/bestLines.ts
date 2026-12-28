@@ -1,6 +1,5 @@
 import type { Candidate } from '../shared/types.js'
 import type { ChunkResult } from './chunkResult.js'
-import { dedupe } from './lines.js'
 import { KEEP_APART, KEEP_PER_KM2 } from './params.js'
 import { inState, STATE_NAMES } from './stateGround.js'
 
@@ -20,8 +19,15 @@ export function apart(x: Ends, y: Ends): number {
  *
  * Without the gap one good edge fills its square with a fan of nearly the same line: of the best
  * lines of the Brandenburg survey search, the top 20 had 56 % within 100 m, 40 with a gap have 98 %.
+ *
+ * `allowed` is asked last, because where Germany ends is the slowest question here.
  */
-export function bestPerKm2(lines: Candidate[], keep: number, gap: number): Candidate[] {
+export function bestPerKm2(
+  lines: Candidate[],
+  keep: number,
+  gap: number,
+  allowed: (line: Candidate) => boolean = () => true,
+): Candidate[] {
   const kept = new Map<string, Candidate[]>()
   const isNew = (line: Candidate, col: number, row: number): boolean => {
     for (let c = col - 1; c <= col + 1; c++) {
@@ -38,7 +44,7 @@ export function bestPerKm2(lines: Candidate[], keep: number, gap: number): Candi
       const row = Math.floor((line.a.n + line.b.n) / 2 / KM)
       const cell = `${col}_${row}`
       const held = kept.get(cell) ?? []
-      if (held.length >= keep || !isNew(line, col, row)) return false
+      if (held.length >= keep || !isNew(line, col, row) || !allowed(line)) return false
       kept.set(cell, [...held, line])
       return true
     })
@@ -48,8 +54,9 @@ export function bestPerKm2(lines: Candidate[], keep: number, gap: number): Candi
 const inGermany = ({ a, b }: Candidate): boolean =>
   [a, b].every(({ e, n }) => STATE_NAMES.some((name) => inState(name, e, n)))
 
-/** The lines worth publishing out of what the chunks found: each once, in Germany, and only the best of an area. */
-export function mergeChunks(results: ChunkResult[], dedupRadius: number): Candidate[] {
-  const all = results.flatMap((r) => r.lines.map((l): Candidate => ({ ...l, kind: 'natural' })))
-  return bestPerKm2(dedupe(all, dedupRadius).filter(inGermany), KEEP_PER_KM2, KEEP_APART)
-}
+/** The lines of one chunk that can still be published once its neighbours are known. */
+export const bestOfChunk = (result: ChunkResult): Candidate[] =>
+  bestPerKm2(result.lines.map((l) => ({ ...l, kind: 'natural' })), KEEP_PER_KM2, KEEP_APART, inGermany)
+
+/** The lines worth publishing, out of each chunk's best. */
+export const mergeBest = (chunks: Candidate[][]): Candidate[] => bestPerKm2(chunks.flat(), KEEP_PER_KM2, KEEP_APART)

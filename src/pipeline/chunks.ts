@@ -53,6 +53,15 @@ export function chunkAt(e: number, n: number): ChunkId {
   return { e: Math.floor(e / CHUNK_M), n: Math.floor(n / CHUNK_M) }
 }
 
+/**
+ * The chunk a line belongs to: the one its southern end is in, which is the rule the pair search
+ * goes by, so every search files the same line under the same chunk.
+ */
+export function chunkOf({ a, b }: Record<'a' | 'b', { e: number; n: number }>): string {
+  const first = a.n < b.n || (a.n === b.n && a.e <= b.e) ? a : b
+  return chunkName(chunkAt(first.e, first.n))
+}
+
 /** Parses `52_729`, or throws -- a mistyped chunk should stop the run, not search nowhere. */
 export function parseChunk(name: string): ChunkId {
   const m = /^(-?\d+)_(-?\d+)$/.exec(name.trim())

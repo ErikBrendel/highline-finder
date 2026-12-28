@@ -42,6 +42,9 @@ const PROXY = 'https://highline-finder-proxy.erik-brendel.workers.dev'
 /** The OpenStreetMap blocks, which the same worker serves out of R2 -- in development too. */
 export const osmUrl = (path: string): string => `${PROXY}/osm/${path}`
 
+/** What the nationwide search found, from the same place. */
+export const linesUrl = (path: string): string => `${PROXY}/lines/${path}`
+
 export function proxied(host: ProxiedHost, path: string): string {
   if (!import.meta.env) return PROXIED[host].origin + path
   return import.meta.env.DEV ? `/via/${host}${path}` : `${PROXY}/${host}${path}`

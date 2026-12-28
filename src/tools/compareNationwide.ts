@@ -1,15 +1,17 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { apart, mergeChunks } from '../pipeline/bestLines.js'
-import { RESULTS_DIR, type ChunkResult } from '../pipeline/chunkResult.js'
-import { chunkAt, chunkName } from '../pipeline/chunks.js'
-import { DEFAULT_PARAMS } from '../pipeline/params.js'
+import { apart, bestOfChunk, mergeBest } from '../pipeline/bestLines.js'
+import { readStored, type ChunkResult } from '../pipeline/chunkResult.js'
+import { chunkOf } from '../pipeline/chunks.js'
+import { inLanes } from '../pipeline/mapterhorn.js'
+import { DEFAULT_CHUNKS } from '../pipeline/params.js'
 import type { Candidate } from '../shared/types.js'
 
 /**
- * How much of the published Brandenburg search the nationwide one finds again.
+ * How much of the survey search of Brandenburg the nationwide one finds again.
  *
- *   npm run nationwide:compare [-- <folder with chunk results>]
+ *   npm run nationwide:compare                                 what is stored in R2
+ *   npm run nationwide:compare -- <folder with chunk results>   what a changed search found here
  *
  * A published line counts as found when a new one has both its ends within `NEAR` metres of its
  * own. Only chunks that were searched are compared, and only natural lines.
@@ -66,22 +68,25 @@ function report(title: string, from: Line[], to: Line[]): void {
   for (const share of [0.01, 0.1, 0.25]) row(`best ${share * 100} %`, ranked.slice(0, Math.ceil(ranked.length * share)))
 }
 
-async function main(): Promise<void> {
-  const dir = process.argv[2] ?? RESULTS_DIR
-  const files = (await readdir(dir)).filter((f) => /^\d+_\d+\.json$/.test(f))
-  const results = await Promise.all(
-    files.map(async (f) => JSON.parse(await readFile(join(dir, f), 'utf8')) as ChunkResult),
-  )
-  const searched = new Set(results.map((r) => r.chunk))
-  // A line belongs to the chunk its southern end is in, which is the rule the pair search uses.
-  const ownerOf = ({ a, b }: Line) => {
-    const first = a.n < b.n || (a.n === b.n && a.e <= b.e) ? a : b
-    return chunkName(chunkAt(first.e, first.n))
+async function resultsToCompare(dir: string | undefined): Promise<ChunkResult[]> {
+  if (dir) {
+    const files = (await readdir(dir)).filter((f) => /^\d+_\d+\.json$/.test(f))
+    return Promise.all(files.map(async (f) => JSON.parse(await readFile(join(dir, f), 'utf8')) as ChunkResult))
   }
+  const results: ChunkResult[] = []
+  await inLanes(DEFAULT_CHUNKS, 16, async (chunk) => {
+    results.push(await readStored(chunk))
+  })
+  return results
+}
+
+async function main(): Promise<void> {
+  const results = await resultsToCompare(process.argv[2])
+  const searched = new Set(results.map((r) => r.chunk))
   const { lines } = JSON.parse(await readFile(PUBLISHED, 'utf8')) as { lines: { natural: Line[] } }
-  const known = lines.natural.filter((l) => searched.has(ownerOf(l)))
+  const known = lines.natural.filter((l) => searched.has(chunkOf(l)))
   const found: Line[] = results.flatMap((r) => r.lines)
-  const kept = mergeChunks(results, DEFAULT_PARAMS.dedupRadius)
+  const kept = mergeBest(results.map(bestOfChunk))
   console.log(`${results.length} chunks: ${known.length} published natural lines, ${found.length} found now, ` +
     `${kept.length} of them kept`)
 
