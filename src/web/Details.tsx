@@ -18,6 +18,8 @@ import {
   PLANNED_REFINE_START,
 } from './optimize.js'
 import { spanGeometry, type LatLon } from './planPoints.js'
+import { toUtm33 } from '../shared/geo.js'
+import type { Pos } from '../shared/grid.js'
 import { Terrain3D, type Companion } from './Terrain3D.js'
 import { useMedia } from './useMedia.js'
 
@@ -267,6 +269,11 @@ const KIND_TEXT: Record<LineKind, string> = {
  */
 let preferredWidth: number | null = null
 
+const posOf = ({ lat, lon }: LatLon): Pos => {
+  const [e, n] = toUtm33(lat, lon)
+  return { e, n }
+}
+
 /** Narrowest useful panel, and how much window has to stay visible beside the widest one. */
 const MIN_WIDTH = 360
 const KEEP_VISIBLE = 40
@@ -326,6 +333,9 @@ export function Details({
     const read = s && Number.isFinite(s.surface) && Number.isFinite(s.ground)
     return { onRoof: !!onRoof?.[end], canopy: read ? Math.max(0, s.surface - s.ground) : 0 }
   }
+
+  /** Where the line stands, known before it is measured. */
+  const standsAt = c ?? (at && { a: posOf(at.a), b: posOf(at.b) })
 
   /**
    * How high one end is rigged, or NaN.
@@ -415,6 +425,8 @@ export function Details({
    * reads as the window collapsing into it.
    */
   const wasFull = useRef<boolean | null>(null)
+  // Fetched while the card is read, so the full view opens on a scene.
+  useEffect(() => void import('./scene3d.js'), [])
   const [sizing, setSizing] = useState<'grow' | 'shrink' | null>(null)
   useEffect(() => {
     const before = wasFull.current
@@ -476,9 +488,9 @@ export function Details({
    * the line's own elevation was guessed and the whole curve could be sitting anywhere. The first
    * and last stations are the anchors, so the profile says this too -- see planLine's `standOn`.
    */
-  const assumedEnds = profile?.length
-    ? [profile[0]!, profile[profile.length - 1]!].filter((s) => Number.isNaN(s.ground)).length
-    : 0
+  const unread = (s: ProfileSample | undefined) => !!s && Number.isNaN(s.ground)
+  const assumedEnd = { a: unread(profile?.[0]), b: unread(profile?.[profile.length - 1]) }
+  const assumedEnds = Number(assumedEnd.a) + Number(assumedEnd.b)
   const ends = c ? { a: c.a, b: c.b } : at
   // Length needs no elevation, so it is shown before the measurement lands.
   const geom = c ?? (ends && spanGeometry(ends.a, ends.b))
@@ -654,20 +666,21 @@ export function Details({
         * directly beside them on a desk and directly below them on a phone.
         */}
       <div className="show">
-        {full && c && (
+        {full && standsAt && (
           <Terrain3D
-            a={{ e: c.a.e, n: c.a.n }}
-            b={{ e: c.b.e, n: c.b.n }}
-            anchorA={c.a.anchor}
-            anchorB={c.b.anchor}
+            a={standsAt.a}
+            b={standsAt.b}
+            anchorA={c && !assumedEnd.a ? c.a.anchor : null}
+            anchorB={c && !assumedEnd.b ? c.b.anchor : null}
+            rig={rig}
             // The sag actually drawn, not the dataset's: the slider re-measures every line, and the
             // span in the picture has to be the span in the figures beside it.
-            sagRatio={c.length > 0 ? c.sag / c.length : 0}
+            sagRatio={c ? (c.length > 0 ? c.sag / c.length : 0) : (sag?.pct ?? 0) / 100}
             others={companions}
             onOtherTapped={onCompanion}
             hoverAt={hoverAt}
             noFall={planned?.noFall ?? []}
-            onMoveAnchor={editable ? onMoveAnchor : undefined}
+            onMoveAnchor={editable && c ? onMoveAnchor : undefined}
           />
         )}
 

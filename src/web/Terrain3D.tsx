@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Pos } from '../shared/grid.js'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import type { Grid, Pos } from '../shared/grid.js'
 import { toWgs84 } from '../shared/geo.js'
+import type { RigHeights } from '../shared/plan.js'
 import { lineHeightAt, type Stretch } from '../shared/scoring.js'
 import {
-  bareGround, ensureTerrain, missingWindows, onBuilding, onRoof, onWindowActivity, standingCell, surfaceSampler,
+  bareGround, ensureWindow, missingWindows, onBuilding, onRoof, standingCell, surfaceSampler, windowBounds,
 } from './terrain.js'
+import { roughGround } from './ground.js'
 import { ensureCover, onCoverChange, water } from './landcover.js'
 import { useRemembered } from './remembered.js'
 import { spread, stale, wantedHalfSide, type Ground } from './patch3d.js'
 import {
-  COVER, EMPTY_MESH, coverOf, drape, extentOf, fineSquaresAround, groundAround, latticeOf, meshOf, samplePatch, withFineGround, type CoverClass, type MeshData, standingHeight, type Patch, type Readers,
+  COVER, EMPTY_MESH, coverOf, drape, extentOf, fillGaps, fineSquaresAround, groundAround, latticeOf, meshOf, samplePatch, withFineGround, type CoverClass, type MeshData, standingHeight, type Patch, type Readers,
 } from './terrainMesh.js'
 import { buildingMesh, type BuildingCells } from './buildingMesh.js'
 import { failureText, report } from './report.js'
@@ -47,14 +49,6 @@ import { IMAGERY_SHORT } from './surveys.js'
  */
 const MAX_SIDE = 480
 
-/**
- * Vertices a side for the first pass, which exists to be quick rather than right.
- *
- * Reading the full square is a quarter of a million points through four samplers, which is most of
- * a second of arithmetic with nothing on screen. A coarse pass is a fiftieth of that: the hillside
- * is there in a frame or two, the fine one replaces it a moment later, and because both are
- * measured from the coarse pass's own floor the swap does not move anything.
- */
 /** The circle a spot is judged on for being flat, open and at the right height. */
 const REFERENCE_RADIUS = 5
 /** And how far the pair actually reaches, which is the only ground they have to clear. */
@@ -80,7 +74,17 @@ const ROOF_COSTS = 120
 const OFF_LEVEL_COSTS = 2.5
 const OFF_LEVEL_CAP = 12
 
+/**
+ * Vertices a side while the ground is still arriving, when the square is read again for every few
+ * windows that land. The full reading is most of a second of arithmetic, this a fiftieth of that.
+ */
 const ROUGH_SIDE = 72
+
+/** How long windows that land together are gathered before the picture is drawn again. */
+const REFRESH_MS = 200
+
+/** How high a line is drawn over the blueprint while nothing at all is known of its ground. */
+const GUESSED_DROP = 20
 
 /**
  * How many times life size heights may be drawn at.
@@ -182,12 +186,15 @@ export interface Companion {
 const STEPS = [0.1, 0.5, 1, 5]
 
 export function Terrain3D({
-  a, b, anchorA, anchorB, sagRatio, others, hoverAt, onMoveAnchor, onOtherTapped, noFall,
+  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, onMoveAnchor, onOtherTapped, noFall,
 }: {
   a: Pos
   b: Pos
-  anchorA: number
-  anchorB: number
+  /** Null until the line is measured, when the view guesses them from the ground it has. */
+  anchorA: number | null
+  anchorB: number | null
+  /** The rig heights set by hand, for that guess. */
+  rig: RigHeights | null
   sagRatio: number
   others: Companion[]
   onOtherTapped?: (index: number) => void
@@ -217,11 +224,19 @@ export function Terrain3D({
   const fineRead = useRef(false)
   /** The ground as the grid carries it, before the cells round the anchors are put into it. */
   const base = useRef<MeshData | null>(null)
+  /** Whether some of the ground drawn is still a stand-in for what is being fetched. */
+  const provisional = useRef(true)
+  /** Height of an anchor over ground nobody has measured yet. Null before there is any ground. */
+  const guessAnchor = useRef<((p: Pos, rig: number) => number) | null>(null)
+  /** Where the camera stood in the scene last taken down, and how wide that one's square was. */
+  const lastView = useRef<{ offset: [number, number, number]; radius: number }>(undefined)
+  /** Whether there is a scene on screen, which is long before its ground is `ready`. */
+  const [drawn, setDrawn] = useState(false)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [failed, setFailed] = useState<string | null>(null)
   const [measured, setMeasured] = useState(1)
-  /** Windows still to arrive and how many there were, so the wait has a length. */
-  const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null)
+  /** Windows arrived and asked for, so the wait has a length, and whether the rough ground is in. */
+  const [fetching, setFetching] = useState<{ done: number; total: number; rough: boolean } | null>(null)
   /** Whether the roads and water for the whole square are still on their way. */
   const [coverPending, setCoverPending] = useState(false)
   const [exaggeration, setExaggeration] = useState(preferred)
@@ -270,7 +285,7 @@ export function Terrain3D({
   const [step, setStep] = useState(0.5)
   useEffect(() => {
     scene.current?.focus(picked === null ? null : picked === 'a' ? 0 : 1)
-  }, [picked, state])
+  }, [picked, drawn])
 
   /** Moves the picked anchor `right` and `forward` steps, as the screen sees them. */
   const nudge = (right: number, forward: number) => {
@@ -437,6 +452,8 @@ export function Terrain3D({
   }
 
   const spanOf = (g: Ground) => {
+    const anchorA = measuredA ?? guessAnchor.current?.(a, rig?.a ?? 0) ?? 0
+    const anchorB = measuredB ?? guessAnchor.current?.(b, rig?.b ?? 0) ?? 0
     const hang = (p: Pos, q: Pos, hp: number, hq: number, ratio: number) => {
       const sag = ratio * Math.hypot(q.e - p.e, q.n - p.n)
       const out = new Float32Array(SPAN_POINTS * 3)
@@ -463,7 +480,13 @@ export function Terrain3D({
     // lies on it there. Where the buildings are drawn apart, the earth under them is drawn instead,
     // as it is everywhere else.
     const read = patch.current
-    const squares = read ? fineSquaresAround(read, [a, b, ...shown.flatMap((o) => [o.a, o.b])], PAD_HALF) : []
+    const squares = read
+      ? fineSquaresAround(read, [a, b, ...shown.flatMap((o) => [o.a, o.b])], PAD_HALF).filter((q) => {
+          if (!read.guessed) return true
+          const [west, south, east, north] = extentOf(read, q)
+          return [west, east].every((e) => [south, north].every((n) => !Number.isNaN(bareGround(e, n))))
+        })
+      : []
     const apart = roofs.current !== null
     const drawn: CellReader = apart
       ? (i, j) => (onBuilding(i + 0.5, j + 0.5) ? bareGround(i + 0.5, j + 0.5) : standingCell(i, j))
@@ -508,9 +531,18 @@ export function Terrain3D({
   const spanRef = useRef(spanOf)
   spanRef.current = spanOf
   const redrape = (g: Ground) => {
-    const { line, track, overTrack, anchors, mesh, others, noFall } = spanRef.current(g)
+    const { line, track, overTrack, anchors, mesh, others, noFall, lookAt } = spanRef.current(g)
     scene.current?.setLine(line, track, overTrack, anchors, mesh, others, noFall)
+    // Real heights coming in for guessed ones must not carry the line out of the picture. A line
+    // moved by hand is not followed.
+    if (provisional.current || followed.current) scene.current?.setLookAt(lookAt)
+    followed.current = provisional.current || !measuredRef.current
   }
+  const redrapeRef = useRef(redrape)
+  redrapeRef.current = redrape
+  const followed = useRef(true)
+  const measuredRef = useRef(false)
+  measuredRef.current = measuredA !== null && measuredB !== null
 
   // Building the ground: the expensive half, and the one that must not run while an anchor is being
   // nudged a few metres. Keyed on the epoch, which only `stale` above advances.
@@ -525,24 +557,9 @@ export function Terrain3D({
       // Nothing to read until the effect above has chosen a square, which it does on the first
       // commit. The epoch it bumps brings this back.
       if (!g) return
-      const total = missingWindows(g.centre, g.centre, g.halfSide)
-      setFetching(total ? { done: 0, total } : null)
-      let done = 0
-      const watching = onWindowActivity(({ state }) => {
-        if (state === 'loading') return
-        done++
-        setFetching(done >= total ? null : { done, total })
-      })
-      // Elevation only. Land cover is asked for below and never waited on: a picture of the terrain
-      // now is worth more than a picture with the lakes already in it later, and the lakes repaint
-      // themselves when they land.
-      try {
-        await ensureTerrain(g.centre, g.centre, g.halfSide)
-      } finally {
-        watching()
-        setFetching(null)
-      }
-      if (dropped) return
+      provisional.current = true
+      let coarse: Grid | null = null
+      let measuredAny = false
 
       const readers: Readers = {
         // Both readings nearest, and that matters more than it looks. Bare earth has no bilinear
@@ -556,34 +573,81 @@ export function Terrain3D({
         building: onBuilding,
         water: (e, n) => water.covers(e, n),
       }
+
       const roughly = latticeOf(g.halfSide, ROUGH_SIDE)
-      const rough = samplePatch(g.centre, roughly.halfSide, roughly.side, readers)
-      setMeasured(rough.measured)
-      patch.current = rough
-      // The coarse pass sets the floor everything is measured from, and the fine one keeps it, so
-      // replacing the ground does not lift or drop the span hanging over it.
-      g.datum = rough.low
+      /** Reads what has arrived, with the rough ground, or failing that a level one, for the rest. */
+      const readSoFar = () => {
+        const read = samplePatch(g.centre, roughly.halfSide, roughly.side, readers)
+        measuredAny = read.measured > 0
+        const level = measuredAny ? read.low : 0
+        const guess = (e: number, n: number) => coarse?.nearest(e, n) ?? level
+        fillGaps(read, guess)
+        patch.current = read
+        g.datum = read.low
+        guessAnchor.current = (p, rig) => {
+          const ground = [bareGround(p.e, p.n), guess(p.e, p.n)].find((h) => !Number.isNaN(h)) ?? level
+          return ground + rig + (coarse || measuredAny ? 0 : GUESSED_DROP)
+        }
+      }
+
+      // Asked for before three.js is, so neither waits for the other. Middle first.
+      const fromCentre = ([tx, ty]: [number, number]) => {
+        const { e0, n0, size } = windowBounds(tx, ty)
+        return Math.hypot(e0 + size / 2 - g.centre.e, n0 + size / 2 - g.centre.n)
+      }
+      const missing = missingWindows(g.centre, g.centre, g.halfSide).sort((p, q) => fromCentre(p) - fromCentre(q))
+      const total = missing.length
+      let done = 0
+      let refreshing: ReturnType<typeof setTimeout> | undefined
+      const arrived = () => {
+        if (dropped || !provisional.current) return
+        setFetching({ done, total, rough: coarse !== null })
+        if (!scene.current) return
+        refreshing ??= setTimeout(() => {
+          refreshing = undefined
+          if (dropped || !provisional.current) return
+          readSoFar()
+          redraw.current()
+        }, REFRESH_MS)
+      }
+      setFetching({ done, total, rough: false })
+      if (total) {
+        roughGround(g.centre, roughly.halfSide)
+          .then((grid) => { coarse = grid })
+          .catch((e: unknown) => console.warn('[highline] no rough ground for the 3D view:', e))
+          .finally(arrived)
+      }
+      // Elevation only. Land cover is asked for below and never waited on: a picture of the terrain
+      // now is worth more than a picture with the lakes already in it later, and the lakes repaint
+      // themselves when they land.
+      const windows = Promise.allSettled(
+        missing.map((at) => ensureWindow(at).finally(() => {
+          done++
+          arrived()
+        })),
+      )
+
       roofs.current = null
       fittedRoofs.current = null
       fineRead.current = false
-      base.current = meshOf(rough, g.datum)
-      if (!base.current.indices.length) throw new Error('no elevation for the ground around this line')
 
       const { createScene } = await import('./scene3d.js')
       if (dropped || !host.current) return
+      readSoFar()
+      const sketched = patch.current!
+      base.current = meshOf(sketched, g.datum)
       const canvas = document.createElement('canvas')
       host.current.replaceChildren(canvas)
-      // Taken before the old scene goes, so a rebuild keeps the angle the viewer was looking from.
-      const offset = scene.current?.viewOffset()
-      scene.current?.dispose()
+      const last = lastView.current
       scene.current = createScene(canvas, {
-        canopy: meshOf(rough, g.datum, 'canopy'),
+        canopy: meshOf(sketched, g.datum, 'canopy'),
+        sketch: meshOf(sketched, g.datum, 'sketch'),
         ...spanRef.current(g),
         radius: g.halfSide,
         exaggeration: preferred,
-        offset,
+        // Scaled to the new square, so the viewer goes on seeing as much of it.
+        offset: last && (last.offset.map((v) => (v * g.halfSide) / last.radius) as [number, number, number]),
         spin: spinRef.current,
-        props: referenceSpot(rough, g),
         movable: () => !!moveRef.current,
         onAnchorTapped: (which) => {
           const end = which === 0 ? 'a' : 'b'
@@ -594,24 +658,30 @@ export function Terrain3D({
         onOtherTapped: (i) => otherTappedRef.current?.(i),
         sagRatio: () => sagRef.current,
       })
-      setState('ready')
+      if (pickedRef.current) scene.current.focus(pickedRef.current === 'a' ? 0 : 1)
+      setDrawn(true)
 
-      /**
-       * And now the same square read properly.
-       *
-       * After a turn of the event loop, so the coarse hillside actually paints before the main
-       * thread disappears into a quarter of a million samples. One metre a vertex is the whole of
-       * what the survey knows; the cap is what a phone can hold.
-       */
-      await new Promise((done) => setTimeout(done, 0))
+      const refused = (await windows).filter((r) => r.status === 'rejected')
+      // After a turn of the event loop, so the last picture paints before the main thread disappears
+      // into a quarter of a million samples.
+      await new Promise((next) => setTimeout(next, 0))
       if (dropped) return
+      clearTimeout(refreshing)
+
       const finely = latticeOf(g.halfSide, MAX_SIDE)
       const fine = samplePatch(g.centre, finely.halfSide, finely.side, readers)
-      if (dropped) return
+      if (!fine.measured) throw refused[0]?.reason ?? new Error('no elevation for the ground around this line')
+      for (const r of refused) console.warn('[highline] part of the 3D view has no ground:', r.reason)
+      provisional.current = false
       patch.current = fine
+      g.datum = fine.low
       fineRead.current = true
       setMeasured(fine.measured)
       redraw.current()
+      const spot = referenceSpot(fine, g)
+      if (spot) scene.current.setProps(spot)
+      setFetching(null)
+      setState('ready')
 
       /**
        * And now the rest of the square's land cover, which the picture does not wait for.
@@ -646,6 +716,9 @@ export function Terrain3D({
 
     return () => {
       dropped = true
+      if (scene.current && ground.current) {
+        lastView.current = { offset: scene.current.viewOffset(), radius: scene.current.radius }
+      }
       scene.current?.dispose()
       scene.current = null
     }
@@ -693,8 +766,8 @@ export function Terrain3D({
       roofs.current = null
     }
     base.current = meshOf(read, g.datum, roofs.current ? 'earth' : 'solid')
-    scene.current.setMesh(meshOf(read, g.datum, 'canopy'), roofs.current)
-    redrape(g)
+    scene.current.setMesh(meshOf(read, g.datum, 'canopy'), roofs.current, meshOf(read, g.datum, 'sketch'))
+    redrapeRef.current(g)
   })
   useEffect(() => redraw.current(), [fitWalls])
 
@@ -704,45 +777,43 @@ export function Terrain3D({
     scene.current?.setHover(
       hoverAt === null || hoverAt === undefined || length <= 0 ? null : hoverAt / length,
     )
-  }, [hoverAt, a.e, a.n, b.e, b.n, state])
+  }, [hoverAt, a.e, a.n, b.e, b.n, drawn, state])
 
   // Moving the span: the cheap half, and the one that runs on every step of an optimiser run.
   const lineKey = [a, b, ...others.flatMap((o) => [o.a, o.b])]
     .flatMap((p) => [p.e, p.n])
     .concat(
-      [anchorA, anchorB, sagRatio],
+      [measuredA ?? 0, measuredB ?? 0, rig?.a ?? 0, rig?.b ?? 0, sagRatio],
       others.flatMap((o) => [o.anchorA, o.anchorB, o.sagRatio, ...o.noFall.flat()]),
       noFall.flatMap((z) => [z.from, z.to]),
     )
     .map((v) => Math.round(v * 100))
     .join('_')
   useEffect(() => {
-    if (state !== 'ready' || !ground.current) return
-    const { line, track, overTrack, anchors, mesh, others, noFall } = spanRef.current(ground.current)
-    scene.current?.setLine(line, track, overTrack, anchors, mesh, others, noFall)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lineKey, state])
+    if (scene.current && ground.current) redrapeRef.current(ground.current)
+  }, [lineKey])
 
   return (
     <div className="scene3d">
       <div className="canvas" ref={host} />
       {state === 'loading' && (
-        <div className="scenenote">
-          <i className="spinner" />
+        <div className="scenenote" role="status">
+          <b>{fetching?.rough ? 'Blue: rough ground' : 'Blue: heights are guessed'}</b>
           <span>
-            {fetching
-              ? `fetching elevation — ${fetching.done} of ${fetching.total}…`
-              : 'reading the ground around this line…'}
+            {fetching && fetching.done < fetching.total
+              ? `loading exact ground and trees: ${fetching.done} of ${fetching.total}`
+              : 'drawing the ground…'}
           </span>
+          <i className="bar" style={{ '--done': fetching ? fetching.done / (fetching.total || 1) : 0 } as CSSProperties} />
         </div>
       )}
       {state === 'failed' && (
         <div className="scenenote" data-bad="true">
-          <span>No 3D view &mdash; {failed}</span>
+          <span>No measured ground for the 3D view &mdash; {failed}</span>
         </div>
       )}
       {textured && <span className="scenecredit">{IMAGERY_SHORT}</span>}
-      {state === 'ready' && (
+      {drawn && (
         <button
           className="spin3d"
           data-on={spin || undefined}
@@ -764,7 +835,7 @@ export function Terrain3D({
           &#x25b1;
         </button>
       )}
-      {state === 'ready' && picked && (
+      {drawn && picked && (
         <div className="nudge" role="group" aria-label={`Anchor ${picked.toUpperCase()}`}>
           <div className="which">
             {(['a', 'b'] as const).map((end) => (
@@ -798,9 +869,11 @@ export function Terrain3D({
           <button className="done" onClick={() => setPicked(null)}>{onMoveAnchor ? 'done' : 'back'}</button>
         </div>
       )}
-      {state === 'ready' && (
+      {drawn && (
         <div className="scenelegend">
-          <span className="ref">for scale: a person, and a 7 m camper</span>
+          <span className="ref">
+            {state === 'ready' ? 'for scale: a person, and a 7 m camper' : 'for scale: 10 m squares'}
+          </span>
           <span className="heights">
             heights
             {FACTORS.map((k) => (
@@ -819,7 +892,7 @@ export function Terrain3D({
             ))}
           </span>
           {coverPending && ' finding water and roads…'}
-          {measured < 0.995 && ` ${Math.round((1 - measured) * 100)} % unsurveyed ·`}
+          {measured < 0.995 && ` ${Math.round((1 - measured) * 100)} % without heights ·`}
           {onMoveAnchor
             ? ' tap an anchor to pick it, then drag it or step it · drag elsewhere to turn'
             : ' drag to turn'}

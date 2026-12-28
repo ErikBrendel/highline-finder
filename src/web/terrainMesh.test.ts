@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overlay, polyline, type Seg } from './segments.js'
-import { COVER, COVER_RGB, CUT_RGB, colorsOf, coverOf, drape, extentOf, fineSquaresAround, groundAround, meshOf, samplePatch, withFineGround, standingHeight, type Readers } from './terrainMesh.js'
+import { COVER, COVER_RGB, CUT_RGB, colorsOf, coverOf, drape, extentOf, fillGaps, fineSquaresAround, groundAround, meshOf, samplePatch, withFineGround, standingHeight, type Readers } from './terrainMesh.js'
 
 const centre = { e: 400_000, n: 5_785_000 }
 
@@ -91,6 +91,24 @@ describe('meshOf', () => {
     expect(floored.positions[1]).toBe(0)
     expect(floored.positions[0]).toBe(raw.positions[0])
     expect(floored.positions[2]).toBe(raw.positions[2])
+  })
+})
+
+describe('fillGaps', () => {
+  it('draws the stand-in ground as sketch only, and what was measured as it was', () => {
+    const west = (h: number) => (e: number) => (e < centre.e ? NaN : h)
+    const patch = samplePatch(centre, 100, 3, flat({ ground: west(50), surface: west(50) }))
+    fillGaps(patch, () => 20)
+    expect([...patch.height]).toEqual([20, 50, 50, 20, 50, 50, 20, 50, 50])
+    expect([patch.low, patch.high]).toEqual([20, 50])
+
+    const cells = (layer: 'solid' | 'sketch') => {
+      const { indices, positions } = meshOf(patch, 0, layer)
+      return [...indices].map((i) => positions[i * 3]!)
+    }
+    expect(Math.min(...cells('solid'))).toBe(0)
+    expect(Math.max(...cells('sketch'))).toBe(0)
+    expect([cells('solid').length, cells('sketch').length]).toEqual([12, 12])
   })
 })
 

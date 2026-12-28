@@ -404,44 +404,38 @@ export function windowsFor(a: Pos, b: Pos, margin = WINDOW): [number, number][] 
  * already in hand is the difference between a smooth drag and a request per pixel. A caller that is
  * only measuring a line that will not move should say what it actually reaches.
  */
-/**
- * How many windows a call to {@link ensureTerrain} would have to go and get.
- *
- * For telling somebody how long they are waiting. Everywhere else in the app a fetch is a window or
- * two behind a badge on the map; the 3D view asks for a whole square at once, which can be dozens,
- * and a spinner with no denominator for eight seconds reads as broken rather than as busy.
- */
-export const missingWindows = (a: Pos, b: Pos, margin = WINDOW): number =>
-  windowsFor(a, b, margin).filter(([tx, ty]) => !loaded.has(keyOf(tx, ty))).length
-
 export async function ensureTerrain(a: Pos, b: Pos, margin = WINDOW): Promise<boolean> {
-  const missing = windowsFor(a, b, margin).filter(([tx, ty]) => !loaded.has(keyOf(tx, ty)))
+  const missing = missingWindows(a, b, margin)
   if (!missing.length) return false
-  await Promise.all(
-    missing.map(([tx, ty]) => {
-      const key = keyOf(tx, ty)
-      let job = inFlight.get(key)
-      if (!job) {
-        // Counted before it is announced, both ways: listeners answer an event by asking
-        // `fetchingWindows`, which has to include this window from its first event to before its last.
-        const settle = (state: 'loaded' | 'failed') => {
-          inFlight.delete(key)
-          emit({ tx, ty, state })
-        }
-        job = loadWindow(tx, ty).then(
-          () => settle('loaded'),
-          (e: unknown) => {
-            settle('failed')
-            throw e
-          },
-        )
-        inFlight.set(key, job)
-        emit({ tx, ty, state: 'loading' })
-      }
-      return job
-    }),
-  )
+  await Promise.all(missing.map(ensureWindow))
   return true
+}
+
+/** The windows a call to {@link ensureTerrain} would have to go and get. */
+export const missingWindows = (a: Pos, b: Pos, margin = WINDOW): [number, number][] =>
+  windowsFor(a, b, margin).filter(([tx, ty]) => !loaded.has(keyOf(tx, ty)))
+
+/** Fetches one window, or joins whoever is fetching it already. */
+export function ensureWindow([tx, ty]: [number, number]): Promise<void> {
+  const key = keyOf(tx, ty)
+  const running = inFlight.get(key)
+  if (running) return running
+  // Counted before it is announced, both ways: listeners answer an event by asking
+  // `fetchingWindows`, which has to include this window from its first event to before its last.
+  const settle = (state: 'loaded' | 'failed') => {
+    inFlight.delete(key)
+    emit({ tx, ty, state })
+  }
+  const job = loadWindow(tx, ty).then(
+    () => settle('loaded'),
+    (e: unknown) => {
+      settle('failed')
+      throw e
+    },
+  )
+  inFlight.set(key, job)
+  emit({ tx, ty, state: 'loading' })
+  return job
 }
 
 /**

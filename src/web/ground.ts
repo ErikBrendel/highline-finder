@@ -1,5 +1,5 @@
 import { toWgs84 } from '../shared/geo.js'
-import { Grid } from '../shared/grid.js'
+import { Grid, type Pos } from '../shared/grid.js'
 import { TERRAIN_ZOOM, decodeTerrarium, fillTerrain, terrainTileUrl, type TileHeights } from '../shared/mapterhorn.js'
 import { nearState } from './coverage.js'
 import { fetchIfThere, persistently } from './layers.js'
@@ -38,6 +38,22 @@ const tileHeights: TileHeights = (z, x, y) => {
 export function inGermany(e: number, n: number): boolean {
   const { lat, lon } = toWgs84(e, n)
   return nearState('Germany', lon, lat)
+}
+
+/** Metres a pixel covers at zoom 0 in the middle of Germany. */
+const PIXEL_AT_0 = 49_000
+/** Never finer than this, which is about 3 m a pixel. */
+const ROUGH_ZOOM = 14
+
+/** A whole square of ground read roughly, from the four tiles it takes at most. */
+export async function roughGround(centre: Pos, halfSide: number): Promise<Grid> {
+  const zoom = Math.min(ROUGH_ZOOM, Math.floor(Math.log2((512 * PIXEL_AT_0) / (2 * halfSide))))
+  const res = PIXEL_AT_0 / 2 ** zoom
+  const cells = Math.ceil((2 * halfSide) / res) + 2
+  const reach = (cells * res) / 2
+  const grid = Grid.filled(cells, cells, centre.e - reach, centre.n + reach, res)
+  await fillTerrain(grid, 0, 0, cells, zoom, tileHeights)
+  return grid
 }
 
 /** Fills one window of 1 m cells with the ground the search ran on. */

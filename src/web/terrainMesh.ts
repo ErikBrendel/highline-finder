@@ -46,6 +46,8 @@ export interface Patch {
   /** Bare earth under it, so the two can be told apart. */
   ground: Float32Array
   cover: Uint8Array
+  /** 1 where the height is a stand-in for one still on its way, see `fillGaps`. */
+  guessed: Uint8Array | null
   /** Range of the measured heights, for framing a camera on them. */
   low: number
   high: number
@@ -97,10 +99,29 @@ export function samplePatch(centre: Pos, halfSide: number, side: number, read: R
     height,
     ground,
     cover,
+    guessed: null,
     low: seen ? low : 0,
     high: seen ? high : 0,
     measured: seen / (side * side),
   }
+}
+
+/** Puts a stand-in wherever the patch has no height yet, and marks it as one. */
+export function fillGaps(patch: Patch, guess: (e: number, n: number) => number): void {
+  const { side, step, centre, height, ground } = patch
+  const half = ((side - 1) * step) / 2
+  const guessed = new Uint8Array(side * side)
+  let [low, high] = patch.measured ? [patch.low, patch.high] : [Infinity, -Infinity]
+  for (let i = 0; i < guessed.length; i++) {
+    if (!Number.isNaN(ground[i]!)) continue
+    const h = guess(centre.e - half + (i % side) * step, centre.n + half - Math.floor(i / side) * step)
+    if (Number.isNaN(h)) continue
+    height[i] = ground[i] = h
+    guessed[i] = 1
+    low = Math.min(low, h)
+    high = Math.max(high, h)
+  }
+  Object.assign(patch, { guessed, low: Number.isFinite(low) ? low : 0, high: Number.isFinite(high) ? high : 0 })
 }
 
 /**
@@ -278,15 +299,16 @@ export function colorsOf(cover: Uint8Array): Float32Array {
  * there is a building, because a roof is a floor. `canopy` is the skin over the vegetation, drawn
  * as a separate translucent sheet so the ground beneath it stays visible -- a wood is a thing you
  * can see the shape of the hill through, and a single opaque surface at treetop height is not.
+ * `sketch` is the cells standing on a guessed height, which the other layers leave out.
  */
-export type MeshLayer = 'solid' | 'earth' | 'canopy'
+export type MeshLayer = 'solid' | 'earth' | 'canopy' | 'sketch'
 
 /**
  * The height a layer draws at vertex `i`. `earth` is bare earth everywhere, buildings included:
  * what is under the roofs once `buildingMesh` draws them as solids of their own.
  */
 const heightOf = (patch: Patch, layer: MeshLayer, i: number) =>
-  layer === 'canopy' || (layer === 'solid' && patch.cover[i] === COVER.building) ? patch.height[i]! : patch.ground[i]!
+  layer === 'canopy' || ((layer === 'solid' || layer === 'sketch') && patch.cover[i] === COVER.building) ? patch.height[i]! : patch.ground[i]!
 
 /**
  * The line from (x0, z0) to (x1, z1), between `from` and `to` of the way along, laid onto the
@@ -345,7 +367,7 @@ function onQuad([ha, hb, hc, hd]: Quad, du: number, dv: number, lower: boolean):
 
 
 export function meshOf(patch: Patch, datum = 0, layer: MeshLayer = 'solid'): MeshData {
-  const { side, step, cover } = patch
+  const { side, step, cover, guessed } = patch
   const half = ((side - 1) * step) / 2
   const positions = new Float32Array(side * side * 3)
   // Under the canopy the solid ground is brown, not green: the green has moved to its own sheet.
@@ -380,6 +402,8 @@ export function meshOf(patch: Patch, datum = 0, layer: MeshLayer = 'solid'): Mes
       const c = a + side
       const d = c + 1
       if (Number.isNaN(at(a) + at(b) + at(c) + at(d))) continue
+      const sketched = !!guessed && !!(guessed[a]! | guessed[b]! | guessed[c]! | guessed[d]!)
+      if (sketched !== (layer === 'sketch')) continue
       // The canopy sheet covers only cells that are all four of them canopy. A quad with one foot
       // on open ground would slope from the treetops down to the field beside them, which is a
       // hillside that is not there. Where it stops instead, `skirt` closes it with a vertical wall.
@@ -390,7 +414,7 @@ export function meshOf(patch: Patch, datum = 0, layer: MeshLayer = 'solid'): Mes
   }
   const mesh = { positions, colors, indices: Uint32Array.from(indices) }
   if (layer === 'solid') return closeCuts(patch, mesh, datum)
-  if (layer === 'earth') return mesh
+  if (layer !== 'canopy') return mesh
   return skirt(patch, positions, colors, indices, drawn, datum)
 }
 

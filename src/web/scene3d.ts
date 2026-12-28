@@ -38,6 +38,8 @@ export interface SceneInput {
   mesh: MeshData
   /** The vegetation skin, drawn translucent over the solid ground. Null where none is known. */
   canopy: MeshData | null
+  /** Ground whose real height is still on its way, drawn as a blueprint. */
+  sketch: MeshData
   /** The span, three floats a point, sagging. */
   line: Float32Array
   /** Drawn in their own colour along the span. */
@@ -83,13 +85,6 @@ export interface SceneInput {
   offset?: [number, number, number]
   /** Whether the camera circles on its own. Carried in so a rebuilt scene keeps the last choice. */
   spin?: boolean
-  /**
-   * Where to stand the size references, in the patch's own metres, or omit for none.
-   *
-   * Chosen by the caller, which is the only thing that has the ground to choose from. See
-   * `referenceSpot` in Terrain3D.
-   */
-  props?: { x: number; y: number; z: number }
 }
 
 /**
@@ -105,6 +100,8 @@ const ORTHO_MIX = 0.45
 const NOFALL_COLOR = new Color('#f59e0b')
 
 export interface Scene3D {
+  /** Half the width of the square it was made for. */
+  readonly radius: number
   dispose(): void
   /**
    * Lays the aerial photograph of this square over the ground, or takes it away.
@@ -114,6 +111,15 @@ export interface Scene3D {
    * made at all until the view is actually being looked at.
    */
   setOrtho(image: ImageBitmap | null): void
+  /**
+   * Stands the size references somewhere, in the patch's own metres.
+   *
+   * Chosen by the caller, which is the only thing that has the ground to choose from. See
+   * `referenceSpot` in Terrain3D.
+   */
+  setProps(at: { x: number; y: number; z: number }): void
+  /** Moves the height looked at and the camera with it, so what was in view stays where it was. */
+  setLookAt(y: number): void
   /** Redraws at a different vertical scale, keeping the camera where the viewer put it. */
   setExaggeration(k: number): void
   /**
@@ -159,7 +165,7 @@ export interface Scene3D {
    *
    * `buildings` is null where the ground carries the roofs itself, as the coarse pass does.
    */
-  setMesh(canopy: MeshData | null, buildings: MeshData | null): void
+  setMesh(canopy: MeshData | null, buildings: MeshData | null, sketch: MeshData): void
   /**
    * Flies the camera to one anchor and keeps it there, or back to the whole line.
    *
@@ -203,6 +209,11 @@ const DRAG_SEGMENTS = 48
  * taller than this gets a higher camera -- see `lift`.
  */
 const LANDSCAPE = 1.6
+
+/** The blueprint: its ground, and how far apart its fine and heavy lines are in metres. */
+const SKETCH_COLOR = '#3f7fc4'
+const SKETCH_FINE = 10
+const SKETCH_HEAVY = 50
 
 /** How long a camera left alone waits before it starts turning again. */
 const RESUME_AFTER_MS = 4000
@@ -323,6 +334,33 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   const buildings = new Mesh(geometryOf(EMPTY_MESH), buildingMat)
   scene.add(buildings)
 
+  const sketchMat = new MeshLambertMaterial({ color: SKETCH_COLOR })
+  sketchMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPlan;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlan = position.xz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec2 vPlan;
+         /** 1 on a line of the grid, a pixel wide, fading out where the lines would run together. */
+         float ruled(float every) {
+           vec2 at = vPlan / every;
+           vec2 px = fwidth(at);
+           vec2 off = abs(fract(at - 0.5) - 0.5) / px;
+           return (1.0 - min(min(off.x, off.y), 1.0)) * clamp(1.5 - 4.0 * max(px.x, px.y), 0.0, 1.0);
+         }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float inked = max(ruled(${SKETCH_FINE.toFixed(1)}) * 0.35, ruled(${SKETCH_HEAVY.toFixed(1)}) * 0.8);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), inked);`,
+      )
+  }
+  const sketch = new Mesh(geometryOf(input.sketch), sketchMat)
+  scene.add(sketch)
 
   /**
    * The vegetation, over the ground rather than instead of it.
@@ -352,6 +390,8 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   scene.add(sun)
 
   let exaggeration = input.exaggeration
+  let lookAt = input.lookAt
+  let props: { x: number; y: number; z: number } | null = null
   let line = input.line
   let track = input.track
   let overTrack = input.overTrack
@@ -509,9 +549,11 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
    * arise.
    */
   const propsRoot = new Group()
-  if (input.props) {
-    propsRoot.add(referenceProps())
-    scene.add(propsRoot)
+  scene.add(propsRoot)
+  const placeProps = () => {
+    if (!props) return
+    propsRoot.position.set(props.x, props.y * exaggeration, props.z)
+    propsRoot.scale.y = exaggeration
   }
 
   /**
@@ -651,16 +693,14 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     ground.scale.y = k
     buildings.scale.y = k
     canopy.scale.y = k
+    sketch.scale.y = k
     spanMesh.geometry.dispose()
     spanMesh.geometry = spanGeometry(points(line, k))
     trackMesh.geometry.dispose()
     trackMesh.geometry = tubeOnto(points(track, k), tubeRadius * 0.7, 5)
     overMesh.geometry.dispose()
     overMesh.geometry = tubeOnto(points(overTrack, k), tubeRadius * 0.45, 5)
-    if (input.props) {
-      propsRoot.position.set(input.props.x, input.props.y * k, input.props.z)
-      propsRoot.scale.y = k
-    }
+    placeProps()
     balls.forEach((ball, i) => {
       ball.position.set(anchors[i]![0], anchors[i]![1] * k, anchors[i]![2])
       placeLabel(i)
@@ -685,7 +725,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   controls.maxPolarAngle = Math.PI / 2 - 0.05
   controls.minDistance = input.radius * 0.3
   controls.maxDistance = input.radius * 4
-  controls.target.set(0, input.lookAt * exaggeration, 0)
+  controls.target.set(0, lookAt * exaggeration, 0)
   /**
    * How high the camera stands when nobody has moved it, which depends on the shape of the box it
    * is standing in.
@@ -787,7 +827,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   const carry = (x: number, y: number) => {
     if (!pressed) return
     aimAt(x, y)
-    const hit = raycaster.intersectObjects([ground, buildings], false)[0]
+    const hit = raycaster.intersectObjects([ground, buildings, sketch], false)[0]
     if (!hit) return
     balls[pressed.which]!.position.copy(hit.point)
     placeLabel(pressed.which)
@@ -899,7 +939,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     // Held still under a drag: following the ball would move the ground out from under the pointer.
     if (dragging || (focused === null && !travelling)) return
     const goal =
-      focused === null ? new Vector3(0, input.lookAt * exaggeration, 0) : balls[focused]!.position
+      focused === null ? new Vector3(0, lookAt * exaggeration, 0) : balls[focused]!.position
     const offset = camera.position.clone().sub(controls.target)
     controls.target.lerp(goal, 0.2)
     if (travelling) {
@@ -956,6 +996,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   })
 
   return {
+    radius: input.radius,
     focus(which) {
       if (which === focused) return
       focused = which
@@ -977,7 +1018,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       // what it is looking at. Scaling the camera's own height instead multiplies its offset from
       // the target as well, so the view backed off the landscape every time the factor went up.
       const offset = camera.position.clone().sub(controls.target)
-      controls.target.y = input.lookAt * k
+      controls.target.y = lookAt * k
       camera.position.copy(controls.target).add(offset)
       exaggeration = k
       rescale(k)
@@ -1002,10 +1043,22 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       orthoMap.value = texture
       orthoMix.value = ORTHO_MIX
     },
-    setMesh(next: MeshData | null, roofs: MeshData | null) {
+    setProps(at) {
+      if (!props) propsRoot.add(referenceProps())
+      props = at
+      placeProps()
+    },
+    setLookAt(y) {
+      const by = (y - lookAt) * exaggeration
+      lookAt = y
+      controls.target.y += by
+      camera.position.y += by
+    },
+    setMesh(next: MeshData | null, roofs: MeshData | null, unread: MeshData) {
       for (const [target, data] of [
         [canopy, next ?? EMPTY_MESH],
         [buildings, roofs ?? EMPTY_MESH],
+        [sketch, unread],
       ] as const) {
         const old = target.geometry
         target.geometry = geometryOf(data)
@@ -1055,7 +1108,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       others = []
       drawOthers(1)
       for (const g of [
-        ground.geometry, buildings.geometry, canopy.geometry, spanMesh.geometry, trackMesh.geometry, overMesh.geometry,
+        ground.geometry, buildings.geometry, canopy.geometry, sketch.geometry, spanMesh.geometry, trackMesh.geometry, overMesh.geometry,
         ballGeom, hoverBall.geometry, hoverDrop.geometry,
         ...stems.map((m) => m.geometry),
       ]) {
@@ -1067,7 +1120,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       }
       orthoMap.value?.dispose()
       for (const m of [
-        groundMat, buildingMat, canopyMat, spanMat, trackMat, overMat, otherMat, otherSpanMat,
+        groundMat, buildingMat, canopyMat, sketchMat, spanMat, trackMat, overMat, otherMat, otherSpanMat,
         ...balls.map((b) => b.material), stemMat.wood, stemMat.metal, hoverBall.material as MeshBasicMaterial,
         hoverDrop.material as LineDashedMaterial,
       ]) {
