@@ -1,7 +1,7 @@
 # The search pipeline
 
 Finds candidate lines in Berlin and Brandenburg and writes the dataset the site ships
-(`candidates.json`, `hotspots.json`, `meta.json` in `src/web/public/`). The planner does not need it.
+(`candidates.json` and `meta.json` in `src/web/public/`). The planner does not need it.
 How a single line is judged is in [measurement.md](measurement.md).
 
 ## Running it
@@ -23,8 +23,7 @@ npm run pipeline -- --all                                      # recompute every
 
 The ground is divided into **superchunks**: 560 squares of 8 km that cover both states (`DEFAULT_CHUNKS`).
 Each loads a kilometre beyond its edges and reports only lines whose first anchor it owns, so none is found
-twice. A hand-drawn rectangle works too. Do not let one overlap a chunk: the lines are deduplicated, the
-hotspots would count double.
+twice. A hand-drawn rectangle works too; where one overlaps a chunk, the lines are deduplicated.
 
 Roofs are used as anchors only inside `URBAN_AREAS`, currently Eberswalde. Elsewhere they are obstacles.
 
@@ -47,7 +46,7 @@ The naive search is every pair of cells, about 3.7 × 10¹¹ for 1 km². Each st
 
 Each module documents its own algorithm and limits: [`coarse.ts`](../src/pipeline/coarse.ts),
 [`openness.ts`](../src/pipeline/openness.ts), [`lines.ts`](../src/pipeline/lines.ts),
-[`hotspots.ts`](../src/pipeline/hotspots.ts), [`cache.ts`](../src/pipeline/cache.ts) for the data sources,
+[`cache.ts`](../src/pipeline/cache.ts) for the data sources,
 [`types.ts`](../src/shared/types.ts) for the output format.
 
 ## What comes out
@@ -57,8 +56,8 @@ end or both. Surroundings do not count, because what makes a line urban is havin
 
 Elevation profiles are not in the file; the browser measures a line again when it is opened.
 
-**Hotspots** are the ends of all lines with at most 20 % canopy blockage and a score of at least 55,
-clustered at 200 m. They answer which valley is worth a trip, not which line to walk.
+Zoomed out, the app draws the same lines as **heat**, summed up on a 250 m grid by score
+([`heat.ts`](../src/web/heat.ts)). It answers which valley is worth a trip, not which line to walk.
 
 ## Every state: the nationwide search
 
@@ -67,7 +66,7 @@ OpenStreetMap's buildings as obstacles. Natural lines only, and trees are an est
 
 Two names keep the searches apart: **survey** is the exact one above, on Brandenburg's own survey data,
 **nationwide** is this one. In developer mode the map shows the survey lines in Brandenburg and the nationwide
-ones elsewhere; the switch above the map puts the nationwide ones into Brandenburg too, to compare.
+ones elsewhere; the switch at the end of the filters puts the nationwide ones into Brandenburg too, to compare.
 
 ```bash
 npm run nationwide -- 52_729                  # one 8 km chunk, into data/nationwide/
@@ -82,7 +81,9 @@ are kept is decided in that merge ([`bestLines.ts`](../src/pipeline/bestLines.ts
 without a new search. A change to the search itself needs a new number in
 [`chunkResult.ts`](../src/pipeline/chunkResult.ts).
 
-The app loads one file of hotspots, and the lines in 8 km squares around the view from zoom 11 on.
+The app loads one overview of every line, reduced to its rough place and what the filters read
+([`overview.ts`](../src/shared/overview.ts)), and from zoom 11 on the lines themselves, in 8 km squares
+around the view.
 
 ## OpenStreetMap data
 

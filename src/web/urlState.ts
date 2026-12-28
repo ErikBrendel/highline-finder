@@ -73,9 +73,8 @@ export interface UrlState {
   name: string | null
   /** Basemap blend position. Left unclamped here; the caller owns the valid range. */
   basemapMix: number | null
-  /** Layer toggles. Null means the default, which is on for both. */
-  showLines: boolean | null
-  showHotspots: boolean | null
+  /** Whether the found lines are shown. Null means the default, which is that they are. */
+  showFound: boolean | null
   /**
    * Whether the open line is being looked at full screen. Default off, so it is written only when
    * on -- and a link that was sent from the full view is a link to that view of the line.
@@ -94,8 +93,7 @@ const EMPTY: UrlState = {
   line: NO_LINE,
   name: null,
   basemapMix: null,
-  showLines: null,
-  showHotspots: null,
+  showFound: null,
   full: null,
   brandenburg: null,
   kinds: null,
@@ -213,8 +211,7 @@ export function parseUrl(search: string): UrlState {
     },
     name: q.get('name'),
     basemapMix: map ? map[0]! : null,
-    showLines: toggle(q.get('lines')),
-    showHotspots: toggle(q.get('spots')),
+    showFound: toggle(q.get('found')),
     full: toggle(q.get('full')),
     brandenburg: q.get('brandenburg') === 'nationwide' ? 'nationwide' : null,
     kinds: kinds(q.get('kinds')),
@@ -232,8 +229,7 @@ export function toSearch(s: UrlState): string {
   if (sag !== null) q.set('sag', sag.toFixed(1))
   if (s.name) q.set('name', s.name)
   if (s.basemapMix !== null) q.set('map', s.basemapMix.toFixed(1))
-  if (s.showLines === false) q.set('lines', '0')
-  if (s.showHotspots === false) q.set('spots', '0')
+  if (s.showFound === false) q.set('found', '0')
   if (s.full === true) q.set('full', '1')
   if (s.brandenburg) q.set('brandenburg', s.brandenburg)
   if (s.kinds) q.set('kinds', s.kinds.join(','))

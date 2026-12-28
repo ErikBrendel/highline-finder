@@ -5,9 +5,6 @@ import type {
   ByKind,
   Candidate,
   DatasetMeta,
-  DrawnSpots,
-  HotspotArrays,
-  Hotspots,
   LineKind,
   Params,
 } from '../shared/types.js'
@@ -15,13 +12,16 @@ import { VIEWER_PROFILE, measuredHalfWidth, unpackProfile } from '../shared/prof
 import { chunkAt, chunkBounds, chunkName, parseChunk } from '../pipeline/chunks.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
 import type { FoundLine } from '../shared/foundLines.js'
+import { overviewOf } from '../shared/overview.js'
 import { DEV_MODE } from './devMode.js'
+import { heatOf, passes } from './heat.js'
+import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
 import { BASEMAPS, LINES_FROM, MIX_MAX } from './mapStyle.js'
 import { defaultFallDepthPct } from './rig.js'
 import { NO_LINE, place, spanGeometry, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
-import { spotFromHash, type Spot, type SpotLine } from './spots.js'
+import { loadLibrary, spotFromHash, type Spot, type SpotLine } from './spots.js'
 import { SpotsPanel, type Lit } from './SpotsPanel.js'
 import { SecretToggle } from './SecretToggle.js'
 import type { SavedDrawn } from './MapView.js'
@@ -48,7 +48,6 @@ import { touches, type Bbox } from './inView.js'
 import { failureText, report } from './report.js'
 import { FallDepthSlider } from './FallDepth.js'
 import { RangeSlider, Slider } from './Slider.js'
-import { cacheStats, clearTileCache } from './tileCache.js'
 import { squaresInView, useNationwide } from './foundSquares.js'
 import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch, type SearchName } from './urlState.js'
 import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
@@ -95,29 +94,6 @@ const canopyOver = (a: Pos, b: Pos, length: number, p: Params): Canopy =>
 const KIND_HELP: Record<LineKind, string> = {
   natural: 'Both ends on the ground. Walk in and rig.',
   urban: 'At least one end on a roof. Needs access to the building and permission to rig off it.',
-}
-
-/**
- * Basemap tiles are served with `no-cache`, so they are cached in IndexedDB instead. Showing the
- * size makes that visible rather than mysterious, and gives a way out if it ever misbehaves.
- */
-function CacheBadge() {
-  const [stats, setStats] = useState(cacheStats())
-  useEffect(() => {
-    // Reads an in-memory index, so polling costs nothing and keeps the figure live as tiles load.
-    const t = setInterval(() => setStats(cacheStats()), 2000)
-    return () => clearInterval(t)
-  }, [])
-  return (
-    <div className="cachebadge">
-      <span>
-        {stats.count} tiles &middot; {(stats.bytes / 1048576).toFixed(0)} MB cached
-      </span>
-      <button onClick={() => void clearTileCache().then(() => setStats(cacheStats()))}>
-        clear
-      </button>
-    </div>
-  )
 }
 
 const NO_SQUARES: ReadonlySet<string> = new Set()
@@ -191,7 +167,9 @@ export function App() {
   const [basemapMix, setBasemapMix] = useState(
     Math.min(MIX_MAX, Math.max(0, initial.basemapMix ?? MIX_MAX)),
   )
-  const [showLines, setShowLines] = useState(initial.showLines ?? true)
+  const [showFound, setShowFound] = useState(initial.showFound ?? true)
+  /** Not in the URL: which of one's own lines are out of the way says nothing to anyone else. */
+  const [showMine, setShowMine] = useRemembered('highline-finder.show-mine', true)
   const [brandenburg, setBrandenburg] = useState<SearchName>(initial.brandenburg ?? 'survey')
   /**
    * Which anchor classes are shown. All three by default: the split exists so a person can put the
@@ -201,8 +179,6 @@ export function App() {
   // Closed by default: the control column is 288 px, which is most of a phone screen, and someone
   // arriving has a map to look at before they have anything to filter.
   const [showFilters, setShowFilters] = useRemembered('highline-finder.filters-open', false)
-  const [hotspots, setHotspots] = useState<Hotspots | null>(null)
-  const [showHotspots, setShowHotspots] = useState(initial.showHotspots ?? true)
   /**
    * Whether elevation is still arriving, so a gap in the profile can be told apart from a hole the
    * survey does not fill. Driven by the events terrain.ts already emits for the map overlay rather
@@ -290,13 +266,25 @@ export function App() {
       lines.flatMap((l, line) => (spot === openId && line === openIndex ? [] : [{ spot, line, kind, l, working: spot === openId }])),
     )
   }, [spots.lib, spots.shared, spots.open, openIndex])
+  /** While one's own lines are hidden, the open spot's and the one pointed at in the list still show. */
   const savedDrawn: SavedDrawn[] = useMemo(
     () =>
       kept.map(({ spot, line, kind, l, working }) => ({
         spot, line, kind, a: l.a, b: l.b, working, lit: lit?.spot === spot && (lit.line === null || lit.line === line),
-      })),
-    [kept, lit],
+      })).filter((s) => showMine || s.kind === 'shared' || s.working || s.lit),
+    [kept, lit, showMine],
   )
+  const mineCount = spots.lib.spots.reduce((n, s) => n + s.lines.length, 0) + (spots.lib.draft ? 1 : 0)
+  /**
+   * Whether there has ever been a line of one's own here, before which nothing about them is shown.
+   *
+   * Ever, and not now: deleting the last one must leave undo in reach, and with only secret spots
+   * left the top bar must neither lose the way to them nor give away that they exist.
+   */
+  const [keepsLines, setKeepsLines] = useRemembered('highline-finder.keeps-lines', loadLibrary().spots.length > 0)
+  useEffect(() => {
+    if (mineCount && !keepsLines) setKeepsLines(true)
+  }, [mineCount, keepsLines])
   /** Opens a kept line, or with no line a whole spot, from the map or the 3D view. */
   const openSaved = (spot: string, i: number | null) => {
     if (spots.holding) return
@@ -351,7 +339,6 @@ export function App() {
   const [coverVersion, setCoverVersion] = useState(0)
   /** Why the elevation for the planned line could not be had, or null while it can. */
   const [terrainFailed, setTerrainFailed] = useState<string | null>(null)
-  const [layerError, setLayerError] = useState<string | null>(null)
   /** Whether the pointer is on the lines count, which is the cue to make them easy to spot. */
   const [emphasiseLines, setEmphasiseLines] = useState(false)
   /** Whether the open line fills the window. In the URL, so a link can be sent from that view. */
@@ -462,65 +449,23 @@ export function App() {
     [brandenburg, surveyLines, nationwide.lines],
   )
 
-  /**
-   * The "where is anything possible at all" layer, loaded eagerly and shown by default: it is 6 KB,
-   * and at the zoom the map opens at it is the only layer that says anything useful.
-   */
-  useEffect(() => {
-    if (!DEV_MODE) return
-    fetch(`${import.meta.env.BASE_URL}hotspots.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(setHotspots)
-      .catch((e: unknown) => {
-        report('loading hotspots.json', e)
-        setLayerError(`hotspots.json: ${failureText(e)} — run \`npm run pipeline\` if it is missing`)
-      })
-  }, [])
-
-  /**
-   * The selected kinds' spots, narrowed to those a line could still pass the filters at.
-   *
-   * The kinds are clustered independently in the pipeline, so a place where both a natural and an
-   * urban line work is a spot in both. Concatenating can therefore put two spots within a cluster
-   * radius of each other -- which is the honest picture: the heatmap is showing two different
-   * answers that happen to share a hillside, and it burns brighter where both hold.
-   *
-   * Each filter is tested against the matching bound the spot carries, one at a time. A spot with a
-   * 400 m line and a separate very exposed 90 m one survives a filter asking for both at once, and
-   * that is accepted: the alternative is shipping the lines themselves, which is what the layer
-   * exists to avoid. Wrong in the generous direction only -- a spot is never hidden while a line
-   * there still matches.
-   *
-   * The sag slider is the one filter this cannot follow: a spot does not say how far its lines
-   * could sag.
-   */
-  const shownHotspots = useMemo((): DrawnSpots | null => {
-    if (!hotspots && !nationwide.hotspots) return null
-    const passes = (h: HotspotArrays, i: number) =>
-      h.score[i]! >= minScore &&
-      h.lengthMax[i]! >= minLength &&
-      h.lengthMin[i]! <= maxLength &&
-      h.exposureMax[i]! >= minExposure &&
-      h.canopyMin[i]! * 100 <= maxCanopy &&
-      h.offLevelMin[i]! * 100 <= maxOffLevel
-    const surveySpots = hotspots && brandenburg === 'survey'
-      ? LINE_KINDS.filter((k) => kinds.has(k)).map((k) => hotspots[k])
-      : []
-    const nationwideSpots = kinds.has('natural') && hiddenSquares
-      ? Object.entries(nationwide.hotspots ?? {}).flatMap(([name, h]) => (hiddenSquares.has(name) ? [] : [h]))
-      : []
-    // flatMap rather than push(...spread): the spots are already in the thousands, and spreading an
-    // array of that size as arguments is what already broke the endpoint pooling in the pipeline.
-    const kept = [...surveySpots, ...nationwideSpots].map((h) => (
-      { h, at: h.lat.map((_, i) => i).filter((i) => passes(h, i)) }
-    ))
-    const column = (name: keyof DrawnSpots) =>
-      kept.flatMap(({ h, at }) => at.map((i) => h[name][i]!))
-    return { lat: column('lat'), lon: column('lon'), count: column('count'), score: column('score') }
-  }, [
-    hotspots, nationwide.hotspots, brandenburg, hiddenSquares,
-    kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
-  ])
+  const filters = useMemo(
+    () => ({ minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
+    [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag],
+  )
+  const surveyOverview = useMemo(
+    () => (lines ? LINE_KINDS.flatMap((kind) => lines[kind].map((c) => overviewOf({ ...c, kind }))) : []),
+    [lines],
+  )
+  const overview = useMemo(() => {
+    const elsewhere = [...(nationwide.overview ?? [])]
+      .flatMap(([name, held]) => (!hiddenSquares || hiddenSquares.has(name) ? [] : held))
+    return brandenburg === 'survey' ? [...surveyOverview, ...elsewhere] : elsewhere
+  }, [nationwide.overview, hiddenSquares, brandenburg, surveyOverview])
+  const heat = useMemo(
+    () => (showFound ? heatOf(overview.filter((l) => passes(l, kinds, filters))) : []),
+    [showFound, overview, kinds, filters],
+  )
 
   const customUtm = useMemo(() => {
     if (!line.a || !line.b) return null
@@ -741,7 +686,7 @@ export function App() {
   }
 
   const saveButton = (
-    <button className="keep" onClick={() => { setSpotsOpen(true); setSaving(true) }} title="Keep this line, on its own or with others nearby">
+    <button className="keep" onClick={() => { setSpotsOpen(true); setSaving(true); setShowMine(true) }} title="Keep this line, on its own or with others nearby">
       save
     </button>
   )
@@ -808,28 +753,12 @@ export function App() {
    * loosest one it still clears the terrain at.
    */
   const visible = useMemo(() => {
-    return found
-      .filter(
-        (c) =>
-          kinds.has(c.kind) &&
-          c.maxSagRatio >= minSag / 100 &&
-          c.score >= minScore &&
-          c.length >= minLength &&
-          c.length <= maxLength &&
-          c.exposure >= minExposure &&
-          c.canopyBlockedFraction * 100 <= maxCanopy &&
-          c.offLevelRatio * 100 <= maxOffLevel,
-      )
-      .sort((a, b) => b.score - a.score)
-  }, [found, kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag])
+    return found.filter((c) => passes(c, kinds, filters)).sort((a, b) => b.score - a.score)
+  }, [found, kinds, filters])
 
   /**
    * How many lines are on screen. Not out of how many: outside Brandenburg only the lines around the
    * view are ever loaded.
-   *
-   * Lines only. A hotspot is a cluster whose size depends on the clustering radius rather than on
-   * anything in the terrain, so counting them measures the algorithm and not the ground -- the
-   * layer is there to be looked at, not tallied.
    */
   const view = bbox as Bbox | null
   const linesHere = useMemo(
@@ -1119,20 +1048,16 @@ export function App() {
         full: changed(full, false),
         ...(DEV_MODE
           ? {
-              showLines: changed(showLines, true),
-              showHotspots: changed(showHotspots, true),
+              showFound: changed(showFound, true),
               brandenburg: changed(brandenburg, 'survey'),
               // Every class on is the default, so only a narrowed selection is worth a parameter.
               kinds: kinds.size === LINE_KINDS.length ? null : LINE_KINDS.filter((k) => kinds.has(k)),
-              filters: movedFilters({
-                minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag,
-              }),
+              filters: movedFilters(filters),
             }
-          : { showLines: null, showHotspots: null, brandenburg: null, kinds: null, filters: {} }),
+          : { showFound: null, brandenburg: null, kinds: null, filters: {} }),
       }),
     [
-      bbox, line, ownName, basemapMix, showLines, showHotspots, brandenburg, full,
-      kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag,
+      bbox, line, ownName, basemapMix, showFound, brandenburg, full, kinds, filters,
     ],
   )
 
@@ -1182,34 +1107,39 @@ export function App() {
         }
       : null
 
-  /**
-   * How many of the filter panel's controls are narrowing what is on the map.
-   *
-   * On the closed button, because a panel that is shut can still be hiding most of the dataset and
-   * "why is there nothing here" is otherwise unanswerable without opening it. Counted against each
-   * control's most permissive setting: a filter is active when it is throwing something away.
-   *
-   * Sag and the anchor classes count, for that reason -- both drop lines from the map as surely as
-   * the sliders under the Filters heading do, whichever heading they sit under.
-   */
-  const activeFilters = useMemo(() => {
-    const moved = movedFilters({
-      minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag,
-    })
-    return Object.keys(moved).length + (kinds.size < LINE_KINDS.length ? 1 : 0)
-  }, [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag, kinds])
+  /** What is narrowing the map: a control is only listed while it is throwing something away. */
+  const moved = movedFilters(filters)
+  const activeFilters: ActiveFilter[] = [
+    ...(kinds.size < LINE_KINDS.length
+      ? [{ label: kinds.size ? `${[...kinds].join()} only` : 'no anchors allowed', clear: () => setKinds(new Set(LINE_KINDS)) }]
+      : []),
+    ...([
+      ['minScore', (v) => `score ≥ ${v}`, setMinScore],
+      ['minLength', (v) => `≥ ${v} m long`, setMinLength],
+      ['maxLength', (v) => `≤ ${v} m long`, setMaxLength],
+      ['minExposure', (v) => `≥ ${v} m air`, setMinExposure],
+      ['maxCanopy', (v) => `≤ ${v} % blocked`, setMaxCanopy],
+      ['maxOffLevel', (v) => `≤ ${v} % offlevel`, setMaxOffLevel],
+      ['minSag', (v) => `fall depth ${v} %`, setMinSag],
+    ] satisfies [keyof typeof FILTER_DEFAULTS, (v: number) => string, (v: number) => void][]).flatMap(([field, label, set]) => {
+      const v = moved[field]
+      return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
+    }),
+  ]
 
   return (
     <>
       <header ref={header}>
-        <button
-          className="spotsbtn"
-          data-active={spotsOpen || undefined}
-          onClick={() => setSpotsOpen(!spotsOpen)}
-          title="Lines you have kept"
-        >
-          ☰ <Label full={`My lines${spots.lib.spots.length ? ` (${spots.lib.spots.length})` : ''}`} short="Mine" />
-        </button>
+        {(keepsLines || spots.shared || spotsOpen) && (
+          <button
+            className="spotsbtn"
+            data-active={spotsOpen || undefined}
+            onClick={() => setSpotsOpen(!spotsOpen)}
+            title="Lines you have kept"
+          >
+            ☰ <Label full={`My lines${mineCount ? ` (${mineCount})` : ''}`} short="Mine" />
+          </button>
+        )}
         <img className="logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
         <h1><Label full="Highline Finder" short="HF" /></h1>
         {bbox && (
@@ -1235,7 +1165,7 @@ export function App() {
         >
           <Label full="GitHub ↗" short="GH ↗" />
         </a>
-        <SecretToggle secrets={spots.secrets} className="spotsbtn" />
+        {keepsLines && <SecretToggle secrets={spots.secrets} className="spotsbtn" />}
         <ShareButton className="share" url={lineUrl} secret={secretOpen} />
         <button
           className="guidebtn"
@@ -1290,66 +1220,44 @@ export function App() {
             </div>
           </div>
 
-          {DEV_MODE && (
-          <div className="toggles">
-            {/* Pointing at the count is the natural gesture when hunting for the lines it counts,
-                so it is also what swells them. Focus as well as hover, for a keyboard. */}
-            <button
-              data-active={showLines}
-              onClick={() => setShowLines(!showLines)}
-              onPointerEnter={() => setEmphasiseLines(true)}
-              onPointerLeave={() => setEmphasiseLines(false)}
-              onFocus={() => setEmphasiseLines(true)}
-              onBlur={() => setEmphasiseLines(false)}
-            >
-              {zoom < LINES_FROM ? (
-                // Below this zoom the layer draws nothing, so a count of what is "here" would be a
-                // count of things nobody can see. Say why the map is bare instead.
-                'zoom in for lines'
-              ) : !lines || nationwide.loading ? (
-                <Spinner label="lines" />
-              ) : (
-                `${linesHere.toLocaleString()} lines`
+          {(mineCount > 0 || DEV_MODE) && (
+            <div className="layers">
+              {mineCount > 0 && (
+                <Layer name="My lines" note={mineCount} on={showMine} onToggle={setShowMine} data-mine />
               )}
-            </button>
-            <button data-active={showHotspots} onClick={() => setShowHotspots(!showHotspots)}>
-              hotspots
-            </button>
-            <button
-              data-active={showFilters || activeFilters > 0}
-              onClick={() => setShowFilters(!showFilters)}
-              title={
-                activeFilters > 0
-                  ? `${activeFilters} filter${activeFilters === 1 ? '' : 's'} narrowing the map`
-                  : 'Nothing is being filtered out'
-              }
-            >
-              filters
-              {activeFilters > 0 && <span className="count">{activeFilters}</span>}
-            </button>
-          </div>
-          )}
-          {DEV_MODE && (
-            <div className="toggles sources" role="group" aria-label="Whose lines Brandenburg shows">
-              <span>Brandenburg:</span>
-              {(['survey', 'nationwide'] as const).map((name) => (
-                <button
-                  key={name}
-                  data-active={brandenburg === name}
-                  onClick={() => setBrandenburg(name)}
-                  title={SEARCH_HELP[name]}
+              {DEV_MODE && (
+                // Pointing at the count is the natural gesture when hunting for the lines it
+                // counts, so it is also what swells them. Focus as well as hover, for a keyboard.
+                <Layer
+                  name="Found lines"
+                  note={
+                    !showFound ? ''
+                    // Below this zoom only the heat is drawn, and a count of what is "here" would
+                    // be a count of things nobody can see.
+                    : zoom < LINES_FROM ? 'zoom in for lines'
+                    : !lines || nationwide.loading ? <Spinner label="loading" />
+                    : `${linesHere.toLocaleString()} here`
+                  }
+                  on={showFound}
+                  onToggle={setShowFound}
+                  onPointerEnter={() => setEmphasiseLines(true)}
+                  onPointerLeave={() => setEmphasiseLines(false)}
+                  onFocus={() => setEmphasiseLines(true)}
+                  onBlur={() => setEmphasiseLines(false)}
                 >
-                  {name}
-                </button>
-              ))}
+                  {showFound && (
+                    <button className="more" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+                      filters
+                      {activeFilters.length > 0 && <span className="count">{activeFilters.length}</span>}
+                      <i aria-hidden="true" />
+                    </button>
+                  )}
+                </Layer>
+              )}
+              {DEV_MODE && showFound && !showFilters && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
             </div>
           )}
-          {layerError && <div className="togglenote">{layerError}</div>}
-          {nationwide.error !== null && (
-            <div className="togglenote">nationwide lines: {failureText(nationwide.error)}</div>
-          )}
-          {locateError && <div className="togglenote">{locateError}</div>}
-          {DEV_MODE && showFilters && !bounds && (
+          {DEV_MODE && showFound && showFilters && !bounds && (
             <div className="filters">
               <div className="note" style={{ marginBottom: 0 }}>
                 Every range here is fitted to the dataset &mdash; the longest line in it, the sag it
@@ -1358,9 +1266,14 @@ export function App() {
             </div>
           )}
 
-          {DEV_MODE && showFilters && meta && bounds && (
+          {DEV_MODE && showFound && showFilters && meta && bounds && (
             <div className="filters">
-              <h2>Rigging</h2>
+              <h2>
+                Rigging
+                {activeFilters.length > 0 && (
+                  <button onClick={() => activeFilters.forEach((f) => f.clear())}>reset all</button>
+                )}
+              </h2>
               <FallDepthSlider
                 value={Math.max(minSag, bounds.sagFloor)}
                 min={bounds.sagFloor}
@@ -1432,12 +1345,30 @@ export function App() {
                   setMaxOffLevel(v >= bounds.offLevelCap ? FILTER_DEFAULTS.maxOffLevel : v)
                 }
               />
-              <div className="note" style={{ marginBottom: 0 }}>
+              <div className="note">
                 Terrain clearance is enforced; canopy is only scored. A line with a high
                 &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is.
               </div>
+
+              <div className="searches" role="group" aria-label="Whose lines Brandenburg shows">
+                <span>Brandenburg:</span>
+                {(['survey', 'nationwide'] as const).map((name) => (
+                  <button
+                    key={name}
+                    data-active={brandenburg === name}
+                    onClick={() => setBrandenburg(name)}
+                    title={SEARCH_HELP[name]}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
+          {nationwide.error !== null && (
+            <div className="togglenote">nationwide lines: {failureText(nationwide.error)}</div>
+          )}
+          {locateError && <div className="togglenote">{locateError}</div>}
 
           <button
             className="planbtn"
@@ -1464,7 +1395,6 @@ export function App() {
                   : 'Plan a line'}
           </button>
 
-          <CacheBadge />
         </div>
 
           <MapView
@@ -1474,17 +1404,18 @@ export function App() {
             emphasiseLines={emphasiseLines}
             open={open}
             basemapMix={basemapMix}
-            hotspots={showHotspots ? shownHotspots : null}
-            showUrban={kinds.has('urban')}
+            heat={heat}
+            showUrban={showFound && kinds.has('urban')}
             initialBbox={initial.bbox}
             fix={fix}
             locating={locating}
             onLocate={setLocating}
             custom={line}
             noFall={noFallShown}
+            mine={spots.open.kind === 'spot' || spots.open.kind === 'draft'}
             editable={spots.editable}
             canClear={!spots.holding}
-            showLines={showLines}
+            showLines={showFound}
             onSelect={select}
             placing={placing}
             onPlace={placeNext}
@@ -1582,6 +1513,7 @@ export function App() {
           kind={full && open ? 'line' : 'map'}
           onClose={guide.close}
           searched={searchedGround}
+          onOpenMine={() => setSpotsOpen(true)}
         />
       )}
     </>

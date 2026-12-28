@@ -3,6 +3,7 @@ import type { GuideKind } from './useGuide.js'
 import { CoverageMap } from './CoverageMap.js'
 import { DEV_MODE, setDevMode } from './devMode.js'
 import type { SearchedGround } from './integration.js'
+import { cacheStats, clearTileCache } from './tileCache.js'
 
 /**
  * The panel that says what this is, open until it is closed.
@@ -171,7 +172,7 @@ const MapGuide = ({ searched }: { searched: SearchedGround[] | null }) => (
         <b>Lines</b> hang where they are drawn, from a town-wide zoom inward. Click one for its
         ground profile.
       </li>
-      <li><b>Hotspots</b> are the same lines clustered, for browsing zoomed out.</li>
+      <li>Zoomed out, the same lines are drawn as heat: the brighter, the more and better ones are there.</li>
       <li>
         <b>Background</b>: orthophoto (satellite), hillshade or OSM, with the option to mix them.
       </li>
@@ -208,10 +209,13 @@ export function Guide({
   kind,
   onClose,
   searched,
+  onOpenMine,
 }: {
   kind: GuideKind
   onClose: () => void
   searched: SearchedGround[] | null
+  /** Opens the list of kept lines, which is where a file of them is imported. */
+  onOpenMine: () => void
 }) {
   /**
    * Kept on the page until it has finished leaving.
@@ -272,9 +276,33 @@ export function Guide({
           ) : (
             <PlannerGuide />
           )}
+          <div className="devswitch">
+            Lines exported from another browser?{' '}
+            <button onClick={() => { onOpenMine(); leave() }}>Import them</button>
+          </div>
+          <TileCache />
           <DevSwitch />
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Basemap tiles are served with `no-cache`, so they are cached in IndexedDB instead. Showing the
+ * size makes that visible rather than mysterious, and gives a way out if it ever misbehaves.
+ */
+function TileCache() {
+  const [stats, setStats] = useState(cacheStats())
+  useEffect(() => {
+    // Reads an in-memory index, so polling costs nothing and keeps the figure live as tiles load.
+    const t = setInterval(() => setStats(cacheStats()), 2000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div className="devswitch">
+      {stats.count} map tiles kept on this device, {(stats.bytes / 1048576).toFixed(0)} MB.{' '}
+      <button onClick={() => void clearTileCache().then(() => setStats(cacheStats()))}>Clear</button>
     </div>
   )
 }
@@ -291,7 +319,7 @@ function DevSwitch() {
   if (DEV_MODE) {
     return (
       <div className="devswitch">
-        Developer mode is on: found lines, hotspots and filters are shown.{' '}
+        Developer mode is on: found lines and their filters are shown.{' '}
         <button onClick={() => setDevMode(false)}>Turn off</button>
       </div>
     )

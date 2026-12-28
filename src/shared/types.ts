@@ -199,7 +199,7 @@ export const LINE_KINDS = ['natural', 'urban'] as const
 
 export type LineKind = (typeof LINE_KINDS)[number]
 
-/** One value per kind, which is how both the line list and the hotspot layer are stored. */
+/** One value per kind, which is how the line list is stored. */
 export type ByKind<T> = Record<LineKind, T>
 
 export const byKind = <T>(make: (kind: LineKind) => T): ByKind<T> =>
@@ -476,46 +476,6 @@ export interface DatasetMeta {
     length: number
     exposure: number
   }
-}
-
-/**
- * Where lines are possible at all, at a scale where individual lines are meaningless.
- *
- * Parallel arrays rather than objects, and clustered from the same line list the map draws, so
- * `count` is distinct kept lines with an anchor in the spot -- single figures to a few dozen, not
- * the thousands it read when every feasible span was counted. See hotspots.ts for what that
- * traded away and what it bought.
- */
-export interface HotspotArrays {
-  lat: number[]
-  lon: number[]
-  count: number[]
-  score: number[]
-  /**
-   * How far each filterable attribute reaches across the lines a spot stands for -- see `Spot`,
-   * whose bounds these are, for why there is one per filter rather than two.
-   *
-   * What the viewer does with them is deliberately loose: a spot survives if every filter could be
-   * satisfied by *some* line here, tested one filter at a time. Two filters that no single line
-   * satisfies together will still leave the spot on the map. Answering that exactly would mean
-   * shipping the lines themselves, and the layer exists precisely so that the map does not have to.
-   */
-  lengthMin: number[]
-  lengthMax: number[]
-  exposureMax: number[]
-  canopyMin: number[]
-  offLevelMin: number[]
-}
-
-/**
- * What the map actually draws a spot from. The bounds exist to decide *whether* to draw it, and
- * carrying them past that decision would put five dead columns into every layer update.
- */
-export type DrawnSpots = Pick<HotspotArrays, 'lat' | 'lon' | 'count' | 'score'>
-
-export interface Hotspots extends ByKind<HotspotArrays> {
-  /** Clustering radius in metres. */
-  radius: number
 }
 
 export interface Dataset {

@@ -81,9 +81,7 @@ describe('recomputes', () => {
 
 describe('the chunk list', () => {
   it('names each chunk once', () => {
-    // Hand-maintained and long. A repeat is searched once and then counted twice: the pooled dedup
-    // hides that for the lines, since they carry the same ids, and cannot for the hotspot cells,
-    // which are summed.
+    // Hand-maintained and long, and the pooled dedup hides a repeat: its lines carry the same ids.
     const seen = new Set<string>()
     const twice = DEFAULT_CHUNKS.filter((c) => seen.size === seen.add(c).size)
     expect(twice).toEqual([])

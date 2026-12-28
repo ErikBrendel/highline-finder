@@ -18,8 +18,7 @@ const everything: UrlState = {
   },
   name: 'Quarry edge\nbolts on the left & tree on the right',
   basemapMix: 1.4,
-  showLines: false,
-  showHotspots: false,
+  showFound: false,
   full: true,
   brandenburg: 'nationwide',
   kinds: ['natural', 'urban'],
@@ -53,12 +52,11 @@ describe('url state', () => {
     // adding a control with a new default never invalidates a link written before it existed.
     const search = toSearch({
       ...everything,
-      showLines: null,
-      showHotspots: null,
+      showFound: null,
       kinds: null,
       filters: {},
     })
-    const params = ['lines', 'spots', 'kinds', 'score', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall']
+    const params = ['found', 'kinds', 'score', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall']
     for (const absent of params) {
       expect(search).not.toContain(`${absent}=`)
     }
@@ -80,10 +78,10 @@ describe('url state', () => {
   })
 
   it('turns a layer off only for an explicit zero', () => {
-    expect(parseUrl('?lines=0').showLines).toBe(false)
-    expect(parseUrl('?lines=1').showLines).toBe(true)
+    expect(parseUrl('?found=0').showFound).toBe(false)
+    expect(parseUrl('?found=1').showFound).toBe(true)
     // Absent is not the same as off: it means the default, which the caller supplies.
-    expect(parseUrl('').showLines).toBeNull()
+    expect(parseUrl('').showFound).toBeNull()
   })
 
   it('keeps an empty kind list, which means show no lines at all', () => {

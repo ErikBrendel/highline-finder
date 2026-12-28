@@ -3,17 +3,17 @@ import maplibregl, { type Map as MlMap } from 'maplibre-gl'
 import type {
   Aoi,
   DatasetMeta,
-  DrawnSpots,
   Params,
 } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
 import { utmBounds } from '../shared/geo.js'
 import { report } from './report.js'
 import {
-  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, LINES_FROM, SCORE_COLOR, SPAN_CAPS,
+  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, LINES_FROM, MINE_COLOR, SCORE_COLOR, SPAN_CAPS,
   basemapOpacity, basemapVisible, boxRing, lineOpacity, lineWidth, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
+import type { HeatSpot } from './heat.js'
 import { spanGeometry, type CustomPoints, type LatLon } from './planPoints.js'
 import type { Fix } from './locate.js'
 import { LocateControl } from './locateControl.js'
@@ -77,23 +77,18 @@ const SEARCHED_STATE: [[number, number], [number, number]] = [
 ]
 
 /**
- * Hotspots as a heatmap rather than circles: the question at this zoom is "where is there
- * anything", and overlapping soft blobs answer it where hundreds of discrete dots would just read
- * as noise. Weighted by how many feasible line endpoints collapsed into each spot, so a place with
- * four hundred workable spans burns brighter than one with a single line.
+ * The found lines from far out, as a heatmap rather than circles: the question at that zoom is
+ * "where is there anything", and overlapping soft blobs answer it where hundreds of discrete dots
+ * would just read as noise.
  */
-function hotspotsGeoJson(h: DrawnSpots | null): GeoJSON.FeatureCollection {
-  if (!h) return { type: 'FeatureCollection', features: [] }
-  return {
-    type: 'FeatureCollection',
-    features: h.lat.map((lat, i) => ({
-      type: 'Feature',
-      properties: { count: h.count[i]!, score: h.score[i]! },
-      geometry: { type: 'Point', coordinates: [h.lon[i]!, lat] },
-    })),
-  }
-}
-
+const heatGeoJson = (spots: HeatSpot[]): GeoJSON.FeatureCollection => ({
+  type: 'FeatureCollection',
+  features: spots.map(({ lat, lon, heat }) => ({
+    type: 'Feature',
+    properties: { heat },
+    geometry: { type: 'Point', coordinates: [lon, lat] },
+  })),
+})
 
 /** The rectangles a roof could be anchored in, as outlines. Plain boxes, not a region's geometry. */
 function urbanRings(areas: Aoi[]): [number, number][][] {
@@ -147,8 +142,8 @@ export interface SavedDrawn {
   lit: boolean
 }
 
-/** Saved lines green, the draft line orange, a shared spot's lines violet. */
-const KIND_COLOUR: maplibregl.ExpressionSpecification = ['match', ['get', 'kind'], 'draft', '#fb923c', 'shared', '#a78bfa', '#22c55e']
+/** Everything of one's own is in the one colour, a shared spot's lines violet until they are saved. */
+const KIND_COLOUR: maplibregl.ExpressionSpecification = ['match', ['get', 'kind'], 'shared', '#a78bfa', MINE_COLOR]
 
 /** Metres of ground round a spot's outermost anchors, so they sit inside its circle rather than on it. */
 const SPOT_MARGIN = 15
@@ -268,7 +263,7 @@ interface Props {
   /** Whether the planned line's panel is open, which is what a tap on bare map closes first. */
   open: boolean
   basemapMix: number
-  hotspots: DrawnSpots | null
+  heat: HeatSpot[]
   /**
    * Whether to outline the ground a roof counted in. It is the answer to "why are there no urban
    * lines here", so it follows the urban filter rather than a switch of its own.
@@ -284,6 +279,8 @@ interface Props {
   custom: CustomPoints
   /** The planned line's no-fall zones, as fractions of its span from A. */
   noFall: [number, number][]
+  /** Whether the open line is one of the reader's own, which decides its colour. */
+  mine: boolean
   /** Whether the anchors may be dragged: only while the line is being edited. */
   editable: boolean
   /** Whether the open line may be closed from here; not while a saved line is held for editing. */
@@ -312,7 +309,7 @@ export function MapView({
   emphasiseLines,
   open,
   basemapMix,
-  hotspots,
+  heat,
   showUrban,
   initialBbox,
   fix,
@@ -320,6 +317,7 @@ export function MapView({
   onLocate,
   custom,
   noFall,
+  mine,
   editable,
   canClear,
   showLines,
@@ -478,22 +476,22 @@ export function MapView({
       const overlays = [installLoadingOverlay(m), installProbeOverlay(m), installHoverMarker(m)]
       removeOverlay.current = () => overlays.forEach((off) => off())
 
-      m.addSource('hotspots', { type: 'geojson', data: hotspotsGeoJson(null) })
+      m.addSource('heat', { type: 'geojson', data: emptyCollection })
       m.addLayer({
-        id: 'hotspots',
+        id: 'heat',
         type: 'heatmap',
-        source: 'hotspots',
+        source: 'heat',
         paint: {
-          // Log-scaled, because the counts are long-tailed: a linear ramp leaves everything but the
-          // busiest spot invisible. The stops sit on the distribution the survey's line list
-          // produces: a median of 9 lines per spot, a ninetieth percentile of 42, a ceiling
-          // around 120.
+          // Flattening off, because the heat is long-tailed: a linear ramp leaves everything but the
+          // busiest spot invisible. The stops sit on what the published lines come to: a median
+          // of 1 per spot, a ninetieth percentile of 6, a ninety-ninth of 14, a ceiling of 30.
           'heatmap-weight': [
-            'interpolate', ['linear'], ['log10', ['max', ['get', 'count'], 1]],
-            0, 0.15,
-            1, 0.45,
-            1.6, 0.75,
-            2.1, 1,
+            'interpolate', ['linear'], ['get', 'heat'],
+            0, 0.03,
+            1, 0.14,
+            6, 0.45,
+            14, 0.75,
+            30, 1,
           ],
           'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 11, 1.2, 16, 2.5],
           'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 6, 5, 11, 16, 16, 60],
@@ -639,17 +637,24 @@ export function MapView({
       })
 
       m.addSource('saved', { type: 'geojson', data: emptyCollection })
+      const isLine: maplibregl.ExpressionFilterSpecification = ['==', ['geometry-type'], 'LineString']
+      const isDraft: maplibregl.ExpressionFilterSpecification = ['==', ['get', 'kind'], 'draft']
+      const keptPaint: maplibregl.LineLayerSpecification['paint'] = {
+        'line-color': ['case', ['get', 'lit'], '#facc15', KIND_COLOUR],
+        'line-width': ['case', ['get', 'lit'], 5, ['get', 'working'], 3.5, 3],
+        'line-opacity': ['case', ['get', 'lit'], 1, ['get', 'working'], 0.9, 0.75],
+      }
       m.addLayer({
-        id: 'saved',
-        type: 'line',
-        source: 'saved',
-        filter: ['==', ['geometry-type'], 'LineString'],
+        id: 'saved', type: 'line', source: 'saved',
+        filter: ['all', isLine, ['!', isDraft]],
         layout: { ...SPAN_CAPS },
-        paint: {
-          'line-color': ['case', ['get', 'lit'], '#facc15', KIND_COLOUR],
-          'line-width': ['case', ['get', 'lit'], 5, ['get', 'working'], 3, 2.5],
-          'line-opacity': ['case', ['get', 'lit'], 1, ['get', 'working'], 0.8, 0.45],
-        },
+        paint: keptPaint,
+      })
+      // Dashed for as long as it is not saved.
+      m.addLayer({
+        id: 'draft', type: 'line', source: 'saved',
+        filter: ['all', isLine, isDraft],
+        paint: { ...keptPaint, 'line-dasharray': [2, 1.2] },
       })
       // A spot is a few metres across, so zoomed out its lines are not seen at all. The circle
       // round them is, at its real size where that is big enough and at a minimum where it is not.
@@ -670,11 +675,11 @@ export function MapView({
       m.on('resize', () => {
         for (const [prop, value] of Object.entries(spotFading(mapScreen(m)))) m.setPaintProperty('saved-dot', prop, value)
       })
-      for (const id of ['saved', 'saved-dot']) {
+      for (const id of ['saved', 'draft', 'saved-dot']) {
         m.on('click', id, (e) => {
           const f = e.features?.[0]
           if (f && spotClickable(m, f) && !placingRef.current.placing) {
-            onOpenSavedRef.current(String(f.properties!.spot), id === 'saved' ? Number(f.properties!.line) : null)
+            onOpenSavedRef.current(String(f.properties!.spot), id === 'saved-dot' ? null : Number(f.properties!.line))
           }
         })
         m.on('mousemove', id, (e) => {
@@ -736,7 +741,7 @@ export function MapView({
         // Must include every selectable layer, or clicking one of them selects and then this
         // immediately deselects it again -- both handlers fire, and this one runs last.
         const hit = m.queryRenderedFeatures(e.point, {
-          layers: ['lines-hit', 'custom', 'customCasing', 'saved', 'saved-dot'].filter((id) => m.getLayer(id)),
+          layers: ['lines-hit', 'custom', 'customCasing', 'saved', 'draft', 'saved-dot'].filter((id) => m.getLayer(id)),
         })
         if (hit.some((f) => spotClickable(m, f))) return setMenu(null)
         const dismissed = openRef.current || !!menuRef.current
@@ -824,9 +829,9 @@ export function MapView({
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
-    const src = m.getSource('hotspots') as maplibregl.GeoJSONSource | undefined
-    src?.setData(hotspotsGeoJson(hotspots))
-  }, [hotspots, ready])
+    const src = m.getSource('heat') as maplibregl.GeoJSONSource | undefined
+    src?.setData(heatGeoJson(heat))
+  }, [heat, ready])
 
   /**
    * Swelling and settling the found lines, a frame at a time.
@@ -870,6 +875,13 @@ export function MapView({
     const src = m.getSource('custom') as maplibregl.GeoJSONSource | undefined
     src?.setData(custom.a && custom.b ? lineFeature(custom.a, custom.b) : emptyCollection)
   }, [custom, ready])
+
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready) return
+    m.setPaintProperty('custom', 'line-color', mine ? MINE_COLOR : '#22c55e')
+    m.setPaintProperty('customCasing', 'line-color', mine ? '#4a0430' : '#052e16')
+  }, [mine, ready])
 
   useEffect(() => {
     const m = map.current

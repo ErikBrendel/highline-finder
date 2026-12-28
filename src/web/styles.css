@@ -36,6 +36,9 @@
   --bad: #dc2626;
   /* Secret spots: their tag, and the edge that marks them in the list while they are shown. */
   --secret: #7c3aed;
+  /* Whatever is the reader's own: saved and draft lines, and every control for them. The map draws
+     them in the same colour, see MINE_COLOR in mapStyle.ts. */
+  --mine: #d6158f;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -112,39 +115,66 @@ header[data-measuring] .spacer { flex: none; }
 }
 .controls > * { pointer-events: auto; flex: none; }
 
-.toggles {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
+/* What the map shows, a row each: an eye to show or hide it, and how much of it there is. */
+.layers {
+  padding: 3px;
   background: var(--overlay);
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-/* A count of what a shut panel is hiding. Beside the word rather than in it, so the label stays
-   the label and the number reads as a badge. */
-.toggles button .count {
-  display: inline-block;
-  min-width: 13px;
-  margin-left: 4px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--bg);
-  font-weight: 600;
-}
-.toggles.sources span { align-self: center; padding: 0 6px; font-size: 10px; color: var(--muted); }
-.toggles button {
-  flex: 1;
-  padding: 6px 2px;
-  font-size: 10px;
-  cursor: pointer;
+.layer { display: flex; align-items: center; }
+.layers button { font: inherit; border: 0; background: transparent; cursor: pointer; }
+.layer .eye {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 7px;
+  padding: 6px 7px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--text);
   border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  border: 1px solid transparent;
-  font-variant-numeric: tabular-nums;
 }
-.toggles button:hover { color: var(--text); }
+.layer .eye:hover { background: var(--panel-2); }
+.layer .eye svg { flex: none; color: var(--accent); }
+.layer .eye[data-mine] svg { color: var(--mine); }
+.layer .eye b { font-weight: 600; white-space: nowrap; }
+.layer .eye > span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.layer .eye[aria-checked='false'], .layer .eye[aria-checked='false'] svg { color: var(--muted); }
+.layer .eye[aria-checked='false'] b { font-weight: 400; }
+.layer .more {
+  flex: none;
+  display: flex; align-items: center; gap: 5px;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.layer .more:hover, .layer .more[aria-expanded='true'] { color: var(--text); }
+.layer .more i {
+  width: 6px; height: 6px; margin-top: -3px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.layer .more[aria-expanded='true'] i { margin-top: 3px; transform: rotate(-135deg); }
+/* How many filters a shut panel is hiding, where there is no room for them by name. */
+.layer .more .count {
+  display: none;
+  min-width: 15px; padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent); color: #fff;
+  font-size: 10px; font-weight: 600; text-align: center;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 5px 29px; }
+.chips button {
+  padding: 2px 7px;
+  font-size: 10px;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  border-radius: 9px;
+}
+.chips button:hover { background: var(--panel-2); }
+@media (max-width: 720px) {
+  .chips { display: none; }
+  .layer .more .count { display: block; }
+}
 /*
  * The locate button, in MapLibre's own control group beside the zoom buttons.
  *
@@ -165,7 +195,7 @@ header[data-measuring] .spacer { flex: none; }
 }
 
 /* A count that is still being fetched, in place of the count. */
-.toggles button .spin {
+.layer .spin {
   display: inline-block;
   width: 9px;
   height: 9px;
@@ -178,12 +208,7 @@ header[data-measuring] .spacer { flex: none; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .toggles button .spin { animation-duration: 2.4s; }
-}
-.toggles button[data-active='true'] {
-  color: var(--text);
-  background: var(--panel-2);
-  border-color: var(--accent);
+  .layer .spin { animation-duration: 2.4s; }
 }
 .togglenote {
   padding: 5px 8px;
@@ -200,10 +225,24 @@ header[data-measuring] .spacer { flex: none; }
   border: 1px solid var(--border);
   border-radius: 6px;
 }
+/* Hung from the found lines' row, which is what it narrows and what opens it. */
+.layers + .filters { margin: -7px 0 0 12px; border-radius: 0 0 6px 6px; }
 .filters h2 {
+  display: flex; justify-content: space-between;
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
   color: var(--muted); margin: 0 0 10px;
 }
+.filters h2 button {
+  font: inherit; font-weight: 400; text-transform: none; letter-spacing: 0;
+  padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer;
+}
+.searches { display: flex; align-items: baseline; gap: 4px; font-size: 11px; color: var(--muted); }
+.searches span { flex: 1; }
+.searches button {
+  font: inherit; padding: 2px 8px; cursor: pointer; color: var(--muted);
+  background: transparent; border: 1px solid var(--border); border-radius: 4px;
+}
+.searches button[data-active='true'] { color: var(--text); background: var(--panel-2); border-color: var(--accent); }
 .filter { margin-bottom: 12px; }
 .filter label {
   display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;
@@ -559,37 +598,14 @@ header[data-measuring] .spacer { flex: none; }
   border-color: #22c55e;
 }
 
-.cachebadge {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px 4px 9px;
-  font-size: 10px;
-  color: var(--muted);
-  background: var(--overlay);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-variant-numeric: tabular-nums;
-}
-.cachebadge button {
-  padding: 2px 7px;
-  font-size: 10px;
-  cursor: pointer;
-  border-radius: 4px;
-  background: var(--panel-2);
-  color: var(--muted);
-  border: 1px solid var(--border);
-}
-.cachebadge button:hover { color: var(--text); }
-
 .custom-marker {
   width: 24px;
   height: 24px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #22c55e;
-  color: #05240f;
+  background: var(--mine);
+  color: #fff;
   font-size: 11px;
   font-weight: 800;
   border: 2px solid #fff;
@@ -1450,11 +1466,11 @@ header[data-fit~='notitle'] h1 { display: none; }
 .layout { position: relative; }
 header .spotsbtn {
   flex: none;
-  font: inherit; font-size: 11px; color: var(--accent);
+  font: inherit; font-size: 11px; color: var(--mine);
   border: 1px solid var(--border); border-radius: 5px; padding: 3px 7px;
   background: transparent; cursor: pointer; white-space: nowrap;
 }
-header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--accent); }
+header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--mine); }
 .spots {
   flex: none; width: 280px; display: flex; flex-direction: column; gap: 10px;
   padding: 10px 12px; overflow-y: auto;
@@ -1471,9 +1487,9 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--acce
   font: inherit; color: var(--text); background: var(--panel-2);
   border: 1px solid var(--border); border-radius: 5px; padding: 4px 9px; cursor: pointer;
 }
-.spots button:hover:not(:disabled) { border-color: var(--accent); }
+.spots button:hover:not(:disabled) { border-color: var(--mine); }
 .spots button:disabled { opacity: 0.45; cursor: default; }
-.spots button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.spots button.primary { background: var(--mine); border-color: var(--mine); color: #fff; }
 .spots button.danger { color: var(--bad-text); background: transparent; }
 .spots button.danger[data-asking] { background: var(--bad-wash); border-color: var(--bad-edge); }
 .spotshead { display: flex; align-items: center; gap: 8px; }
@@ -1490,7 +1506,7 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--acce
   flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
   text-align: left; background: transparent;
 }
-.spotlist li > button:first-child[data-active] { border-color: var(--accent); background: var(--panel-2); }
+.spotlist li > button:first-child[data-active] { border-color: var(--mine); background: var(--panel-2); }
 .spotlist .title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spots .sub { font-size: 11px; color: var(--muted); }
 .spotlist select.move {
@@ -1510,11 +1526,11 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--acce
 .savesheet .targets { display: flex; flex-direction: column; gap: 6px; }
 .savesheet .targets label { flex-direction: row; align-items: baseline; gap: 6px; font-size: 13px; color: var(--text); }
 .details .keep {
-  font: inherit; font-size: 11px; color: #fff; background: var(--accent);
-  border: 1px solid var(--accent); border-radius: 5px; padding: 2px 8px; cursor: pointer;
+  font: inherit; font-size: 11px; color: #fff; background: var(--mine);
+  border: 1px solid var(--mine); border-radius: 5px; padding: 2px 8px; cursor: pointer;
   max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.details .keep[data-saved] { color: var(--accent); background: transparent; border-color: var(--border); }
+.details .keep[data-saved] { color: var(--mine); background: transparent; border-color: var(--border); }
 
 /* Edit mode: the line may be changed, and every change is kept. Hazard stripes round the card and
    the anchor handles, so it is never in doubt which state a drag would land in. */
@@ -1535,7 +1551,7 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--acce
 .details .keep[data-edit] { color: #111827; background: #facc15; border-color: #ca8a04; }
 .custom-marker[data-editing='true'] {
   border: 3px solid transparent;
-  background: linear-gradient(#22c55e, #22c55e) padding-box, var(--hazard) border-box;
+  background: linear-gradient(var(--mine), var(--mine)) padding-box, var(--hazard) border-box;
 }
 .custom-marker[data-editing='false'] {
   width: 20px;
@@ -1548,7 +1564,7 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--acce
 .planbtn[data-editing] { background: #facc15; color: #111827; border-color: #ca8a04; }
 fieldset.rig { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
 fieldset.rig:disabled { opacity: 0.5; }
-.spotlist .draft { color: #c2410c; font-weight: 600; text-transform: uppercase; font-size: 10px; }
+.spotlist .draft { color: var(--mine); font-weight: 600; text-transform: uppercase; font-size: 10px; }
 
 /* Secret spots. */
 .spots .secret {

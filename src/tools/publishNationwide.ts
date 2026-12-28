@@ -1,17 +1,16 @@
 import { bestOfChunk, mergeBest } from '../pipeline/bestLines.js'
 import { readStored, storedChunks } from '../pipeline/chunkResult.js'
-import { chunkOf } from '../pipeline/chunks.js'
-import { hotspotArrays } from '../pipeline/hotspots.js'
-import { endpointsOf } from '../pipeline/lines.js'
+import { chunkBounds, chunkOf, parseChunk } from '../pipeline/chunks.js'
 import { inLanes } from '../pipeline/mapterhorn.js'
 import { put } from '../pipeline/r2.js'
-import { toRow, type LinesIndex, type SquareHotspots } from '../shared/foundLines.js'
+import { toRow, type LinesIndex } from '../shared/foundLines.js'
+import { overviewOf, toColumns, type SquareOverviews } from '../shared/overview.js'
 import type { Candidate } from '../shared/types.js'
 
 /**
  * Merges every chunk the nationwide search has stored and publishes the lines for the app.
  *
- * One file per 8 km square and one with all hotspots under a new version, then the index naming it,
+ * One file per 8 km square and one overview of every line under a new version, then the index naming it,
  * for the same reason as in osmUpload.ts.
  */
 
@@ -41,10 +40,10 @@ async function main(): Promise<void> {
     put(`lines/${path}`, JSON.stringify(value), 'application/json', cacheControl)
 
   await inLanes([...squares], 8, ([key, held]) => publish(`${version}/${key}.json`, held.map(toRow), FOREVER))
-  const hotspots: SquareHotspots = Object.fromEntries(
-    [...squares].map(([key, held]) => [key, hotspotArrays(held.flatMap(endpointsOf))]),
+  const overview: SquareOverviews = Object.fromEntries(
+    [...squares].map(([key, held]) => [key, toColumns(held.map(overviewOf), chunkBounds(parseChunk(key)))]),
   )
-  await publish(`${version}/hotspots.json`, hotspots, FOREVER)
+  await publish(`${version}/overview.json`, overview, FOREVER)
   const index: LinesIndex = {
     version,
     searched,

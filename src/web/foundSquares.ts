@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CHUNK_M, chunkName, chunksOver } from '../pipeline/chunks.js'
-import { fromRow, type FoundLine, type LinesIndex, type SquareHotspots } from '../shared/foundLines.js'
+import { CHUNK_M, chunkBounds, chunkName, chunksOver, parseChunk } from '../pipeline/chunks.js'
+import { fromRow, type FoundLine, type LinesIndex } from '../shared/foundLines.js'
 import { utmBounds } from '../shared/geo.js'
+import { fromColumns, type OverviewLine, type SquareOverviews } from '../shared/overview.js'
 import { linesUrl } from './hosts.js'
 import type { Bbox } from './inView.js'
 import { LINES_FROM } from './mapStyle.js'
@@ -35,7 +36,8 @@ export function squaresInView([south, west, north, east]: Bbox, margin = 0): str
 
 export interface Nationwide {
   index: LinesIndex | null
-  hotspots: SquareHotspots | null
+  /** Every line there is, roughly, by square. */
+  overview: Map<string, OverviewLine[]> | null
   /** The lines around the view, none while it is too far out to draw any. */
   lines: FoundLine[]
   loading: boolean
@@ -50,7 +52,7 @@ export function useNationwide(
   hidden: ReadonlySet<string> | null,
 ): Nationwide {
   const [index, setIndex] = useState<LinesIndex | null>(null)
-  const [hotspots, setHotspots] = useState<SquareHotspots | null>(null)
+  const [overview, setOverview] = useState<Nationwide['overview']>(null)
   const [held, setHeld] = useState<{ key: string; lines: FoundLine[] }>({ key: '', lines: [] })
   const [error, setError] = useState<unknown>(null)
 
@@ -63,7 +65,8 @@ export function useNationwide(
     load<LinesIndex>('index.json')
       .then(async (found) => {
         setIndex(found)
-        setHotspots(await load<SquareHotspots>(`${found.version}/hotspots.json`))
+        const columns = await load<SquareOverviews>(`${found.version}/overview.json`)
+        setOverview(new Map(Object.entries(columns).map(([name, c]) => [name, fromColumns(c, chunkBounds(parseChunk(name)))])))
       })
       .catch(failed)
   }, [enabled])
@@ -91,5 +94,5 @@ export function useNationwide(
     }
   }, [key])
 
-  return { index, hotspots, lines: held.lines, loading: enabled && !error && (!index || held.key !== key), error }
+  return { index, overview, lines: held.lines, loading: enabled && !error && (!index || held.key !== key), error }
 }

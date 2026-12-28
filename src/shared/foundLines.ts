@@ -1,13 +1,11 @@
-import type { AnchorOut, Candidate, HotspotArrays } from './types.js'
+import type { Filterable } from './overview.js'
+import type { AnchorOut, Candidate } from './types.js'
 
 /**
  * What the map needs of a found line: where it is, and what the filters read. Everything else is
  * measured live once it is opened.
  */
-export type FoundLine = Pick<
-  Candidate,
-  'id' | 'kind' | 'length' | 'exposure' | 'score' | 'canopyBlockedFraction' | 'offLevelRatio' | 'maxSagRatio'
-> & Record<'a' | 'b', Pick<AnchorOut, 'lat' | 'lon' | 'aFrame'>>
+export type FoundLine = Filterable & Pick<Candidate, 'id'> & Record<'a' | 'b', Pick<AnchorOut, 'lat' | 'lon' | 'aFrame'>>
 
 /** The nationwide search's index.json under /lines/, naming the version everything else lies in. */
 export interface LinesIndex {
@@ -19,9 +17,6 @@ export interface LinesIndex {
   /** Where the sliders end, as in DatasetMeta. */
   ranges: { score: number; length: number; exposure: number }
 }
-
-/** hotspots.json beside the squares: each square's own, so a square can be left out. */
-export type SquareHotspots = Record<string, HotspotArrays>
 
 const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits
 

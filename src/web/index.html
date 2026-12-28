@@ -20,7 +20,7 @@
           held = localStorage.getItem('highline-finder.dev')
         } catch (e) {}
         if (held === '1' || (held === null && '%DEV%' === 'true')) {
-          ;['meta.json', 'candidates.json', 'hotspots.json'].forEach(function (file) {
+          ;['meta.json', 'candidates.json'].forEach(function (file) {
             var link = document.createElement('link')
             link.rel = 'preload'
             link.as = 'fetch'

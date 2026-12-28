@@ -16,15 +16,15 @@ against the real ground.
   `http://localhost:5173/highline-finder/?at=51.876,14.565,51.884,14.575&a=51.8780907,14.5703238&b=51.8821804,14.5675244&rig=1.50,1.40&full=1`
 
 ## Main features (as a user sees them)
-Since 2026-11-23 the deployed page is a **planner only** by default: no found lines, hotspots or
+Since 2026-11-23 the deployed page is a **planner only** by default: no found lines or
 filters. Those are behind "Developer mode (work in progress)" at the bottom of the guide, with a
 confirmation, and are on by default on the dev server. Test the planner unless a story is about the
 search; set `localStorage['highline-finder.dev'] = '0'` to see what a visitor sees locally.
 
 - **Planning a line:** a green "Plan a line" button, then tap the map for A and for B. Picking a
   found line in developer mode does the same: its two anchors become the planned line.
-- **The map:** candidate lines drawn in red from a district-wide zoom inward; below that zoom they
-  collapse into clustered "hotspots". Background is a slider between orthophoto (satellite),
+- **The map:** candidate lines coloured by score from a district-wide zoom inward; below that zoom
+  they are drawn as a heatmap. The reader's own lines are magenta. Background is a slider between orthophoto (satellite),
   hillshade and OSM, or a mix of them.
 - **A line's details:** clicking a line opens a card with its elevation profile — terrain, canopy,
   buildings, water, roads — plus length, sag, exposure, clearance and a 0–100 score.

@@ -12,7 +12,7 @@ import {
   tilesWorthLoading,
 } from './coarse.js'
 import { packAnchors, scanAnchors } from './openness.js'
-import { dedupe, endpointsOf, locate, pairsOf, thinCrossings } from './lines.js'
+import { dedupe, locate, pairsOf, thinCrossings } from './lines.js'
 import { shipped } from './shipped.js'
 
 /**
@@ -23,7 +23,6 @@ import { shipped } from './shipped.js'
  */
 const ceilOver = (of: Candidate[], pick: (c: Candidate) => number, floor: number) =>
   Math.ceil(of.reduce((m, c) => Math.max(m, pick(c)), floor))
-import { HOTSPOT_RADIUS, hotspotArrays } from './hotspots.js'
 import type { Grid } from '../shared/grid.js'
 import { DEFAULT_AOIS, DEFAULT_CHUNKS, DEFAULT_PARAMS, URBAN_AREAS } from './params.js'
 import { boxOf, contains, recomputes, workAreas, type WorkArea } from './regions.js'
@@ -38,7 +37,6 @@ import type {
   ByKind,
   Candidate,
   Dataset,
-  Hotspots,
   Params,
   Region,
 } from '../shared/types.js'
@@ -52,11 +50,6 @@ import type {
  * pass the drop test against the usual 0.3-3 %, ran that out during scoring. Twelve gigabytes of a
  * thirty-four gigabyte machine is a limit chosen rather than inherited. The rasters do not compete
  * for it: they live on SharedArrayBuffers, which are external memory.
- *
- * It used to hold every *line endpoint* as well -- two objects per feasible line, ten million of
- * them on a statewide pass, built inside the worker threads and pooled across them for the spot
- * layer. That was the bulk of what ran the heap out, and the layer is now clustered from the
- * deduped lines instead, so none of it is allocated at all.
  */
 
 /**
@@ -72,7 +65,6 @@ import type {
 
 const OUT = new URL('../web/public/candidates.json', import.meta.url).pathname
 const META_OUT = new URL('../web/public/meta.json', import.meta.url).pathname
-const HOTSPOTS_OUT = new URL('../web/public/hotspots.json', import.meta.url).pathname
 
 /**
  * Everything one region contributes, in a form that survives a round trip through JSON.
@@ -424,11 +416,6 @@ async function searchArea(area: WorkArea, p: Params, label: string): Promise<Are
  * `--all` rebuilds the lot, which is what to reach for after a change to the search itself -- the
  * cache no longer notices those on its own. See regionCache.ts.
  *
- * `--hotspots` searches nothing at all and rewrites only hotspots.json, from the lines the region
- * caches already hold. For iterating on the spot layer -- its thresholds, its radius, what it
- * carries -- without touching the line list or the anchor dump. A whole state's worth takes about
- * a second, because it is the same lines the viewer already draws, clustered.
- *
  *   npm run pipeline                                    keep everything, search what has no cache
  *   npm run pipeline -- 52.13 13.36 52.14 13.39         that area of interest
  *   npm run pipeline -- --chunk 53_729 --chunk 52_729   those chunks
@@ -444,7 +431,6 @@ async function searchArea(area: WorkArea, p: Params, label: string): Promise<Are
  *   npm run pipeline -- --chunk 53_729 --chunk 52_729   those chunks
  *   npm run pipeline -- --all                           everything
  *   npm run pipeline -- --before 2026-08-29             everything older than that
- *   npm run pipeline -- --hotspots                      re-cluster, write hotspots.json alone
  */
 interface Asked {
   all: boolean
@@ -453,7 +439,6 @@ interface Asked {
   chunks: Set<string>
   /** ISO instant, or null. Regions older than this are rebuilt. */
   before: string | null
-  hotspotsOnly: boolean
 }
 
 function askedFor(args: string[]): Asked {
@@ -461,7 +446,7 @@ function askedFor(args: string[]): Asked {
   let before: string | null = null
   const rest: string[] = []
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--all' || args[i] === '--hotspots') continue
+    if (args[i] === '--all') continue
     if (args[i] === '--before') {
       const when = args[++i]
       const at = when ? new Date(when) : new Date('')
@@ -488,11 +473,7 @@ function askedFor(args: string[]): Asked {
   } else if (argv.length) {
     throw new Error(`not four numbers per rectangle: ${rest.join(' ')}`)
   }
-  const hotspotsOnly = args.includes('--hotspots')
-  if (hotspotsOnly && (args.includes('--all') || chunks.size || rects.length || before)) {
-    throw new Error('--hotspots searches nothing, so naming ground to rebuild contradicts it')
-  }
-  return { all: args.includes('--all'), rects, chunks, before, hotspotsOnly }
+  return { all: args.includes('--all'), rects, chunks, before }
 }
 
 async function main() {
@@ -519,18 +500,16 @@ async function main() {
   const vintage = new Map<string, string>()
   const stale = (area: WorkArea) => asked.before !== null && (vintage.get(area.id) ?? '') < asked.before
   const wanted = (area: WorkArea) =>
-    !asked.hotspotsOnly &&
-    (asked.all ||
-      stale(area) ||
-      (area.kind === 'chunk'
-        ? asked.chunks.has(area.id)
-        : recomputes(area, asked.rects.length ? asked.rects : null)))
+    asked.all ||
+    stale(area) ||
+    (area.kind === 'chunk'
+      ? asked.chunks.has(area.id)
+      : recomputes(area, asked.rects.length ? asked.rects : null))
 
   /**
    * Ground claimed by both mechanisms is searched twice, which costs the time but not the answer:
    * the anchor lattice is fixed to the projection, so both runs find the same lines and dedup
-   * collapses them -- and the spot layer is clustered from those same deduped lines, so it cannot
-   * double-count either. Worth saying out loud so the wasted half of the work is not a surprise.
+   * collapses them. Worth saying out loud so the wasted half of the work is not a surprise.
    */
   const clashes = chunks.filter((c) =>
     drawn.some((a) =>
@@ -572,39 +551,6 @@ async function main() {
   }
 
   /**
-   * Clusters the pooled cells and writes hotspots.json.
-   *
-   * Its own step because `--hotspots` runs it and nothing else. Every figure it needs is in the
-   * line list, and the line list is what a region file stores, so the layer can be rebuilt from
-   * cached regions without searching or fetching anything.
-   *
-   * Clustered across the pooled lines rather than per region, so a spot straddling two of them is
-   * one spot -- but once per kind, because a place where both a natural and an urban line work
-   * really is two answers: a spot only appears in a layer if that kind of line can actually be
-   * rigged there, which is what makes switching the filter mean something.
-   */
-  const emitHotspots = async (
-    lines: Candidate[], timed: typeof stage, say: (line: string) => void,
-  ) => {
-    const ends = lines.flatMap(endpointsOf)
-    const hotspots: Hotspots = await timed('hotspot clustering', () => ({
-      radius: HOTSPOT_RADIUS,
-      ...byKind((kind) => hotspotArrays(ends.filter((e) => e.kind === kind))),
-    }), (out) => ({
-      from: [ends.length, 'line ends'],
-      to: [LINE_KINDS.reduce((n, kind) => n + out[kind].lat.length, 0), 'spots'],
-    }))
-    const hotspotsText = JSON.stringify(hotspots)
-    await writeFile(HOTSPOTS_OUT, hotspotsText)
-    const hotKb = (hotspotsText.length / 1024).toFixed(0)
-    say(
-      `hotspots: ${lines.length} lines -> ` +
-        `${LINE_KINDS.map((k) => `${hotspots[k].lat.length} ${k}`).join(', ')} spots ` +
-        `@${HOTSPOT_RADIUS}m (${hotKb} KB)`,
-    )
-  }
-
-  /**
    * Assembles and writes every output file from what has been searched so far.
    *
    * Called after each region that produced something new, not only at the end, so a chunk is
@@ -613,8 +559,8 @@ async function main() {
    * difference between watching progress and watching a log.
    *
    * Cheap enough to do repeatedly: the whole set is ~480 ms to serialise and write at present, and
-   * dedup and hotspot clustering are both under a tenth of a second. Against a chunk that takes
-   * minutes to fetch, it does not register.
+   * dedup is under a tenth of a second. Against a chunk that takes minutes to fetch, it does not
+   * register.
    *
    * `final` decides whether the work is charged to the run report. Only the last call is, because
    * `stage` accumulates by label and timing the same dedup fifty times would make it the largest
@@ -623,7 +569,7 @@ async function main() {
   /**
    * One pass over the pooled results: overlapping AOIs find the same line twice, and refinement can
    * walk two neighbours onto the same optimum. Nothing is capped after that -- every distinct line
-   * found is kept. This is the dataset, and the spot layer is clustered from exactly it.
+   * found is kept. This is the dataset.
    */
   const pooled = async (timed: typeof stage) =>
     (
@@ -723,7 +669,6 @@ async function main() {
     await writeFile(META_OUT, metaText)
     await writeFile(OUT, datasetText)
 
-    await emitHotspots(finalCandidates, timed, say)
     say(
       `\ndone in ${((Date.now() - started) / 1000).toFixed(1)}s -> ` +
         `candidates.json (${(datasetText.length / 1024).toFixed(0)} KB), ` +
@@ -747,8 +692,8 @@ async function main() {
    * below reads them properly, and a statewide run's worth of parsed regions at once is not
    * something to keep in memory for the sake of one boolean.
    *
-   * Safe to reorder. Pooled dedup sorts by score with a canonical tie-break, and the hotspot grid
-   * merges by cell, so neither depends on the order regions arrive in.
+   * Safe to reorder. Pooled dedup sorts by score with a canonical tie-break, so it does not depend
+   * on the order regions arrive in.
    */
   const cached = new Set<string>()
   for (const area of areas) {
@@ -788,9 +733,6 @@ async function main() {
     // Kept unless this run was told to rebuild it. A region with no cache is searched whatever the
     // selection says, since a dataset with a hole in it is worse than one that took longer.
     const serve = hit && !wanted(area)
-    if (!hit && asked.hotspotsOnly) {
-      throw new Error(`--hotspots searches nothing and ${area.id} has no cache to read`)
-    }
     let found: AreaResult
     let vintage = new Date().toISOString()
     if (serve) {
@@ -814,7 +756,6 @@ async function main() {
 
     const { region } = found
     regions.push(region)
-    // Kept even when only the spot layer is being rebuilt: the layer is made of these.
     for (const c of found.candidates) refinedAll.push(c)
     totals.anchorsScanned += region.anchorsScanned
     totals.anchorsKept += region.anchorsKept
@@ -839,12 +780,6 @@ async function main() {
       `\n${reused} of ${areas.length} region(s) kept as they were, oldest ${oldest.slice(0, 10)}. ` +
         `Re-run with --all to rebuild them.`,
     )
-  }
-
-  if (asked.hotspotsOnly) {
-    await emitHotspots(await pooled(stage), stage, console.log)
-    renderReport((Date.now() - started) / 1000)
-    return
   }
 
   const finalCandidates = await emit(true)

@@ -10,7 +10,6 @@ import {
   type Anchor,
   type AnchorTable,
 } from './openness.js'
-import type { Endpoint } from './hotspots.js'
 import type { AnchorOut, Candidate, Params, StoredProfile } from '../shared/types.js'
 import {
   chooseHeights,
@@ -574,24 +573,6 @@ export function scorePairs(
  */
 export function distinctOnly(scored: Scored, radius: number): Scored {
   return { ...scored, feasible: dedupe(scored.feasible, radius) }
-}
-
-/**
- * The two spot-layer endpoints a line contributes. See hotspots.ts.
- *
- * Both ends carry the *line's* kind, not their own: the layer answers "what could be rigged from
- * here", and a line with one end on a roof is an urban line at either end of it.
- */
-export function endpointsOf(c: Candidate): [Endpoint, Endpoint] {
-  const of = {
-    kind: c.kind,
-    score: c.score,
-    blocked: c.canopyBlockedFraction,
-    length: c.length,
-    exposure: c.exposure,
-    offLevel: c.offLevelRatio,
-  }
-  return [{ e: c.a.e, n: c.a.n, ...of }, { e: c.b.e, n: c.b.n, ...of }]
 }
 
 /**
