@@ -34,6 +34,8 @@ export interface Filters {
   minExposure: number
   maxCanopy: number
   maxOffLevel: number
+  /** The fall depth a found line has to clear the terrain at, % of span. */
+  minSag: number
 }
 
 export const FILTER_DEFAULTS: Filters = {
@@ -43,6 +45,7 @@ export const FILTER_DEFAULTS: Filters = {
   minExposure: 0,
   maxCanopy: 100,
   maxOffLevel: 100,
+  minSag: 0,
 }
 
 /** URL parameter name per filter, kept short enough to read in a shared link. */
@@ -53,6 +56,7 @@ const FILTER_PARAMS: Record<keyof Filters, string> = {
   minExposure: 'air',
   maxCanopy: 'canopy',
   maxOffLevel: 'level',
+  minSag: 'fall',
 }
 
 /**

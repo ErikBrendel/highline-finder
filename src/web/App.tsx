@@ -347,7 +347,6 @@ export function App() {
   const [meta, setMeta] = useState<DatasetMeta | null>(null)
   const [lines, setLines] = useState<ByKind<Candidate[]> | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // null until the dataset is loaded, because the floor comes from the pipeline's own sag.
   // Each slider starts where the link put it, or at the value where it filters nothing.
   const filter = <K extends keyof typeof FILTER_DEFAULTS>(field: K) =>
     initial.filters[field] ?? FILTER_DEFAULTS[field]
@@ -357,6 +356,7 @@ export function App() {
   const [minExposure, setMinExposure] = useState(filter('minExposure'))
   const [maxCanopy, setMaxCanopy] = useState(filter('maxCanopy'))
   const [maxOffLevel, setMaxOffLevel] = useState(filter('maxOffLevel'))
+  const [minSag, setMinSag] = useState(filter('minSag'))
   /**
    * Whether the planned line's panel is open.
    *
@@ -1075,12 +1075,11 @@ export function App() {
    * loosest one it still clears the terrain at.
    */
   const visible = useMemo(() => {
-    const tightened = meta && sagPct !== null && sagPct > meta.params.sagRatio * 100 ? sagPct / 100 : 0
     return found
       .filter(
         (c) =>
           kinds.has(c.kind) &&
-          c.maxSagRatio >= tightened &&
+          c.maxSagRatio >= minSag / 100 &&
           c.score >= minScore &&
           c.length >= minLength &&
           c.length <= maxLength &&
@@ -1089,7 +1088,7 @@ export function App() {
           c.offLevelRatio * 100 <= maxOffLevel,
       )
       .sort((a, b) => b.score - a.score)
-  }, [meta, found, sagPct, kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel])
+  }, [found, kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag])
 
   /**
    * How many lines are on screen. Not out of how many: outside Brandenburg only the lines around the
@@ -1388,14 +1387,14 @@ export function App() {
               // Every class on is the default, so only a narrowed selection is worth a parameter.
               kinds: kinds.size === LINE_KINDS.length ? null : LINE_KINDS.filter((k) => kinds.has(k)),
               filters: movedFilters({
-                minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
+                minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag,
               }),
             }
           : { showLines: null, showHotspots: null, brandenburg: null, kinds: null, filters: {} }),
       }),
     [
       bbox, line, ownName, basemapMix, showLines, showHotspots, brandenburg, showAreas, full,
-      kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
+      kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag,
     ],
   )
 
@@ -1434,10 +1433,8 @@ export function App() {
    * having to hold it. That is what lets the filters work while the lines are still arriving.
    */
   const bounds =
-    meta && sagPct !== null
+    meta
       ? {
-          // The filter slider cannot go looser than the dataset, whatever the line's own slider says.
-          sag: Math.max(sagPct, meta.params.sagRatio * 100),
           sagFloor: meta.params.sagRatio * 100,
           maxScore: Math.max(meta.ranges.score, nationwide.index?.ranges.score ?? 0),
           minLen: Math.floor(meta.params.minLength),
@@ -1453,20 +1450,17 @@ export function App() {
    *
    * On the closed button, because a panel that is shut can still be hiding most of the dataset and
    * "why is there nothing here" is otherwise unanswerable without opening it. Counted against each
-   * control's most permissive setting rather than against its initial one: a filter is active when
-   * it is throwing something away, and the two differ for sag, whose floor is whatever the dataset
-   * was generated at.
+   * control's most permissive setting: a filter is active when it is throwing something away.
    *
    * Sag and the anchor classes count, for that reason -- both drop lines from the map as surely as
    * the sliders under the Filters heading do, whichever heading they sit under.
    */
   const activeFilters = useMemo(() => {
     const moved = movedFilters({
-      minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel,
+      minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag,
     })
-    const tighterSag = !!bounds && sagPct !== null && sagPct > bounds.sagFloor + 1e-9
-    return Object.keys(moved).length + (tighterSag ? 1 : 0) + (kinds.size < LINE_KINDS.length ? 1 : 0)
-  }, [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, bounds, sagPct, kinds])
+    return Object.keys(moved).length + (kinds.size < LINE_KINDS.length ? 1 : 0)
+  }, [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag, kinds])
 
   return (
     <>
@@ -1661,9 +1655,14 @@ export function App() {
           {DEV_MODE && showFilters && meta && bounds && (
             <div className="filters">
               <h2>Rigging</h2>
-              <FallDepthSlider value={bounds.sag} min={bounds.sagFloor} lengthM={selected?.length ?? null} onChange={setSagPct} />
+              <FallDepthSlider
+                value={Math.max(minSag, bounds.sagFloor)}
+                min={bounds.sagFloor}
+                lengthM={null}
+                onChange={(pct) => setMinSag(pct <= bounds.sagFloor ? FILTER_DEFAULTS.minSag : pct)}
+              />
               <div className="note">
-                Hides the lines that would no longer clear the terrain.{' '}
+                Hides the found lines that would not clear the terrain at this depth.{' '}
                 Cannot go below {bounds.sagFloor.toFixed(1)} % &mdash; the dataset was generated
                 there, so shallower lines were never evaluated.
               </div>

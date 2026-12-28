@@ -219,11 +219,8 @@ interface Props {
   /** Whether a building under the line has a guessed height. See footprints.ts. */
   assumedRoof: boolean
   /**
-   * The sag every line is measured at, and the lowest it may go.
-   *
-   * The same state the filter panel's slider holds, not a copy: sag is the one control that
-   * re-measures rather than hides, so a second one that meant something different would be two
-   * charts of the same line disagreeing. Null until the parameters are known.
+   * The sag this line is measured at, and the lowest it may go. The filter panel's slider is a
+   * separate setting: that one hides found lines. Null until the parameters are known.
    */
   sag: { pct: number; floor: number } | null
   onSag: (pct: number) => void
