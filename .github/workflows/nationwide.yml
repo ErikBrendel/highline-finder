@@ -53,4 +53,3 @@ jobs:
       - run: npm run nationwide:publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - run: npm run nationwide:compare

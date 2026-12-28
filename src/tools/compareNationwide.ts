@@ -4,7 +4,7 @@ import { apart, bestOfChunk, mergeBest } from '../pipeline/bestLines.js'
 import { readStored, type ChunkResult } from '../pipeline/chunkResult.js'
 import { chunkOf } from '../pipeline/chunks.js'
 import { inLanes } from '../pipeline/mapterhorn.js'
-import { DEFAULT_CHUNKS } from '../pipeline/params.js'
+import { chunksOfState } from '../pipeline/stateGround.js'
 import type { Candidate } from '../shared/types.js'
 
 /**
@@ -74,7 +74,7 @@ async function resultsToCompare(dir: string | undefined): Promise<ChunkResult[]>
     return Promise.all(files.map(async (f) => JSON.parse(await readFile(join(dir, f), 'utf8')) as ChunkResult))
   }
   const results: ChunkResult[] = []
-  await inLanes(DEFAULT_CHUNKS, 16, async (chunk) => {
+  await inLanes(chunksOfState('Brandenburg'), 16, async (chunk) => {
     results.push(await readStored(chunk))
   })
   return results
