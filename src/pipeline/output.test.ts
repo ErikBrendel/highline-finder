@@ -67,7 +67,8 @@ describe.skipIf(!present)('generated candidates.json', () => {
     // carried candidates, something built them out of terrain that was never loaded.
     for (const r of regions.filter((x) => x.anchorsScanned === 0)) {
       expect(r.anchorsKept).toBe(0)
-      const inRegion = candidates.filter((c) => r.aois.map(boxOf).some((b) => contains(b, c.a.e, c.a.n)))
+      const boxes = r.aois.map(boxOf)
+      const inRegion = candidates.filter((c) => boxes.some((b) => contains(b, c.a.e, c.a.n)))
       expect(inRegion).toHaveLength(0)
     }
   })
