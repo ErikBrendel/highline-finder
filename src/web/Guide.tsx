@@ -182,8 +182,8 @@ const MapGuide = ({ searched }: { searched: SearchedGround[] | null }) => (
     <ul>
       <li><b>Natural</b> &mdash; both ends on the ground, in every state searched.</li>
       <li>
-        <b>Urban</b> &mdash; one end on a roof. Unfinished: only inside the outlined rectangles
-        in Brandenburg.
+        <b>Urban</b> &mdash; one end on a roof. Unfinished: only inside a few rectangles in
+        Brandenburg, and off until you switch it on in the filters.
       </li>
     </ul>
 

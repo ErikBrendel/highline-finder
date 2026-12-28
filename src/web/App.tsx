@@ -49,7 +49,7 @@ import { failureText, report } from './report.js'
 import { FallDepthSlider } from './FallDepth.js'
 import { RangeSlider, Slider } from './Slider.js'
 import { squaresInView, useNationwide } from './foundSquares.js'
-import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch, type SearchName } from './urlState.js'
+import { changed, FILTER_DEFAULTS, KINDS_DEFAULT, movedFilters, parseUrl, toSearch, type SearchName } from './urlState.js'
 import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
 import { emitProbes } from './probeOverlay.js'
 
@@ -171,11 +171,7 @@ export function App() {
   /** Not in the URL: which of one's own lines are out of the way says nothing to anyone else. */
   const [showMine, setShowMine] = useRemembered('highline-finder.show-mine', true)
   const [brandenburg, setBrandenburg] = useState<SearchName>(initial.brandenburg ?? 'survey')
-  /**
-   * Which anchor classes are shown. All three by default: the split exists so a person can put the
-   * town away when they want a forest line, not so the app decides for them which they wanted.
-   */
-  const [kinds, setKinds] = useState<ReadonlySet<LineKind>>(new Set(initial.kinds ?? LINE_KINDS))
+  const [kinds, setKinds] = useState<ReadonlySet<LineKind>>(new Set(initial.kinds ?? KINDS_DEFAULT))
   // Closed by default: the control column is 288 px, which is most of a phone screen, and someone
   // arriving has a map to look at before they have anything to filter.
   const [showFilters, setShowFilters] = useRemembered('highline-finder.filters-open', false)
@@ -1050,8 +1046,7 @@ export function App() {
           ? {
               showFound: changed(showFound, true),
               brandenburg: changed(brandenburg, 'survey'),
-              // Every class on is the default, so only a narrowed selection is worth a parameter.
-              kinds: kinds.size === LINE_KINDS.length ? null : LINE_KINDS.filter((k) => kinds.has(k)),
+              kinds: [...kinds].join() === KINDS_DEFAULT.join() ? null : LINE_KINDS.filter((k) => kinds.has(k)),
               filters: movedFilters(filters),
             }
           : { showFound: null, brandenburg: null, kinds: null, filters: {} }),
@@ -1107,11 +1102,11 @@ export function App() {
         }
       : null
 
-  /** What is narrowing the map: a control is only listed while it is throwing something away. */
+  /** What is narrowing the map further than it is by default. */
   const moved = movedFilters(filters)
   const activeFilters: ActiveFilter[] = [
-    ...(kinds.size < LINE_KINDS.length
-      ? [{ label: kinds.size ? `${[...kinds].join()} only` : 'no anchors allowed', clear: () => setKinds(new Set(LINE_KINDS)) }]
+    ...(!kinds.has('natural')
+      ? [{ label: kinds.size ? 'urban only' : 'no anchors allowed', clear: () => setKinds(new Set(KINDS_DEFAULT)) }]
       : []),
     ...([
       ['minScore', (v) => `score ≥ ${v}`, setMinScore],

@@ -82,7 +82,7 @@ export interface UrlState {
   full: boolean | null
   /** Whose lines Brandenburg shows. Null is the survey search, which is the default. */
   brandenburg: SearchName | null
-  /** Anchor classes shown. Null means all of them, which is the default. */
+  /** Anchor classes shown. Null means {@link KINDS_DEFAULT}. */
   kinds: LineKind[] | null
   /** Only the sliders that have been moved off {@link FILTER_DEFAULTS}. */
   filters: Partial<Filters>
@@ -178,6 +178,9 @@ function point(raw: string | null): LatLon | null {
 
 /** `0` turns a layer off. Anything else, including an absent parameter, leaves it on. */
 const toggle = (raw: string | null): boolean | null => (raw === null ? null : raw !== '0')
+
+/** Without urban, which is unfinished: roofs are only searched in a few rectangles. */
+export const KINDS_DEFAULT: readonly LineKind[] = ['natural']
 
 /** A comma-separated subset of the anchor classes. Unrecognised names are ignored. */
 function kinds(raw: string | null): LineKind[] | null {

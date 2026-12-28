@@ -32,7 +32,7 @@ search; set `localStorage['highline-finder.dev'] = '0'` to see what a visitor se
   view of the site below it. A link can be sent from this view and opens straight into it.
 - **Natural and urban:** natural lines have both ends on the ground and cover the whole state; urban
   lines have one end on a roof, exist only inside outlined rectangles, and never in Berlin, whose
-  building model the state does not publish.
+  building model the state does not publish. Urban is off by default.
 - **Filters:** score, length, exposure, canopy, offlevel, anchor class, and a sag slider that
   re-measures every line against the terrain.
 - **Lines of your own:** drag either anchor of a selected line and it re-measures as it moves;
