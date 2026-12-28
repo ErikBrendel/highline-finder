@@ -9,6 +9,9 @@ on:
       zoom:
         description: Terrain tiles to search on, 16 (0.75 m) or 14 (3 m)
         default: '16'
+      then:
+        description: State lists to search in runs after this one, separated by semicolons
+        default: ''
 
 permissions:
   contents: read
@@ -55,3 +58,21 @@ jobs:
       - run: npm run nationwide:publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  # Whatever failed here: a later run over the same states searches only what is missing.
+  next:
+    needs: publish
+    if: ${{ !cancelled() && inputs.then != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: |
+          states="${THEN%%;*}"
+          rest="${THEN#"$states"}"
+          gh workflow run nationwide.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f states="$states" -f zoom="$ZOOM" -f then="${rest#;}"
+        env:
+          THEN: ${{ inputs.then }}
+          ZOOM: ${{ inputs.zoom }}
+          GH_TOKEN: ${{ github.token }}

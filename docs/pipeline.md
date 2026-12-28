@@ -72,6 +72,7 @@ ones elsewhere; the switch at the end of the filters puts the nationwide ones in
 npm run nationwide -- 52_729                  # one 8 km chunk, into data/nationwide/
 npm run nationwide:compare                    # against the survey lines
 gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
+gh workflow run nationwide.yml -f states=Hessen -f then='Bayern;Berlin,Bremen'   # one run after the other
 ```
 
 The workflow splits the states over 20 jobs. Each chunk's raw result goes to R2 as soon as it is done, and a
