@@ -189,6 +189,13 @@ export function ProfileChart({
   const carrierOf = (x: (typeof crossings)[number], d: number) =>
     x.carrier ?? seriesAt(d, x.onBridge ? 'surface' : 'ground')
 
+  /**
+   * Where a crossing is drawn: along the ground it lies on where the line passes over it. A bridge
+   * deck, or a road off to the side, is not on that ground and is drawn level at its own height.
+   */
+  const drawnHeight = (x: (typeof crossings)[number], d: number) =>
+    x.onBridge || x.offset > 0 ? carrierOf(x, x.d) : seriesAt(d, 'ground')
+
   /** The most demanding crossing covering a distance, or null where nothing does. */
   const demandAt = (d: number) => {
     let worst: { extra: number; x: (typeof crossings)[number] } | null = null
@@ -542,20 +549,25 @@ export function ProfileChart({
       {crossings.map((r, i) => {
         const carrier = carrierOf(r, r.d)
         const left = x(r.from)
-        const width = Math.max(4, x(r.to) - left)
+        const right = Math.max(left + 4, x(r.to))
+        const slab = [
+          [left, r.from],
+          ...p.filter((s) => s.d > r.from && s.d < r.to).map((s) => [x(s.d), s.d]),
+          [right, r.to],
+        ] as [number, number][]
         const short = params.minClearance + params.roadClearance[r.tier] - (seriesAt(r.d, 'line') - carrier)
         return (
           <g key={`${r.d}-${i}`}>
             {/* The stretch of span the road is under the band for, as a slab on what carries it. */}
-            <rect
-              x={left}
-              y={y(carrier) - 2}
-              width={width}
-              height="4"
-              fill={short > 0 ? 'var(--bad)' : 'var(--road)'}
+            <polyline
+              points={slab.map(([px, d]) => `${px.toFixed(1)},${y(drawnHeight(r, d)).toFixed(1)}`).join(' ')}
+              fill="none"
+              stroke={short > 0 ? 'var(--bad)' : 'var(--road)'}
+              strokeWidth="4"
+              strokeLinejoin="round"
               opacity={r.offset > 0 ? 0.55 : 1}
             />
-            <g transform={`translate(${x(r.d)},${y(carrier) - 3})`}>
+            <g transform={`translate(${x(r.d)},${y(drawnHeight(r, r.d)) - 3})`}>
               <TrafficIcon tier={r.tier} />
             </g>
           </g>
