@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LINE_KINDS, byKind } from '../shared/types.js'
 import type { Pos } from '../shared/grid.js'
 import type {
-  AnchorDump,
   ByKind,
   Candidate,
   DatasetMeta,
@@ -10,18 +9,15 @@ import type {
   HotspotArrays,
   Hotspots,
   LineKind,
-  MaskCells,
   Params,
-  Region,
-  TileUsage,
 } from '../shared/types.js'
 import { VIEWER_PROFILE, measuredHalfWidth, unpackProfile } from '../shared/profile.js'
 import { chunkAt, chunkBounds, chunkName, parseChunk } from '../pipeline/chunks.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
 import type { FoundLine } from '../shared/foundLines.js'
 import { DEV_MODE } from './devMode.js'
-import { MapView, type TileLayer } from './MapView.js'
-import { BASEMAPS, DEBUG_COLORS, LINES_FROM, MIX_MAX, SAME_VINTAGE_MS } from './mapStyle.js'
+import { MapView } from './MapView.js'
+import { BASEMAPS, LINES_FROM, MIX_MAX } from './mapStyle.js'
 import { defaultFallDepthPct } from './rig.js'
 import { NO_LINE, place, spanGeometry, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
@@ -84,8 +80,6 @@ const WING_FRACTION = 0.02
 const WING_POINTS = 20
 import { toWgs84 } from '../shared/geo.js'
 
-type DebugLayer = 'none' | 'coarse' | 'terrain' | 'surface' | 'buildings' | 'roads' | 'regions'
-
 /**
  * What is known about what stands along the corridor a line of this span is measured over.
  *
@@ -101,181 +95,6 @@ const canopyOver = (a: Pos, b: Pos, length: number, p: Params): Canopy =>
 const KIND_HELP: Record<LineKind, string> = {
   natural: 'Both ends on the ground. Walk in and rig.',
   urban: 'At least one end on a roof. Needs access to the building and permission to rig off it.',
-}
-
-/**
- * What each debug view means, beside the map that draws it.
- *
- * These views are of the pipeline rather than of the terrain, so a colour on its own says nothing.
- * The figures live here rather than in the button because they are the reading, not the label.
- */
-function DebugLegend({
-  layer, mask, tiles, regions,
-}: {
-  layer: Exclude<DebugLayer, 'none'>
-  mask: MaskCells | null
-  tiles: TileUsage | null
-  regions: Region[]
-}) {
-  /**
-   * A swatch names a colour, so it is drawn at full strength.
-   *
-   * It used to carry the map layer's own fill-opacity, on the theory that the key should look like
-   * the map. It cannot: the map composites its fill over terrain and orthophoto, the legend over a
-   * flat dark panel, so the same alpha that reads as a pale blue wash over a hillside reads as
-   * almost nothing here -- the coarse layer's 0.16 was invisible.
-   */
-  const key = (color: string, text: string) => (
-    <div className="key" key={text}>
-      <i style={{ background: color }} />
-      <span>{text}</span>
-    </div>
-  )
-
-  if (layer === 'coarse') {
-    if (!mask) return null
-    const total = (mask.res / mask.sourceRes) ** 2
-    const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)} %`
-    const needed = mask.minCoverage
-    const below = mask.passing.filter((c) => c / total < needed).length
-    return (
-      <div className="legendbox">
-        <h3>Coarse pre-pass</h3>
-        {key(DEBUG_COLORS.maskBelow, `under ${pct(needed)} of the tile — never fetched`)}
-        {key(DEBUG_COLORS.maskAbove, 'over it — fetched, fading as the margin grows')}
-        <div className="stat">
-          {below.toLocaleString()} of {mask.passing.length.toLocaleString()} tiles under the
-          threshold
-        </div>
-        <div className="about">
-          One square per source tile, shaded by how much of it can fall {mask.minDrop} m within{' '}
-          {mask.sourceRes * 2} m &mdash; measured on a {mask.sourceRes} m grid that costs almost
-          nothing to fetch, and counted out of the {total.toLocaleString()} cells a whole tile
-          holds. A tile is fetched at {pct(needed)}, and the tile is the unit: a single good
-          hillside does not carry the square kilometre it sits in. It measures bare earth, which is
-          its blind spot &mdash; the buildings view counts what that skips.
-        </div>
-      </div>
-    )
-  }
-
-  if (layer === 'regions') {
-    const times = regions.map((r) => Date.parse(r.generatedAt)).filter((t) => !Number.isNaN(t))
-    const [newest, oldest] = [Math.max(...times), Math.min(...times)]
-    const oneBatch = newest - oldest < SAME_VINTAGE_MS
-    const day = (t: number) => new Date(t).toISOString().slice(0, 10)
-    return (
-      <div className="legendbox">
-        <h3>Region vintage</h3>
-        {key(DEBUG_COLORS.fresh, oneBatch ? 'all of one vintage' : `newest — ${day(newest)}`)}
-        {!oneBatch && key(DEBUG_COLORS.aged, `oldest — ${day(oldest)}`)}
-        <div className="stat">
-          {regions.length} region{regions.length === 1 ? '' : 's'}
-          {oneBatch
-            ? `, all computed ${day(newest)}`
-            : `, spanning ${Math.round((newest - oldest) / 86_400_000)} days`}
-        </div>
-        <div className="about">
-          A region is computed once and kept until a run is told to rebuild it, so a dataset is not
-          necessarily of one vintage and its lines are not necessarily comparable with each other.
-          The shading is fitted to whatever range this dataset happens to span rather than to a
-          fixed number of days, since what matters is which parts lag behind the rest, not how old
-          the whole thing is. Age is all there is to go on: neither a change to the parameters nor one to the search
-          itself leaves any other mark, which is the price of not throwing away every region
-          whenever the code moves. The boxes are areas of interest today; once the search is cut
-          into fixed chunks instead, this becomes the map of what has been covered and when.
-        </div>
-      </div>
-    )
-  }
-
-  if (!tiles) return null
-  const fetched = (layer === 'surface' ? tiles.surface : tiles.terrain).filter(Boolean).length
-  const barren = tiles.terrain.filter((t, i) => t && tiles.anchors[i] === 0).length
-
-  if (layer === 'buildings') {
-    const withRoofs = tiles.roofCells.filter((c) => c > 0).length
-    const missed = tiles.roofCells.filter((c, i) => c > 0 && !tiles.terrain[i])
-    const missedCells = missed.reduce((s, c) => s + c, 0)
-    return (
-      <div className="legendbox">
-        <h3>Buildings</h3>
-        {key(DEBUG_COLORS.roofs, 'roofs on ground the search loaded — anchors and obstacles')}
-        {key(DEBUG_COLORS.roofsMissed, 'roofs the search never saw — the pre-pass skipped this tile')}
-        {key(DEBUG_COLORS.skipped, 'no buildings')}
-        <div className="stat">
-          {withRoofs} of {tiles.lat.length} tiles carry a building;{' '}
-          {missed.length} of those were skipped ({missedCells.toLocaleString()} roof cells unseen)
-        </div>
-        <div className="about">
-          The city model is asked about every tile, including the ones the coarse pass rejected, at
-          5&ndash;50 KB each. Red is what that pass costs: it judges a tile on bare earth, so a flat
-          square with a thirty-metre building on it is skipped before any roof is known about. A red
-          tile is ground with something worth anchoring to that the search never looked at.
-        </div>
-      </div>
-    )
-  }
-
-  if (layer === 'roads') {
-    const killed = tiles.roadKills.reduce((s, n) => s + n, 0)
-    const worst = Math.max(0, ...tiles.roadKills)
-    return (
-      <div className="legendbox">
-        <h3>Lines killed by a road</h3>
-        {key(DEBUG_COLORS.killsMany, 'many died here')}
-        {key(DEBUG_COLORS.killsFew, 'a few died here')}
-        {key(DEBUG_COLORS.skipped, 'none')}
-        <div className="stat">
-          {killed.toLocaleString()} lines rejected for passing too low over traffic, worst tile{' '}
-          {worst.toLocaleString()}
-        </div>
-        <div className="about">
-          Counted at the crossing rather than at an anchor, so a bright square is a road doing the
-          killing rather than a place lines start from. This is the only filter whose numbers are
-          pure judgement &mdash; a footpath asks for nothing extra and a railway for twenty metres
-          &mdash; so it is the one worth looking at before changing them.
-        </div>
-      </div>
-    )
-  }
-
-  if (layer === 'terrain') {
-    return (
-      <div className="legendbox">
-        <h3>Terrain tiles fetched</h3>
-        {key(DEBUG_COLORS.productive, 'fetched, and the 1 m scan found anchors in it')}
-        {key(DEBUG_COLORS.barren, 'fetched and yielded nothing — the filter being too loose')}
-        {key(DEBUG_COLORS.skipped, 'skipped — dark beside green means too tight')}
-        <div className="stat">
-          {fetched} of {tiles.lat.length} fetched, {barren} of those barren (~
-          {Math.round(barren * 1.4)} MB for nothing)
-        </div>
-        <div className="about">
-          One square per {tiles.size / 1000} km source tile, at 1.4 MB each. This is the
-          granularity every fetching decision is actually taken at, whatever the coarse pass
-          concluded at its own much finer scale.
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="legendbox">
-      <h3>Surface tiles fetched</h3>
-      {key(DEBUG_COLORS.productive, 'a line crosses it, so canopy had to be measured')}
-      {key(DEBUG_COLORS.skipped, 'no line crosses it — skipped')}
-      <div className="stat">
-        {fetched} of {tiles.lat.length} fetched, {tiles.lat.length - fetched} skipped (~
-        {Math.round((tiles.lat.length - fetched) * 32)} MB saved)
-      </div>
-      <div className="about">
-        Same {tiles.size / 1000} km squares as the terrain view. The surface model is 32 MB per
-        tile against the terrain model&rsquo;s 1.4, and canopy is only ever scored, never a gate —
-        so it is fetched after the terrain search, for the corridors that survived it.
-      </div>
-    </div>
-  )
 }
 
 /**
@@ -382,25 +201,8 @@ export function App() {
   // Closed by default: the control column is 288 px, which is most of a phone screen, and someone
   // arriving has a map to look at before they have anything to filter.
   const [showFilters, setShowFilters] = useRemembered('highline-finder.filters-open', false)
-  const [anchorDump, setAnchorDump] = useState<AnchorDump | null>(null)
   const [hotspots, setHotspots] = useState<Hotspots | null>(null)
   const [showHotspots, setShowHotspots] = useState(initial.showHotspots ?? true)
-  const [mask, setMask] = useState<MaskCells | null>(null)
-  const [tiles, setTiles] = useState<TileUsage | null>(null)
-  /**
-   * One debug view at a time. A coarse field and a grid of tiles drawn together are unreadable, and
-   * the useful comparison is between them rather than of both at once.
-   */
-  const [debugLayer, setDebugLayer] = useState<DebugLayer>('none')
-  /**
-   * Where the search looked, off by default. Context for reading the map, not part of the answer,
-   * and clutter over ground you are actually studying.
-   *
-   * The other footprint -- where the search was allowed to stand on a roof -- has no switch of its
-   * own. It is only ever the answer to "why are there no urban lines here", so it follows the urban
-   * filter: asking for urban lines is the one moment the rectangles they can exist in are worth
-   * drawing, and a second switch to say so was a step nobody made the connection through.
-   */
   /**
    * Whether elevation is still arriving, so a gap in the profile can be told apart from a hole the
    * survey does not fill. Driven by the events terrain.ts already emits for the map overlay rather
@@ -434,7 +236,6 @@ export function App() {
     }
   }, [])
 
-  const [showAreas, setShowAreas] = useState(initial.showAreas ?? false)
   /**
    * The kept lines, and the spot being worked in. The planner's line is always that spot's active
    * line: a switch of line comes in through `loadLine`, and every change goes back out through the
@@ -665,55 +466,6 @@ export function App() {
    * The "where is anything possible at all" layer, loaded eagerly and shown by default: it is 6 KB,
    * and at the zoom the map opens at it is the only layer that says anything useful.
    */
-  /**
-   * Cycles the debug views: the coarse pre-pass, then what was actually fetched per source tile for
-   * terrain and for surface. Off by default -- these are views of the pipeline, not of the terrain.
-   */
-  const DEBUG_ORDER =
-    ['none', 'coarse', 'terrain', 'surface', 'buildings', 'roads', 'regions'] as const
-  /** Which gitignored file each view needs. Region vintage rides along in candidates.json. */
-  const DEBUG_FILE: Partial<Record<DebugLayer, 'mask.json' | 'tiles.json'>> = {
-    coarse: 'mask.json',
-    terrain: 'tiles.json',
-    surface: 'tiles.json',
-    buildings: 'tiles.json',
-    roads: 'tiles.json',
-  }
-  const cycleDebug = () => {
-    const next = DEBUG_ORDER[(DEBUG_ORDER.indexOf(debugLayer) + 1) % DEBUG_ORDER.length]!
-    setDebugLayer(next)
-    setLayerError(null)
-    const file = DEBUG_FILE[next]
-    if (!file || (file === 'mask.json' ? mask : tiles)) return
-    fetch(`${import.meta.env.BASE_URL}${file}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => (file === 'mask.json' ? setMask(d) : setTiles(d)))
-      .catch((e: unknown) => {
-        report(`loading ${file} for the ${next} debug layer`, e)
-        setLayerError(`${file}: ${failureText(e)} — run \`npm run pipeline\` if it is missing`)
-      })
-  }
-
-  /**
-   * Which of the per-tile questions the squares are answering, or null when the current view is not
-   * one of them. Both the source and the colouring key off this, so they cannot drift apart.
-   */
-  const tileLayer: TileLayer | null =
-    debugLayer === 'terrain' || debugLayer === 'surface' ||
-    debugLayer === 'buildings' || debugLayer === 'roads'
-      ? debugLayer
-      : null
-
-  const DEBUG_LABELS: Record<DebugLayer, string> = {
-    none: 'debug layers',
-    coarse: 'coarse pre-pass',
-    terrain: 'terrain tiles',
-    surface: 'surface tiles',
-    buildings: 'buildings',
-    roads: 'road kills',
-    regions: 'region vintage',
-  }
-
   useEffect(() => {
     if (!DEV_MODE) return
     fetch(`${import.meta.env.BASE_URL}hotspots.json`)
@@ -1052,26 +804,6 @@ export function App() {
   }
 
   /**
-   * Debug overlay of every anchor the openness scan kept. Development only: anchors.json is
-   * gitignored and never deployed, and this is diagnostics for the scan rather than a feature.
-   * Fetched on first use so the normal load never pays for ~25k points.
-   */
-  const toggleAnchors = () => {
-    if (anchorDump) {
-      setAnchorDump(null)
-      return
-    }
-    setLayerError(null)
-    fetch(`${import.meta.env.BASE_URL}anchors.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(setAnchorDump)
-      .catch((e: unknown) => {
-        report('loading anchors.json', e)
-        setLayerError(`anchors.json: ${failureText(e)} — run \`npm run pipeline\` if it is missing`)
-      })
-  }
-
-  /**
    * Only tightening the sag is offered, and it is a filter like the others: every line knows the
    * loosest one it still clears the terrain at.
    */
@@ -1384,7 +1116,6 @@ export function App() {
         line,
         name: ownName,
         basemapMix: changed(basemapMix, MIX_MAX),
-        showAreas: changed(showAreas, false),
         full: changed(full, false),
         ...(DEV_MODE
           ? {
@@ -1400,7 +1131,7 @@ export function App() {
           : { showLines: null, showHotspots: null, brandenburg: null, kinds: null, filters: {} }),
       }),
     [
-      bbox, line, ownName, basemapMix, showLines, showHotspots, brandenburg, showAreas, full,
+      bbox, line, ownName, basemapMix, showLines, showHotspots, brandenburg, full,
       kinds, minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag,
     ],
   )
@@ -1427,7 +1158,6 @@ export function App() {
    * screen within a frame and the found lines drop in on top when they arrive. Every readout that
    * genuinely does depend on the file says so by omitting its figure rather than by blocking.
    */
-  const regions = meta?.regions ?? []
   const nationwideCount = Object.entries(nationwide.index?.squares ?? {})
     .reduce((n, [name, held]) => (hiddenSquares?.has(name) ? n : n + held), 0)
   const lineCounts = byKind((kind) =>
@@ -1585,28 +1315,6 @@ export function App() {
             <button data-active={showHotspots} onClick={() => setShowHotspots(!showHotspots)}>
               hotspots
             </button>
-            {/* anchors.json is gitignored, so this only exists where the pipeline has run.
-                Vite folds the constant away, dropping the button from the bundle entirely. */}
-            {import.meta.env.DEV && (
-              <button data-active={!!anchorDump} onClick={toggleAnchors}>
-                {anchorDump ? `${anchorDump.lat.length.toLocaleString()} anchors` : 'anchors'}
-              </button>
-            )}
-            {/* Dev only, like the anchor overlay: mask.json and tiles.json are gitignored, and
-                these are views of the pipeline rather than features. Vite folds the constant away,
-                so the fetches and the legend leave the bundle entirely. */}
-            {import.meta.env.DEV && (
-              <button data-active={debugLayer !== 'none'} onClick={cycleDebug}>
-                {DEBUG_LABELS[debugLayer]}
-              </button>
-            )}
-            {/* The superchunk grid is how the search was organised, not something a visitor is
-                looking for. Vite folds the constant away, so the button leaves the bundle. */}
-            {import.meta.env.DEV && (
-              <button data-active={showAreas} onClick={() => setShowAreas(!showAreas)}>
-                {meta ? `${regions.length} areas` : 'areas'}
-              </button>
-            )}
             <button
               data-active={showFilters || activeFilters > 0}
               onClick={() => setShowFilters(!showFilters)}
@@ -1641,15 +1349,6 @@ export function App() {
             <div className="togglenote">nationwide lines: {failureText(nationwide.error)}</div>
           )}
           {locateError && <div className="togglenote">{locateError}</div>}
-          {import.meta.env.DEV && debugLayer !== 'none' && (
-            <DebugLegend
-              layer={debugLayer}
-              mask={mask}
-              tiles={tiles}
-              regions={regions}
-            />
-          )}
-
           {DEV_MODE && showFilters && !bounds && (
             <div className="filters">
               <div className="note" style={{ marginBottom: 0 }}>
@@ -1775,14 +1474,8 @@ export function App() {
             emphasiseLines={emphasiseLines}
             open={open}
             basemapMix={basemapMix}
-            anchorDump={anchorDump}
             hotspots={showHotspots ? shownHotspots : null}
-            mask={debugLayer === 'coarse' ? mask : null}
-            regions={debugLayer === 'regions' ? regions : null}
-            showAreas={showAreas}
             showUrban={kinds.has('urban')}
-            tiles={tileLayer ? tiles : null}
-            tileLayer={tileLayer ?? 'terrain'}
             initialBbox={initial.bbox}
             fix={fix}
             locating={locating}

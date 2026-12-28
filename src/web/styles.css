@@ -541,19 +541,6 @@ header[data-measuring] .spacer { flex: none; }
 .basemaps .ticks button:hover { color: var(--text); }
 .basemaps .ticks button[data-active=true] { color: var(--accent); font-weight: 600; }
 
-/* When a region was last computed, stamped in the middle of its box. Debug view only. */
-.chunkstamp {
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.82);
-  color: #e2e8f0;
-  border: 1px solid rgba(226, 232, 240, 0.35);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 /* The one way to start a line that needs no instructions, so it is the loudest thing in the column. */
 .planbtn {
   padding: 8px 10px;
@@ -594,20 +581,6 @@ header[data-measuring] .spacer { flex: none; }
   border: 1px solid var(--border);
 }
 .cachebadge button:hover { color: var(--text); }
-
-.anchor-popup .maplibregl-popup-content {
-  background: var(--overlay);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 7px 9px;
-  font-size: 10px;
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 2px 10px var(--shadow);
-}
-.anchor-popup .maplibregl-popup-tip { display: none; }
-.anchor-popup .dirs { color: var(--accent); }
 
 .custom-marker {
   width: 24px;
@@ -1258,31 +1231,6 @@ header[data-measuring] .spacer { flex: none; }
   top: 50%;
   transform: translate(-50%, -50%);
 }
-
-/* Legend for whichever debug view is active. */
-.legendbox {
-  padding: 9px 11px;
-  background: var(--overlay);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 11px;
-}
-.legendbox h3 {
-  margin: 0 0 6px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  font-weight: 600;
-}
-.legendbox .key { display: flex; align-items: flex-start; gap: 7px; margin-bottom: 5px; }
-.legendbox .key i {
-  flex: none; width: 11px; height: 11px; margin-top: 2px; border-radius: 2px;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-}
-.legendbox .key span { line-height: 1.35; }
-.legendbox .about { color: var(--muted); line-height: 1.5; margin-top: 8px; }
-.legendbox .stat { color: var(--accent); font-variant-numeric: tabular-nums; margin-top: 6px; }
 
 header .external {
   font-size: 11px; color: var(--accent); text-decoration: none;

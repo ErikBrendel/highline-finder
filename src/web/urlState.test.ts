@@ -20,7 +20,6 @@ const everything: UrlState = {
   basemapMix: 1.4,
   showLines: false,
   showHotspots: false,
-  showAreas: true,
   full: true,
   brandenburg: 'nationwide',
   kinds: ['natural', 'urban'],
@@ -167,21 +166,5 @@ describe('movedFilters', () => {
       minLength: 200,
       maxCanopy: 10,
     })
-  })
-})
-
-describe('the area outlines', () => {
-  // By parameter rather than by substring: `kinds=natural,urban` contains the word.
-  const params = (s: UrlState) => new URLSearchParams(toSearch(s))
-
-  it('stay out of a link until switched on', () => {
-    expect(params({ ...everything, showAreas: false }).has('areas')).toBe(false)
-    expect(params({ ...everything, showAreas: true }).get('areas')).toBe('1')
-  })
-
-  it('come back on from a link that carries them', () => {
-    expect(parseUrl('?areas=1')).toMatchObject({ showAreas: true })
-    expect(parseUrl('?areas=0')).toMatchObject({ showAreas: false })
-    expect(parseUrl('')).toMatchObject({ showAreas: null })
   })
 })

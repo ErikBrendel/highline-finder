@@ -16,7 +16,7 @@ npm run pipeline -- --all                                      # recompute every
 
 - **A computed region stays computed.** Neither changed code nor changed parameters trigger a rebuild, so
   after changing the search, name the ground or use `--all`. Each region records when it was computed; the
-  run log and the map's `areas` view show it. Reasons: [`regionCache.ts`](../src/pipeline/regionCache.ts).
+  run log shows it. Reasons: [`regionCache.ts`](../src/pipeline/regionCache.ts).
 - **Naming ground selects, it does not replace.** Every region still reaches the output.
 - **Never run two pipelines at once.** Tiles are written non-atomically, so one run can read a file the
   other has half written.
@@ -59,9 +59,6 @@ Elevation profiles are not in the file; the browser measures a line again when i
 
 **Hotspots** are the ends of all lines with at most 20 % canopy blockage and a score of at least 55,
 clustered at 200 m. They answer which valley is worth a trip, not which line to walk.
-
-`anchors.json`, `mask.json` and `tiles.json` are diagnostics, gitignored and never deployed. They feed the
-`anchors` and `debug layers` buttons under `npm run dev`.
 
 ## Every state: the nationwide search
 

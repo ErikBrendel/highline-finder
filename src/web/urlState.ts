@@ -77,12 +77,6 @@ export interface UrlState {
   showLines: boolean | null
   showHotspots: boolean | null
   /**
-   * The searched-area outlines, default off. Written only when switched on, so it stays out of an
-   * ordinary link -- but a link showing them is usually a link *about* them, which is exactly when
-   * it should survive being shared.
-   */
-  showAreas: boolean | null
-  /**
    * Whether the open line is being looked at full screen. Default off, so it is written only when
    * on -- and a link that was sent from the full view is a link to that view of the line.
    */
@@ -102,7 +96,6 @@ const EMPTY: UrlState = {
   basemapMix: null,
   showLines: null,
   showHotspots: null,
-  showAreas: null,
   full: null,
   brandenburg: null,
   kinds: null,
@@ -222,7 +215,6 @@ export function parseUrl(search: string): UrlState {
     basemapMix: map ? map[0]! : null,
     showLines: toggle(q.get('lines')),
     showHotspots: toggle(q.get('spots')),
-    showAreas: toggle(q.get('areas')),
     full: toggle(q.get('full')),
     brandenburg: q.get('brandenburg') === 'nationwide' ? 'nationwide' : null,
     kinds: kinds(q.get('kinds')),
@@ -242,7 +234,6 @@ export function toSearch(s: UrlState): string {
   if (s.basemapMix !== null) q.set('map', s.basemapMix.toFixed(1))
   if (s.showLines === false) q.set('lines', '0')
   if (s.showHotspots === false) q.set('spots', '0')
-  if (s.showAreas === true) q.set('areas', '1')
   if (s.full === true) q.set('full', '1')
   if (s.brandenburg) q.set('brandenburg', s.brandenburg)
   if (s.kinds) q.set('kinds', s.kinds.join(','))

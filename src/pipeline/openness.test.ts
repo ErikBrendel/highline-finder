@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { packSectors, scanAnchors } from './openness.js'
+import { scanAnchors } from './openness.js'
 import { gridFrom } from './testing.js'
 import { Grid } from '../shared/grid.js'
 import { DEFAULT_PARAMS } from './params.js'
@@ -80,20 +80,6 @@ describe('directional scan', () => {
     expect(slope).toBeGreaterThan((p.minDropDepth - p.aFrameMax) / p.dropSearchRadius)
     const ramp = gridFrom(400, 400, (e) => (e < 200 ? 50 : 50 - (e - 200) * slope))
     expect(anchorAt(scanAnchors(ramp, p).anchors, 202.5, 200)!.open[EAST]).toBe(1)
-  })
-})
-
-describe('packSectors', () => {
-  it('round-trips a mask, four sectors per hex digit, least significant bit first', () => {
-    const open = new Uint8Array(8)
-    open[0] = 1
-    open[3] = 1
-    open[4] = 1
-    expect(packSectors(open)).toBe('91')
-
-    const decode = (hex: string, i: number) => (parseInt(hex[i >> 2]!, 16) >> (i & 3)) & 1
-    const hex = packSectors(open)
-    for (let i = 0; i < open.length; i++) expect(decode(hex, i)).toBe(open[i])
   })
 })
 

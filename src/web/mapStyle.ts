@@ -1,6 +1,5 @@
 import type maplibregl from 'maplibre-gl'
-import type { Region } from '../shared/types.js'
-import { toUtm33, toWgs84 } from '../shared/geo.js'
+import { toWgs84 } from '../shared/geo.js'
 import { cachedUrl } from './tileCache.js'
 import { shadedUrl } from './shaded.js'
 import { stackedUrl } from './stacked.js'
@@ -131,66 +130,6 @@ export function basemapVisible(index: number, at: number, count: number): boolea
   return true
 }
 
-/** Shared with the legend, so the swatches cannot drift from what the map draws. */
-export const DEBUG_COLORS = {
-  skipped: '#0b1220',
-  barren: '#f59e0b',
-  productive: '#22c55e',
-  maskBelow: '#0b1220',
-  maskAbove: '#38bdf8',
-  /** Roofs on ground the search looked at, and roofs on ground it never loaded. */
-  roofs: '#9aa4b8',
-  roofsMissed: '#f43f5e',
-  /** Lines killed by a road crossing, palest where one died and hottest where hundreds did. */
-  killsFew: '#3f2d1a',
-  killsMany: '#f97316',
-  /** Region vintage, from just computed to long kept. */
-  fresh: '#22c55e',
-  aged: '#f59e0b',
-} as const
-
-/**
- * Vintage differences narrower than this are one batch of work, not a gradient.
- *
- * Regions of a single run are stamped as each finishes, so they are seconds or minutes apart. On a
- * scale fitted to the data those seconds would stretch to fill it, and the region that happened to
- * be searched first would be painted as the stale one.
- */
-export const SAME_VINTAGE_MS = 60 * 60 * 1000
-
-/**
- * Where each region sits between the newest and the oldest in the dataset, 0 to 1.
- *
- * Fitted to the data rather than to a fixed span of days, because "old" has no absolute meaning
- * here: a dataset computed entirely last night and one computed entirely last year are both
- * internally consistent, and what matters in each is which parts are lagging behind the rest. A
- * dataset of one vintage is therefore all green however old it is.
- */
-export function vintageScale(regions: Region[]): (iso: string) => number {
-  const times = regions.map((r) => Date.parse(r.generatedAt)).filter((t) => !Number.isNaN(t))
-  if (!times.length) return () => 0
-  const newest = Math.max(...times)
-  const spread = newest - Math.min(...times)
-  if (spread < SAME_VINTAGE_MS) return () => 0
-  // An unreadable stamp is the worst case there is, not the best, so it sorts to the far end.
-  return (iso) => {
-    const at = Date.parse(iso)
-    return Number.isNaN(at) ? 1 : (newest - at) / spread
-  }
-}
-
-export const ageInDays = (iso: string, now: number): number =>
-  Math.max(0, (now - Date.parse(iso)) / 86_400_000)
-
-/** How long ago, at whatever unit makes the number readable. */
-export function ageText(iso: string, now: number): string {
-  const days = ageInDays(iso, now)
-  if (days >= 1) return `${Math.round(days)}d ago`
-  const hours = days * 24
-  if (hours >= 1) return `${Math.round(hours)}h ago`
-  return `${Math.max(1, Math.round(hours * 60))}m ago`
-}
-
 export const SCORE_COLOR: maplibregl.ExpressionSpecification = [
   'interpolate', ['linear'], ['get', 'score'],
   35, '#64748b',
@@ -254,26 +193,6 @@ export const lineOpacity = (emphasis: number): number =>
  * The hit layer carries the same floor. A line nobody can see is not one anybody meant to click.
  */
 export const LINES_FROM = 11
-
-/**
- * A square of `size` metres centred on a point, as a ring of its four true corners.
- *
- * Every square this file draws -- coarse mask cells, source tiles -- is a square in EPSG:25833, and
- * a square in EPSG:25833 is not a rectangle in latitude and longitude. UTM grid convergence rotates
- * it away from north by up to 2.9 degrees at Brandenburg's western edge, so building the shape from
- * a centre and a half-width in degrees puts the corners 20 m out on a 1 km tile at 13 E and 35 m out
- * at 11.5 E. That is what made neighbouring squares overlap on one side and leave a gap on the
- * other: each was drawn as its own axis-aligned box, so their edges never met.
- *
- * Converting the corners instead makes adjacent squares share their corner coordinates exactly, so
- * they tile. The centre is round-tripped through the projection to recover it, which costs the 0.1 m
- * the exported coordinates were rounded to -- three orders below what was wrong before.
- */
-export function squareRing(lat: number, lon: number, size: number): [number, number][] {
-  const [e, n] = toUtm33(lat, lon)
-  const h = size / 2
-  return boxRing({ minE: e - h, minN: n - h, maxE: e + h, maxN: n + h })
-}
 
 /** A projected box as a ring of its four true corners. The only correct way to draw one. */
 export function boxRing(b: Box25833): [number, number][] {

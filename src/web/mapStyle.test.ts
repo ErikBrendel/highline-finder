@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   BLEND_STOPS,
-  SAME_VINTAGE_MS,
-  ageText,
-  squareRing,
-  vintageScale,
   MIX_MAX,
   basemapOpacity,
   basemapVisible,
@@ -13,7 +9,6 @@ import {
   stopAt,
 } from './mapStyle.js'
 import { SHADE_BASELINE, applyShading, makeOpaque, normaliseShade } from './shadeMath.js'
-import { toUtm33, toWgs84 } from '../shared/geo.js'
 
 const n = BLEND_STOPS.length
 
@@ -126,95 +121,6 @@ describe('line emphasis', () => {
     const width = (e: number) => at(lineWidth(e), 9)
     expect(width(0.5)).toBeGreaterThan(width(0))
     expect(width(0.5)).toBeLessThan(width(1))
-  })
-})
-
-describe('ageText', () => {
-  const now = Date.parse('2026-08-26T12:00:00Z')
-  const ago = (ms: number) => ageText(new Date(now - ms).toISOString(), now)
-
-  it('picks the unit that makes the number readable', () => {
-    expect(ago(4 * 86_400_000)).toBe('4d ago')
-    expect(ago(5 * 3_600_000)).toBe('5h ago')
-    expect(ago(90_000)).toBe('2m ago')
-  })
-
-  it('never reads as in the future, for a region written moments ago', () => {
-    expect(ago(-5000)).toBe('1m ago')
-  })
-})
-
-describe('squareRing', () => {
-  /** Distance between two drawn corners, back in the projection the square was defined in. */
-  const apart = (a: [number, number], b: [number, number]) => {
-    const [ae, an] = toUtm33(a[1], a[0])
-    const [be, bn] = toUtm33(b[1], b[0])
-    return Math.hypot(ae - be, an - bn)
-  }
-  // Western Brandenburg, where UTM convergence is worst and the old flat-earth box was 35 m out.
-  const centre = (e: number, n: number) => toWgs84(e, n)
-
-  it('makes neighbouring squares share an edge, so they tile', () => {
-    const w = centre(400500, 5820500)
-    const e = centre(401500, 5820500)
-    const [a, b] = [squareRing(w.lat, w.lon, 1000), squareRing(e.lat, e.lon, 1000)]
-    // Ring order is SW, SE, NE, NW: the west square's east edge is the east square's west edge.
-    expect(apart(a[1]!, b[0]!)).toBeLessThan(0.5)
-    expect(apart(a[2]!, b[3]!)).toBeLessThan(0.5)
-  })
-
-  it('is not axis-aligned in latitude and longitude', () => {
-    // Exactly the assumption the old code made. A projected square is rotated by the convergence
-    // angle, so its southern edge does not sit at one latitude.
-    const c = centre(400500, 5820500)
-    const ring = squareRing(c.lat, c.lon, 1000)
-    expect(Math.abs(ring[0]![1] - ring[1]![1])).toBeGreaterThan(1e-4)
-  })
-
-  it('keeps the size it was asked for', () => {
-    const c = centre(400500, 5820500)
-    const ring = squareRing(c.lat, c.lon, 1000)
-    expect(apart(ring[0]!, ring[1]!)).toBeCloseTo(1000, 0)
-    expect(apart(ring[1]!, ring[2]!)).toBeCloseTo(1000, 0)
-  })
-})
-
-describe('vintageScale', () => {
-  const at = (iso: string) => ({ generatedAt: iso }) as Parameters<typeof vintageScale>[0][number]
-  const day = (n: number) => new Date(Date.UTC(2026, 7, n)).toISOString()
-
-  it('is all fresh when every region is of one vintage', () => {
-    const scale = vintageScale([at(day(20)), at(day(20)), at(day(20))])
-    expect([day(20)].map(scale)).toEqual([0])
-  })
-
-  it('treats the minutes within a single run as one vintage', () => {
-    // Regions are stamped as each finishes, so they are never exactly equal. Fitting a scale to
-    // those seconds would paint whichever was searched first as the stale one.
-    const start = Date.parse(day(20))
-    const soon = new Date(start + SAME_VINTAGE_MS - 1000).toISOString()
-    const scale = vintageScale([at(day(20)), at(soon)])
-    expect(scale(day(20))).toBe(0)
-    expect(scale(soon)).toBe(0)
-  })
-
-  it('puts the newest at green and the oldest at amber, whatever the span', () => {
-    for (const span of [2, 400]) {
-      const old = day(20)
-      const fresh = new Date(Date.parse(old) + span * 86_400_000).toISOString()
-      const scale = vintageScale([at(old), at(fresh)])
-      expect(scale(fresh)).toBe(0)
-      expect(scale(old)).toBe(1)
-    }
-  })
-
-  it('places a middling region in between', () => {
-    const scale = vintageScale([at(day(10)), at(day(20)), at(day(30))])
-    expect(scale(day(20))).toBeCloseTo(0.5, 5)
-  })
-
-  it('sends an unreadable stamp to the stale end rather than the fresh one', () => {
-    expect(vintageScale([at(day(10)), at(day(30))])('not a date')).toBe(1)
   })
 })
 

@@ -27,7 +27,7 @@ import type { Aoi, Params } from '../shared/types.js'
  *
  * The cost is that a dataset can hold lines scored under rules the code no longer follows and
  * nothing will notice. What is left to notice it with is the vintage on every region, reported in
- * the run log and drawn in the map's region view.
+ * the run log.
  *
  * `FORMAT` is the one thing the fingerprint did that still has to be done, because it was doing two
  * jobs and only one of them was unwanted. It also guaranteed that a stored value was shaped the way
@@ -38,8 +38,8 @@ import type { Aoi, Params } from '../shared/types.js'
  */
 
 /**
- * The shape of the stored value. Bump when `AreaResult` in run.ts gains, loses or repurposes a
- * field; every region is then recomputed once, which is the point.
+ * The shape of the stored value. Bump when `AreaResult` in run.ts gains or repurposes a field;
+ * every region is then recomputed once, which is the point. Losing one needs no bump: nothing reads it.
  */
 const FORMAT = 2
 

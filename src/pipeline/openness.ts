@@ -215,20 +215,6 @@ export function scanAnchors(
 }
 
 /**
- * Packs an anchor's open sectors into a compact hex string: one hex digit per four sectors, least
- * significant bit first within each digit.
- */
-export function packSectors(open: Uint8Array): string {
-  let out = ''
-  for (let i = 0; i < open.length; i += 4) {
-    let nibble = 0
-    for (let b = 0; b < 4; b++) if (open[i + b]) nibble |= 1 << b
-    out += nibble.toString(16)
-  }
-  return out
-}
-
-/**
  * The anchors as flat numbers rather than objects.
  *
  * The pair search is a numeric kernel: it walks a billion candidate pairs on the biggest region and
@@ -236,10 +222,10 @@ export function packSectors(open: Uint8Array): string {
  * Reading those out of three hundred thousand scattered objects is a cache miss per pair, and
  * measured on that shape the same loop runs nine times faster over typed arrays.
  *
- * Only the four fields that loop reads are here. Ground height and drop depth stay on the `Anchor`,
- * where the debug dump reads them once -- putting them in the table would cost a third more memory
- * and, worse, push the four that are read apart in the cache line. Sharing the table with the
- * worker threads costs nothing extra: it is already the layout a SharedArrayBuffer wants.
+ * Only the four fields that loop reads are here. Ground height and drop depth stay on the `Anchor`:
+ * putting them in the table would cost a third more memory and, worse, push the four that are read
+ * apart in the cache line. Sharing the table with the worker threads costs nothing extra: it is
+ * already the layout a SharedArrayBuffer wants.
  */
 export interface AnchorTable {
   /** `ANCHOR_FIELDS` doubles per anchor, laid out by the `AT_*` offsets below. */

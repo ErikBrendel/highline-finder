@@ -2,20 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import maplibregl, { type Map as MlMap } from 'maplibre-gl'
 import type {
   Aoi,
-  AnchorDump,
   DatasetMeta,
   DrawnSpots,
-  MaskCells,
   Params,
-  Region,
-  TileUsage,
 } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
 import { utmBounds } from '../shared/geo.js'
 import { report } from './report.js'
 import {
-  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, DEBUG_COLORS, EMPHASIS_MS, LINES_FROM, SCORE_COLOR, SPAN_CAPS,
-  ageText, basemapOpacity, basemapVisible, boxRing, lineOpacity, lineWidth, squareRing, stopAt, vintageScale,
+  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, LINES_FROM, SCORE_COLOR, SPAN_CAPS,
+  basemapOpacity, basemapVisible, boxRing, lineOpacity, lineWidth, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
 import { spanGeometry, type CustomPoints, type LatLon } from './planPoints.js'
@@ -80,93 +76,6 @@ const SEARCHED_STATE: [[number, number], [number, number]] = [
   [14.83, 53.6],
 ]
 
-/** Sectors open in this anchor's mask, as compass bearings in degrees. */
-function openBearings(mask: string, sectorCount: number): number[] {
-  const out: number[] = []
-  for (let s = 0; s < sectorCount; s++) {
-    const nibble = parseInt(mask[s >> 2] ?? '0', 16)
-    if (nibble & (1 << (s & 3))) out.push(((s + 0.5) / sectorCount) * 360)
-  }
-  return out
-}
-
-/** Collapses a list of open bearings into compass ranges, wrapping past north. */
-function bearingRanges(bearings: number[], sectorCount: number): string {
-  if (!bearings.length) return 'none'
-  if (bearings.length === sectorCount) return 'all round'
-  const width = 360 / sectorCount
-  const groups: [number, number][] = []
-  for (const b of bearings) {
-    const last = groups[groups.length - 1]
-    if (last && Math.abs(b - last[1]) < width * 1.5) last[1] = b
-    else groups.push([b, b])
-  }
-  // A run touching both ends of the circle is one range through north.
-  if (groups.length > 1) {
-    const first = groups[0]!
-    const last = groups[groups.length - 1]!
-    if (first[0] < width && last[1] > 360 - width * 1.5) {
-      groups.pop()
-      first[0] = last[0]
-      groups[0] = [last[0], first[1]]
-    }
-  }
-  return groups.map(([a, b]) => `${a.toFixed(0)}–${b.toFixed(0)}°`).join(', ')
-}
-
-/**
- * Open sectors of one anchor, drawn as wedges radiating from it.
- *
- * Contiguous open sectors are merged into a single wedge rather than drawn individually, so a
- * 20-sector arc reads as one lobe of openness instead of 20 slivers -- which is the thing worth
- * seeing, since openness is usually a couple of broad lobes with blocked ground between them.
- */
-function sectorWedges(
-  lat: number,
-  lon: number,
-  mask: string,
-  sectorCount: number,
-  metres: number,
-): GeoJSON.FeatureCollection {
-  const open = (s: number) =>
-    ((parseInt(mask[((s % sectorCount) + sectorCount) % sectorCount >> 2] ?? '0', 16) >>
-      (((s % sectorCount) + sectorCount) % sectorCount & 3)) &
-      1) === 1
-
-  // One degree of latitude is ~111.32 km; longitude shrinks with the cosine of latitude.
-  const dLat = metres / 111320
-  const dLon = metres / (111320 * Math.cos((lat * Math.PI) / 180))
-  const edge = (bearingDeg: number): [number, number] => {
-    const r = (bearingDeg * Math.PI) / 180
-    return [lon + Math.sin(r) * dLon, lat + Math.cos(r) * dLat]
-  }
-
-  const runs: [number, number][] = []
-  for (let s = 0; s < sectorCount; s++) {
-    if (!open(s) || open(s - 1)) continue
-    let end = s
-    while (end - s < sectorCount && open(end + 1)) end++
-    runs.push([s, end])
-  }
-  // Open in every direction: no run has a closed sector before it, so emit the full disc.
-  if (!runs.length && open(0)) runs.push([0, sectorCount - 1])
-
-  const width = 360 / sectorCount
-  return {
-    type: 'FeatureCollection',
-    features: runs.map(([from, to]) => {
-      const ring: [number, number][] = [[lon, lat]]
-      for (let s = from; s <= to + 1; s++) ring.push(edge(s * width))
-      ring.push([lon, lat])
-      return {
-        type: 'Feature',
-        properties: {},
-        geometry: { type: 'Polygon', coordinates: [ring] },
-      }
-    }),
-  }
-}
-
 /**
  * Hotspots as a heatmap rather than circles: the question at this zoom is "where is there
  * anything", and overlapping soft blobs answer it where hundreds of discrete dots would just read
@@ -189,112 +98,6 @@ function hotspotsGeoJson(h: DrawnSpots | null): GeoJSON.FeatureCollection {
 /** The rectangles a roof could be anchored in, as outlines. Plain boxes, not a region's geometry. */
 function urbanRings(areas: Aoi[]): [number, number][][] {
   return areas.map((a) => boxRing(utmBounds(a)))
-}
-
-/**
- * What each region actually searched, as outlines.
- *
- * Not the areas of interest as written down. An area of interest is a latitude/longitude rectangle,
- * but the search confines anchors to its EPSG:25833 bounding box, which is a slightly larger and
- * differently shaped patch of ground -- so drawing the rectangle drew something nobody looked at.
- * A chunk is answerable for its own square, which it already carries.
- */
-function searchedRings(regions: Region[]): [number, number][][] {
-  return regions.flatMap((r) =>
-    r.owns25833 ? [boxRing(r.owns25833)] : r.aois.map((a) => boxRing(utmBounds(a))),
-  )
-}
-
-/** Cells a tile is judged out of, which is fixed rather than however many were measured. */
-const maskDenominator = (m: MaskCells) => (m.res / m.sourceRes) ** 2
-
-/**
- * The coarse pre-pass as squares, so the ground skipped before any full-resolution fetch is visible.
- *
- * Cells carry a centre and the run's cell size rather than corners; the square is built here because
- * one number per cell is a great deal less to ship than four coordinate pairs.
- */
-function maskGeoJson(m: MaskCells | null): GeoJSON.FeatureCollection {
-  if (!m) return { type: 'FeatureCollection', features: [] }
-  const total = maskDenominator(m)
-  return {
-    type: 'FeatureCollection',
-    features: m.lat.map((lat, i) => ({
-      type: 'Feature',
-      properties: { share: m.passing[i]! / total },
-      geometry: { type: 'Polygon', coordinates: [squareRing(lat, m.lon[i]!, m.res)] },
-    })),
-  }
-}
-
-/**
- * Source tiles as squares, carrying what was fetched for each and what it yielded.
- *
- * The honest counterpart to the coarse mask: the mask shows what the pre-pass concluded at 16 m,
- * this shows what could actually be acted on, since the data arrives in 1 km tiles.
- */
-/** Which per-tile question the squares are answering. */
-export type TileLayer = 'terrain' | 'surface' | 'buildings' | 'roads'
-
-function tilesGeoJson(t: TileUsage | null, layer: TileLayer): GeoJSON.FeatureCollection {
-  if (!t) return { type: 'FeatureCollection', features: [] }
-  return {
-    type: 'FeatureCollection',
-    features: t.lat.map((lat, i) => ({
-      type: 'Feature',
-      properties: {
-        fetched: (layer === 'surface' ? t.surface[i] : t.terrain[i]) ? 1 : 0,
-        anchors: t.anchors[i]!,
-        roofCells: t.roofCells?.[i] ?? 0,
-        roadKills: t.roadKills?.[i] ?? 0,
-        layer,
-      },
-      geometry: { type: 'Polygon', coordinates: [squareRing(lat, t.lon[i]!, t.size)] },
-    })),
-  }
-}
-
-/**
- * Each region's rasterised box, carrying how old its results are.
- *
- * The one debug view that needs no extra file: vintage is already in candidates.json, because a run
- * can be told to recompute one area and keep the rest. Drawn because that is otherwise invisible --
- * a line from a region marked stale was scored under rules the rest of the file no longer follows,
- * and once the run is cut into fixed chunks rather than areas of interest this becomes the map of
- * what has been covered and when.
- */
-function regionsGeoJson(regions: Region[] | null): GeoJSON.FeatureCollection {
-  if (!regions) return { type: 'FeatureCollection', features: [] }
-  const staleness = vintageScale(regions)
-  return {
-    type: 'FeatureCollection',
-    features: regions.map((r) => {
-      // What it owns, not what it loaded: neighbouring chunks overlap by a kilometre in the second
-      // and tile exactly in the first, so drawing the load would show a coverage map that lies.
-      return {
-        type: 'Feature',
-        properties: { stale: staleness(r.generatedAt) },
-        geometry: { type: 'Polygon', coordinates: [boxRing(r.owns25833 ?? r.bbox25833)] },
-      }
-    }),
-  }
-}
-
-function anchorPointsGeoJson(dump: AnchorDump | null): GeoJSON.FeatureCollection {
-  if (!dump) return { type: 'FeatureCollection', features: [] }
-  return {
-    type: 'FeatureCollection',
-    features: dump.lat.map((lat, i) => ({
-      type: 'Feature',
-      properties: {
-        ground: dump.ground[i]!,
-        drop: dump.drop[i]!,
-        open: dump.open[i]!,
-        openCount: openBearings(dump.open[i]!, dump.sectorCount).length,
-      },
-      geometry: { type: 'Point', coordinates: [dump.lon[i]!, lat] },
-    })),
-  }
 }
 
 /**
@@ -465,16 +268,11 @@ interface Props {
   /** Whether the planned line's panel is open, which is what a tap on bare map closes first. */
   open: boolean
   basemapMix: number
-  anchorDump: AnchorDump | null
   hotspots: DrawnSpots | null
-  mask: MaskCells | null
-  tiles: TileUsage | null
-  tileLayer: TileLayer
-  /** The regions whose vintage to draw, or null when that view is off. */
-  regions: Region[] | null
-  /** Whether to outline the ground that was searched. */
-  showAreas: boolean
-  /** Whether to outline the ground a roof counted in. Follows the urban filter, not a switch. */
+  /**
+   * Whether to outline the ground a roof counted in. It is the answer to "why are there no urban
+   * lines here", so it follows the urban filter rather than a switch of its own.
+   */
   showUrban: boolean
   /** south, west, north, east from the URL; falls back to fitting every AOI. */
   initialBbox: [number, number, number, number] | null
@@ -514,13 +312,7 @@ export function MapView({
   emphasiseLines,
   open,
   basemapMix,
-  anchorDump,
   hotspots,
-  mask,
-  tiles,
-  tileLayer,
-  regions,
-  showAreas,
   showUrban,
   initialBbox,
   fix,
@@ -554,15 +346,7 @@ export function MapView({
   placingRef.current = { placing, onPlace }
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<MlMap | null>(null)
-  const popup = useRef<maplibregl.Popup | null>(null)
-  // Read inside map event handlers, which are registered once and outlive any single render.
-  const sectorCount = useRef(64)
-  const anchorRange = useRef<[number, number]>([0, 1.5])
-  // How far the hover wedges reach; the scan's own near-field probe distance.
-  const wedgeMetres = useRef(40)
-  const dropRadius = useRef(25)
   const anchorMarkers = useRef<Partial<Record<'a' | 'b', maplibregl.Marker>>>({})
-  const regionMarkers = useRef<maplibregl.Marker[]>([])
   const dragging = useRef<'a' | 'b' | null>(null)
   const onMoveAnchorRef = useRef(onMoveAnchor)
   onMoveAnchorRef.current = onMoveAnchor
@@ -694,105 +478,6 @@ export function MapView({
       const overlays = [installLoadingOverlay(m), installProbeOverlay(m), installHoverMarker(m)]
       removeOverlay.current = () => overlays.forEach((off) => off())
 
-      m.addSource('tiles', { type: 'geojson', data: tilesGeoJson(null, 'terrain') })
-      m.addLayer({
-        id: 'tiles',
-        type: 'fill',
-        source: 'tiles',
-        paint: {
-          /**
-           * One expression for all four views, because the squares and their geometry are the same
-           * question asked four ways and a second source would only drift from the first.
-           *
-           *   terrain / surface -- green where the fetch paid off, amber where it bought nothing
-           *     (the filter too loose), dark where it was skipped (dark beside green: too tight)
-           *   buildings -- grey where roofs stand on ground the search loaded, red where they
-           *     stand on ground it never looked at, which is the pre-pass judging on bare earth
-           *   roads -- heat by how many lines died to a crossing here
-           */
-          'fill-color': [
-            'case',
-            ['==', ['get', 'layer'], 'buildings'], [
-              'case',
-              ['==', ['get', 'roofCells'], 0], DEBUG_COLORS.skipped,
-              ['==', ['get', 'fetched'], 0], DEBUG_COLORS.roofsMissed,
-              DEBUG_COLORS.roofs,
-            ],
-            ['==', ['get', 'layer'], 'roads'], [
-              'case',
-              ['==', ['get', 'roadKills'], 0], DEBUG_COLORS.skipped,
-              ['interpolate', ['linear'], ['get', 'roadKills'],
-                1, DEBUG_COLORS.killsFew,
-                500, DEBUG_COLORS.killsMany,
-              ],
-            ],
-            ['==', ['get', 'fetched'], 0], DEBUG_COLORS.skipped,
-            ['==', ['get', 'anchors'], 0], DEBUG_COLORS.barren,
-            DEBUG_COLORS.productive,
-          ],
-          'fill-opacity': [
-            'case',
-            ['==', ['get', 'layer'], 'buildings'], ['case', ['==', ['get', 'roofCells'], 0], 0.35, 0.5],
-            ['==', ['get', 'layer'], 'roads'], ['case', ['==', ['get', 'roadKills'], 0], 0.35, 0.65],
-            ['==', ['get', 'fetched'], 0], 0.55,
-            0.22,
-          ],
-        },
-      })
-      m.addLayer({
-        id: 'tilesEdge',
-        type: 'line',
-        source: 'tiles',
-        paint: { 'line-color': '#8b93a3', 'line-width': 0.6, 'line-opacity': 0 },
-      })
-
-      m.addSource('mask', { type: 'geojson', data: maskGeoJson(null) })
-      m.addLayer({
-        id: 'mask',
-        type: 'fill',
-        source: 'mask',
-        paint: {
-          // Excluded tiles are greyed out; tiles that passed but only just keep a faint tint, so
-          // it is obvious how much slack the threshold actually has where it matters.
-          'fill-color': ['case', ['<', ['get', 'share'], ['literal', 0]], '#0b1220', '#38bdf8'],
-          'fill-opacity': 0,
-        },
-      })
-      m.addLayer({
-        id: 'maskEdge',
-        type: 'line',
-        source: 'mask',
-        paint: { 'line-color': '#0b1220', 'line-width': 0.4, 'line-opacity': 0 },
-      })
-
-      m.addSource('regions', { type: 'geojson', data: regionsGeoJson(null) })
-      m.addLayer({
-        id: 'regions',
-        type: 'fill',
-        source: 'regions',
-        paint: {
-          // Green for the newest region in the dataset, amber for the oldest, and green
-          // throughout when they are all of one vintage. Relative because age is the whole signal
-          // and it only means anything next to the other regions -- see regionCache.ts.
-          'fill-color': [
-            'interpolate', ['linear'], ['get', 'stale'],
-            0, DEBUG_COLORS.fresh,
-            1, DEBUG_COLORS.aged,
-          ],
-          'fill-opacity': 0,
-        },
-      })
-      m.addLayer({
-        id: 'regionsEdge',
-        type: 'line',
-        source: 'regions',
-        paint: {
-          'line-color': '#e2e8f0',
-          'line-width': 1.5,
-          'line-opacity': 0,
-        },
-      })
-
       m.addSource('hotspots', { type: 'geojson', data: hotspotsGeoJson(null) })
       m.addLayer({
         id: 'hotspots',
@@ -881,64 +566,16 @@ export function MapView({
         })
         .catch((e: unknown) => report('loading boundaries.json', e))
 
-      m.addSource('aoi', { type: 'geojson', data: emptyCollection })
-      m.addLayer({
-        id: 'aoi',
-        type: 'line',
-        source: 'aoi',
-        paint: {
-          'line-color': '#38bdf8',
-          'line-width': 2.5,
-          'line-dasharray': [3, 2],
-          'line-opacity': 0,
-        },
-      })
-
       m.addSource('urban', { type: 'geojson', data: emptyCollection })
       m.addLayer({
         id: 'urban',
         type: 'line',
         source: 'urban',
-        // Amber against the blue of the searched areas, and a longer dash: the two overlap by
-        // definition, so they have to be told apart where they do.
         paint: {
           'line-color': '#f59e0b',
           'line-width': 2.5,
           'line-dasharray': [6, 3],
           'line-opacity': 0,
-        },
-      })
-
-      m.addSource('anchorWedge', { type: 'geojson', data: emptyCollection })
-      m.addLayer({
-        id: 'anchorWedgeFill',
-        type: 'fill',
-        source: 'anchorWedge',
-        paint: { 'fill-color': '#38bdf8', 'fill-opacity': 0.22 },
-      })
-      m.addLayer({
-        id: 'anchorWedgeEdge',
-        type: 'line',
-        source: 'anchorWedge',
-        paint: { 'line-color': '#38bdf8', 'line-width': 1, 'line-opacity': 0.8 },
-      })
-
-      m.addSource('anchorDump', { type: 'geojson', data: anchorPointsGeoJson(null) })
-      m.addLayer({
-        id: 'anchorDump',
-        type: 'circle',
-        source: 'anchorDump',
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.5, 16, 2.5, 19, 5],
-          // How many directions a line could actually leave in: the whole point of the scan.
-          'circle-color': [
-            'interpolate', ['linear'], ['get', 'openCount'],
-            1, '#7c3aed',
-            16, '#2563eb',
-            32, '#0891b2',
-            48, '#10b981',
-          ],
-          'circle-opacity': 0.75,
         },
       })
 
@@ -1126,39 +763,6 @@ export function MapView({
       m.on('mouseenter', 'lines-hit', () => { m.getCanvas().style.cursor = 'pointer' })
       m.on('mouseleave', 'lines-hit', () => { m.getCanvas().style.cursor = '' })
 
-      popup.current = new maplibregl.Popup({
-        closeButton: false,
-        closeOnClick: false,
-        className: 'anchor-popup',
-        offset: 8,
-      })
-      m.on('mousemove', 'anchorDump', (e) => {
-        const f = e.features?.[0]
-        if (!f || !popup.current) return
-        const wedgeSrc = m.getSource('anchorWedge') as maplibregl.GeoJSONSource | undefined
-        const { ground, drop, open, openCount } = f.properties as {
-          ground: number; drop: number; open: string; openCount: number
-        }
-        const [lon, lat] = (f.geometry as GeoJSON.Point).coordinates as [number, number]
-        popup.current
-          .setLngLat(e.lngLat)
-          .setHTML(
-            `<b>anchor</b><br>${lat.toFixed(6)}, ${lon.toFixed(6)}<br>` +
-              `ground ${ground.toFixed(1)} m<br>` +
-              `rig ${(ground + anchorRange.current[0]).toFixed(1)}–${(ground + anchorRange.current[1]).toFixed(1)} m<br>` +
-              `drops <b>${drop.toFixed(1)} m</b> within ${dropRadius.current} m<br>` +
-              `${openCount}/${sectorCount.current} sectors open<br>` +
-              `<span class="dirs">${bearingRanges(openBearings(open, sectorCount.current), sectorCount.current)}</span>`,
-          )
-          .addTo(m)
-        wedgeSrc?.setData(sectorWedges(lat, lon, open, sectorCount.current, wedgeMetres.current))
-      })
-      m.on('mouseleave', 'anchorDump', () => {
-        popup.current?.remove()
-        const wedgeSrc = m.getSource('anchorWedge') as maplibregl.GeoJSONSource | undefined
-        wedgeSrc?.setData(emptyCollection)
-      })
-
       setReady(true)
       // Publish the opening view, so the URL is shareable before the user touches anything.
       const b = m.getBounds()
@@ -1171,7 +775,6 @@ export function MapView({
       sizing.disconnect()
       removeOverlay.current?.()
       removeOverlay.current = null
-      popup.current?.remove()
       Object.values(anchorMarkers.current).forEach((mk) => mk?.remove())
       anchorMarkers.current = {}
       m.remove()
@@ -1184,7 +787,7 @@ export function MapView({
   }, [])
 
   /**
-   * The searched outlines, once there is a dataset to draw them from.
+   * The urban outlines, once there is a dataset to draw them from.
    *
    * Also the moment the camera settles: with no view in the link the map opened on the whole state,
    * and the AOIs are the first thing that can improve on that. Only while the user has not moved --
@@ -1193,9 +796,6 @@ export function MapView({
   useEffect(() => {
     const m = map.current
     if (!m || !ready || !meta) return
-    ;(m.getSource('aoi') as maplibregl.GeoJSONSource | undefined)?.setData(
-      rings(searchedRings(meta.regions)),
-    )
     ;(m.getSource('urban') as maplibregl.GeoJSONSource | undefined)?.setData(
       rings(urbanRings(meta.urbanAreas)),
     )
@@ -1261,82 +861,8 @@ export function MapView({
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
-    const src = m.getSource('tiles') as maplibregl.GeoJSONSource | undefined
-    src?.setData(tilesGeoJson(tiles, tileLayer))
-    m.setPaintProperty('tilesEdge', 'line-opacity', tiles ? 0.4 : 0)
-  }, [tiles, tileLayer, ready])
-
-  useEffect(() => {
-    const m = map.current
-    if (!m || !ready) return
-    const src = m.getSource('mask') as maplibregl.GeoJSONSource | undefined
-    src?.setData(maskGeoJson(mask))
-    // The threshold the tile was actually judged against, so the boundary on the map is the
-    // boundary the pipeline drew rather than a nearby-looking one.
-    const t = mask?.minCoverage ?? 0
-    m.setPaintProperty('mask', 'fill-color', [
-      'case', ['<', ['get', 'share'], t], DEBUG_COLORS.maskBelow, DEBUG_COLORS.maskAbove,
-    ])
-    // Fading out by four times the threshold rather than by a share of the tile: what is worth
-    // seeing is which kept tiles only just cleared it, and at a 1 % threshold everything above a
-    // few per cent is equally safe.
-    m.setPaintProperty('mask', 'fill-opacity', mask
-      ? ['case',
-          ['<', ['get', 'share'], t], 0.62,
-          ['interpolate', ['linear'], ['get', 'share'], t, 0.16, t * 4, 0]]
-      : 0)
-    m.setPaintProperty('maskEdge', 'line-opacity', mask ? 0.35 : 0)
-  }, [mask, ready])
-
-  useEffect(() => {
-    const m = map.current
-    if (!m || !ready) return
-    m.setPaintProperty('aoi', 'line-opacity', showAreas ? 0.9 : 0)
     m.setPaintProperty('urban', 'line-opacity', showUrban ? 0.9 : 0)
-  }, [showAreas, showUrban, ready])
-
-  /**
-   * The region boxes, with a stamp on each saying when it was last computed.
-   *
-   * The stamps are DOM markers rather than a symbol layer, for the same reason the anchor labels
-   * are: text in a layer needs a `glyphs` source in the style, and there are at most a handful of
-   * these. Rebuilt wholesale whenever the view changes, since a handful is not worth diffing.
-   */
-  useEffect(() => {
-    const m = map.current
-    if (!m || !ready) return
-    const src = m.getSource('regions') as maplibregl.GeoJSONSource | undefined
-    src?.setData(regionsGeoJson(regions))
-    m.setPaintProperty('regions', 'fill-opacity', regions ? 0.18 : 0)
-    m.setPaintProperty('regionsEdge', 'line-opacity', regions ? 0.8 : 0)
-
-    for (const marker of regionMarkers.current) marker.remove()
-    regionMarkers.current = (regions ?? []).map((r) => {
-      const node = document.createElement('div')
-      node.className = 'chunkstamp'
-      node.textContent = `${r.generatedAt.slice(0, 10)} · ${ageText(r.generatedAt, Date.now())}`
-      const { minE, minN, maxE, maxN } = r.bbox25833
-      const { lat, lon } = toWgs84((minE + maxE) / 2, (minN + maxN) / 2)
-      return new maplibregl.Marker({ element: node }).setLngLat([lon, lat]).addTo(m)
-    })
-  }, [regions, ready])
-
-  useEffect(() => {
-    const m = map.current
-    if (!m || !ready) return
-    if (anchorDump) {
-      sectorCount.current = anchorDump.sectorCount
-      anchorRange.current = [anchorDump.aFrameMin, anchorDump.aFrameMax]
-      wedgeMetres.current = anchorDump.nearProbeLength
-      dropRadius.current = anchorDump.dropSearchRadius
-    } else {
-      popup.current?.remove()
-      const wedgeSrc = m.getSource('anchorWedge') as maplibregl.GeoJSONSource | undefined
-      wedgeSrc?.setData(emptyCollection)
-    }
-    const src = m.getSource('anchorDump') as maplibregl.GeoJSONSource | undefined
-    src?.setData(anchorPointsGeoJson(anchorDump))
-  }, [anchorDump, ready])
+  }, [showUrban, ready])
 
   useEffect(() => {
     const m = map.current

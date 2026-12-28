@@ -147,8 +147,8 @@ function clearsTerrain(
 /**
  * What a pair of positions turned out to be: a candidate, or the reason it was not one.
  *
- * The reason is reported rather than discarded because the pipeline draws where lines are dying and
- * to what. A filter whose cost is invisible is a filter nobody can tune, and the clearance ladder
+ * The reason is reported rather than discarded because the run log counts what lines are
+ * dying of. A filter whose cost is invisible is a filter nobody can tune, and the clearance ladder
  * over traffic is a stack of judgement calls waiting for that evidence.
  */
 export interface Evaluated {
@@ -156,15 +156,12 @@ export interface Evaluated {
   /** The terrain the line was judged on. Never stored; see Candidate.profile. */
   profile: StoredProfile | null
   reject: Reject | 'geometry' | 'length' | 'offlevel' | 'terrain' | null
-  /** Where the failure is, when it has a place: the crossing, for a line that passes too low. */
-  at: Pos | null
 }
 
-const failed = (reject: Evaluated['reject'], at: Pos | null = null): Evaluated => ({
+const failed = (reject: Evaluated['reject']): Evaluated => ({
   line: null,
   profile: null,
   reject,
-  at,
 })
 
 export interface FindResult {
@@ -175,10 +172,8 @@ export interface FindResult {
   pairsLevelEnough: number
   pairsFeasible: number
   candidatesAfterDedup: number
-  /** How many pairs each hard constraint rejected, and where the road ones were. */
+  /** How many pairs each hard constraint rejected. */
   rejects: Record<string, number>
-  /** Positions of lines killed by a road crossing, so the map can show which roads are doing it. */
-  roadKills: Pos[]
 }
 
 /**
@@ -342,12 +337,6 @@ export function evaluateLine(
     scored = rescoreAtSag(provisional, p.sagRatio, p)
   }
   phaseDone('canopy metrics and score', tScore)
-  if (reject === 'crossing' && m) {
-    // Where on the span the road is, which is what puts a dot on the map for it.
-    const worst = crossings?.[m.worstCrossing]
-    const t = worst ? worst.d / roundedLength : 0
-    return failed(reject, worst ? { e: a.e + dE * t, n: a.n + dN * t } : null)
-  }
   if (reject) return failed(reject)
 
   /**
@@ -365,7 +354,7 @@ export function evaluateLine(
   // candidates.json, and the viewer rebuilds the one line it opens from the elevation service
   // instead. Returned beside the candidate so a test can look at the terrain a line was judged on.
   const { profile, ...bare } = scored
-  return { line: bare, profile: profile ?? null, reject: null, at: null }
+  return { line: bare, profile: profile ?? null, reject: null }
 }
 
 export interface TerrainPairs {
@@ -547,7 +536,6 @@ export interface Scored {
   /** How many were feasible, which is more than `feasible` holds after `distinctOnly`. */
   found: number
   rejects: Record<string, number>
-  roadKills: Pos[]
 }
 
 /**
@@ -564,21 +552,19 @@ export function scorePairs(
 ): Scored {
   const feasible: Candidate[] = []
   const rejects: Record<string, number> = {}
-  const roadKills: Pos[] = []
   for (const [a, b] of pairs) {
-    const { line: c, reject, at } = evaluateLine(a, b, ground, surface, p, scene, true)
+    const { line: c, reject } = evaluateLine(a, b, ground, surface, p, scene, true)
     if (!c) {
       if (reject) rejects[reject] = (rejects[reject] ?? 0) + 1
-      if (at) roadKills.push(at)
       continue
     }
     feasible.push(c)
   }
-  return { feasible, found: feasible.length, rejects, roadKills }
+  return { feasible, found: feasible.length, rejects }
 }
 
 /**
- * A chunk's result without its near-duplicates and road kills, for searches too big to pool whole:
+ * A chunk's result without its near-duplicates, for searches too big to pool whole:
  * a quarry has 7 million feasible lines in one 8 km chunk, and 35,000 distinct ones.
  *
  * Not exactly what deduping the union gives: a line dropped here for a better one can have been the
@@ -587,7 +573,7 @@ export function scorePairs(
  * within 100 m of one found the exact way, and the best 50 within 25 m.
  */
 export function distinctOnly(scored: Scored, radius: number): Scored {
-  return { ...scored, feasible: dedupe(scored.feasible, radius), roadKills: [] }
+  return { ...scored, feasible: dedupe(scored.feasible, radius) }
 }
 
 /**
@@ -683,12 +669,10 @@ function evaluatePairs(
 export function poolScored(parts: Scored[], found: TerrainPairs, p: Params): FindResult {
   const feasible: Candidate[] = []
   const rejects: Record<string, number> = {}
-  const roadKills: Pos[] = []
   let pairsFeasible = 0
   for (const part of parts) {
     pairsFeasible += part.found
     for (const c of part.feasible) feasible.push(c)
-    for (const at of part.roadKills) roadKills.push(at)
     for (const [why, n] of Object.entries(part.rejects)) rejects[why] = (rejects[why] ?? 0) + n
   }
 
@@ -703,7 +687,6 @@ export function poolScored(parts: Scored[], found: TerrainPairs, p: Params): Fin
     pairsFeasible,
     candidatesAfterDedup: candidates.length,
     rejects,
-    roadKills,
   }
 }
 

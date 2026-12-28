@@ -1,7 +1,5 @@
-import { createWriteStream } from 'node:fs'
-import { once } from 'node:events'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { tilesForBounds, toWgs84 } from '../shared/geo.js'
+import { tilesForBounds } from '../shared/geo.js'
 import { corridorTiles, loadProduct } from './raster.js'
 import { raiseOntoBuildings, tileBuildings } from './buildings.js'
 import { loadRoads } from './roads.js'
@@ -10,13 +8,10 @@ import { readRegion, writeRegion } from './regionCache.js'
 import {
   dropField,
   loadCoarse,
-  cellsPerSourceTile,
-  TILE_M,
-  tilePasses,
   tilesWithRoofAnchors,
   tilesWorthLoading,
 } from './coarse.js'
-import { packAnchors, packSectors, scanAnchors } from './openness.js'
+import { packAnchors, scanAnchors } from './openness.js'
 import { dedupe, endpointsOf, locate, pairsOf, thinCrossings } from './lines.js'
 import { shipped } from './shipped.js'
 
@@ -29,8 +24,7 @@ import { shipped } from './shipped.js'
 const ceilOver = (of: Candidate[], pick: (c: Candidate) => number, floor: number) =>
   Math.ceil(of.reduce((m, c) => Math.max(m, pick(c)), floor))
 import { HOTSPOT_RADIUS, hotspotArrays } from './hotspots.js'
-import type { Grid, Pos } from '../shared/grid.js'
-import type { Anchor } from './openness.js'
+import type { Grid } from '../shared/grid.js'
 import { DEFAULT_AOIS, DEFAULT_CHUNKS, DEFAULT_PARAMS, URBAN_AREAS } from './params.js'
 import { boxOf, contains, recomputes, workAreas, type WorkArea } from './regions.js'
 import { chunkArea, parseChunk } from './chunks.js'
@@ -41,15 +35,12 @@ import { enablePhases } from '../shared/phases.js'
 import { LINE_KINDS, byKind } from '../shared/types.js'
 import type {
   Aoi,
-  AnchorDump,
   ByKind,
   Candidate,
   Dataset,
   Hotspots,
-  MaskCells,
   Params,
   Region,
-  TileUsage,
 } from '../shared/types.js'
 
 /**
@@ -81,10 +72,7 @@ import type {
 
 const OUT = new URL('../web/public/candidates.json', import.meta.url).pathname
 const META_OUT = new URL('../web/public/meta.json', import.meta.url).pathname
-const ANCHORS_OUT = new URL('../web/public/anchors.json', import.meta.url).pathname
 const HOTSPOTS_OUT = new URL('../web/public/hotspots.json', import.meta.url).pathname
-const MASK_OUT = new URL('../web/public/mask.json', import.meta.url).pathname
-const TILES_OUT = new URL('../web/public/tiles.json', import.meta.url).pathname
 
 /**
  * Everything one region contributes, in a form that survives a round trip through JSON.
@@ -99,12 +87,6 @@ const TILES_OUT = new URL('../web/public/tiles.json', import.meta.url).pathname
  */
 interface AreaResult {
   region: Region
-  /** The coarse pre-pass, aggregated for the map overlay. */
-  mask: MaskCells
-  /** What was actually fetched per source tile, and what it yielded. */
-  tiles: TileUsage
-  /** Anchors inside the AOIs, already in the shape the debug dump wants. */
-  anchors: { lat: number[]; lon: number[]; ground: number[]; drop: number[]; open: string[] }
   candidates: Candidate[]
   improved: number
   totalGain: number
@@ -117,121 +99,7 @@ interface AreaResult {
   }
 }
 
-/** Rounded to a metre-ish, which is all any coordinate in an exported file needs. */
-const r6 = (v: number) => Math.round(v * 1e6) / 1e6
-
-const kmTile = (e: number, n: number) => `${Math.floor(e / 1000)}_${Math.floor(n / 1000)}`
-
-function countPerTile(points: Iterable<Pos>): Map<string, number> {
-  const out = new Map<string, number>()
-  for (const at of points) {
-    const key = kmTile(at.e, at.n)
-    out.set(key, (out.get(key) ?? 0) + 1)
-  }
-  return out
-}
-
-/** What each source tile was fetched for and what it yielded, for the coverage overlay. */
-function tileUsage(
-  allTiles: string[],
-  anchors: Anchor[],
-  roadKills: Pos[],
-  terrainWanted: Set<string> | null,
-  surfaceWanted: Set<string>,
-  roofCells: Map<string, number>,
-): TileUsage {
-  const perAnchor = countPerTile(anchors)
-  const perKill = countPerTile(roadKills)
-  const tiles: TileUsage = {
-    size: 1000,
-    lat: [], lon: [], terrain: [], surface: [], anchors: [], roofCells: [], roadKills: [],
-  }
-  for (const id of allTiles) {
-    const [e, n] = id.slice(2).split('-').map(Number) as [number, number]
-    const { lat, lon } = toWgs84(e * 1000 + 500, n * 1000 + 500)
-    tiles.lat.push(r6(lat))
-    tiles.lon.push(r6(lon))
-    tiles.terrain.push(!terrainWanted || terrainWanted.has(id))
-    tiles.surface.push(surfaceWanted.has(id))
-    tiles.anchors.push(perAnchor.get(`${e}_${n}`) ?? 0)
-    tiles.roofCells.push(roofCells.get(id) ?? 0)
-    tiles.roadKills.push(perKill.get(`${e}_${n}`) ?? 0)
-  }
-  return tiles
-}
-
-/** The anchors as the debug layer wants them: parallel arrays, rounded, sectors packed to hex. */
-function dumpAnchors(anchors: Anchor[]): AreaResult['anchors'] {
-  const dump: AreaResult['anchors'] = { lat: [], lon: [], ground: [], drop: [], open: [] }
-  for (const a of anchors) {
-    const { lat, lon } = toWgs84(a.e, a.n)
-    dump.lat.push(r6(lat))
-    dump.lon.push(r6(lon))
-    dump.ground.push(Math.round(a.ground * 10) / 10)
-    dump.drop.push(Math.round(a.dropDepth * 10) / 10)
-    dump.open.push(packSectors(a.open))
-  }
-  return dump
-}
-
-function exportMask(drop: Grid, p: Params): MaskCells {
-  const out: MaskCells = {
-    res: TILE_M,
-    sourceRes: p.maskRes,
-    minDrop: p.maskMinDrop,
-    minCoverage: p.maskMinCoverage,
-    lat: [],
-    lon: [],
-    passing: [],
-  }
-  for (const t of tilePasses(drop, p.maskMinDrop)) {
-    const { lat, lon } = toWgs84(t.e, t.n)
-    out.lat.push(r6(lat))
-    out.lon.push(r6(lon))
-    out.passing.push(t.passing)
-  }
-  return out
-}
-
 const pctOf = (n: number, d: number) => (d ? `${((n / d) * 100).toFixed(1)}%` : 'n/a')
-
-/**
- * Writes the anchor dump a column at a time rather than as one enormous string.
- *
- * It is the largest output by a wide margin -- 57 MB for the 1.2 million anchors of a 3,520 km2
- * block, which extrapolates to around 496 MB for Brandenburg. `JSON.stringify` would have to build
- * that as a single JavaScript string, and V8 will not make one much past 537 MB, so the obvious
- * implementation fails at the end of the longest run rather than the start of a short one. Written
- * in pieces there is no such ceiling: nothing larger than a few thousand values exists at once.
- *
- * The shape is columnar, which is what makes this easy -- a header of scalars and five arrays, each
- * of which can be emitted in slices without ever holding the whole file.
- */
-async function writeAnchorDump(path: string, dump: AnchorDump): Promise<number> {
-  const { lat, lon, ground, drop, open, ...scalars } = dump
-  const out = createWriteStream(path)
-  let length = 0
-  const put = async (text: string) => {
-    length += text.length
-    // Backpressure matters here and nowhere else in this file: the columns are written far faster
-    // than a disk accepts them, and ignoring it buffers the whole file in memory again.
-    if (!out.write(text)) await once(out, 'drain')
-  }
-
-  await put(`{${Object.entries(scalars).map(([k, v]) => `${JSON.stringify(k)}:${v}`).join(',')}`)
-  for (const [name, column] of Object.entries({ lat, lon, ground, drop, open })) {
-    await put(`,${JSON.stringify(name)}:[`)
-    for (let i = 0; i < column.length; i += 4096) {
-      const slice = column.slice(i, i + 4096) as (number | string)[]
-      await put(slice.map((v) => JSON.stringify(v)).join(',') + (i + 4096 < column.length ? ',' : ''))
-    }
-    await put(']')
-  }
-  await put('}')
-  out.end()
-  await once(out, 'finish')
-  return length
-}
 
 /**
  * Stage numbers are deliberately absent from the labels.
@@ -505,10 +373,6 @@ async function searchArea(area: WorkArea, p: Params, label: string): Promise<Are
       (out) => ({ from: [ref.candidates.length, 'distinct'], to: [out.length, 'kept'] }),
     )
 
-    const tiles = tileUsage(
-      allTiles, anchors, r.roadKills, wantedTiles, wanted, buildings.cellsPerTile,
-    )
-
     return {
       region: {
         // Identity, filled in by the caller for the same reason `generatedAt` is: it belongs to the
@@ -528,9 +392,6 @@ async function searchArea(area: WorkArea, p: Params, label: string): Promise<Are
         // cache and when that cache was written.
         generatedAt: '',
       },
-      mask: exportMask(drop, p),
-      tiles,
-      anchors: dumpAnchors(anchors),
       candidates: thinned,
       improved: ref.improved,
       totalGain: ref.totalGain,
@@ -697,10 +558,7 @@ async function main() {
   }
 
   const regions: Region[] = []
-  const dumpAnchors: AreaResult['anchors'] = { lat: [], lon: [], ground: [], drop: [], open: [] }
   const refinedAll: Candidate[] = []
-  const maskCells: MaskCells[] = []
-  const tileUse: TileUsage[] = []
   const totals = {
     anchorsScanned: 0,
     anchorsKept: 0,
@@ -865,79 +723,11 @@ async function main() {
     await writeFile(META_OUT, metaText)
     await writeFile(OUT, datasetText)
 
-    const dump: AnchorDump = {
-      sectorCount: p.sectorCount,
-      aFrameMin: p.aFrameMin,
-      aFrameMax: p.aFrameMax,
-      anchorStep: p.anchorStep,
-      nearProbeLength: p.nearProbeLength,
-      minDropDepth: p.minDropDepth,
-      dropSearchRadius: p.dropSearchRadius,
-      ...dumpAnchors,
-    }
-    // Written every time like the rest, so a run that dies leaves a set of files that agree with
-    // each other rather than a candidate list describing chunks the anchor dump has never heard of.
-    const anchorKb = (await writeAnchorDump(ANCHORS_OUT, dump)) / 1024
-
-    /**
-     * One entry per source tile across the whole run, not per region.
-     *
-     * Chunks load a 1 km halo, so every tile on a seam is measured by both its neighbours and
-     * concatenating the regions draws it twice. The higher count wins: a region seeing only part of
-     * a tile counts only the cells it saw, which is the conservative reading `tilesWorthLoading`
-     * deliberately takes for the fetching decision but the wrong one to *report*, since some other
-     * region did see the whole tile.
-     */
-    const byTile = new Map<string, number>()
-    for (const m of maskCells) {
-      for (let i = 0; i < m.lat.length; i++) {
-        const key = `${m.lat[i]}_${m.lon[i]}`
-        byTile.set(key, Math.max(byTile.get(key) ?? 0, m.passing[i]!))
-      }
-    }
-    const mask: MaskCells = {
-      res: TILE_M,
-      sourceRes: p.maskRes,
-      minDrop: p.maskMinDrop,
-      minCoverage: p.maskMinCoverage,
-      lat: [...byTile.keys()].map((k) => Number(k.split('_')[0])),
-      lon: [...byTile.keys()].map((k) => Number(k.split('_')[1])),
-      passing: [...byTile.values()],
-    }
-    const tiles: TileUsage = {
-      size: 1000,
-      lat: tileUse.flatMap((t) => t.lat),
-      lon: tileUse.flatMap((t) => t.lon),
-      terrain: tileUse.flatMap((t) => t.terrain),
-      surface: tileUse.flatMap((t) => t.surface),
-      anchors: tileUse.flatMap((t) => t.anchors),
-      roofCells: tileUse.flatMap((t) => t.roofCells),
-      roadKills: tileUse.flatMap((t) => t.roadKills),
-    }
-    await writeFile(TILES_OUT, JSON.stringify(tiles))
-    const barren = tiles.terrain.filter((t, i) => t && tiles.anchors[i] === 0).length
-    say(
-      `tiles: ${tiles.terrain.filter(Boolean).length}/${tiles.lat.length} terrain fetched ` +
-        `(${barren} yielded no anchor), ${tiles.surface.filter(Boolean).length} surface`,
-    )
-
-    const maskText = JSON.stringify(mask)
-    await writeFile(MASK_OUT, maskText)
-    const needed = cellsPerSourceTile(p.maskRes) * p.maskMinCoverage
-    const skipped = mask.passing.filter((c) => c < needed).length
-    say(
-      `mask: ${mask.passing.length} source tiles, ${skipped} under the ` +
-        `${(100 * p.maskMinCoverage).toFixed(1)}% coverage the ${p.maskMinDrop}m threshold asks for ` +
-        `(${((100 * skipped) / Math.max(1, mask.passing.length)).toFixed(0)}% of the area) ` +
-        `(${(maskText.length / 1024).toFixed(0)} KB)`,
-    )
-
     await emitHotspots(finalCandidates, timed, say)
     say(
       `\ndone in ${((Date.now() - started) / 1000).toFixed(1)}s -> ` +
         `candidates.json (${(datasetText.length / 1024).toFixed(0)} KB), ` +
-        `meta.json (${(metaText.length / 1024).toFixed(0)} KB), ` +
-        `anchors.json (${anchorKb.toFixed(0)} KB, ${dumpAnchors.lat.length} points)`,
+        `meta.json (${(metaText.length / 1024).toFixed(0)} KB)`,
     )
     return finalCandidates
   }
@@ -1024,23 +814,8 @@ async function main() {
 
     const { region } = found
     regions.push(region)
-    // Skipped when only the spot layer is being rebuilt: that run does not write the anchor dump,
-    // and a statewide pass worth of anchors held to be thrown away is most of the memory it uses.
-    if (!asked.hotspotsOnly) {
-      // Appended one at a time rather than spread: a 141 km2 area produces 3.2 million endpoints,
-      // and passing those as arguments exceeds the call stack.
-      for (let i = 0; i < found.anchors.lat.length; i++) {
-        dumpAnchors.lat.push(found.anchors.lat[i]!)
-        dumpAnchors.lon.push(found.anchors.lon[i]!)
-        dumpAnchors.ground.push(found.anchors.ground[i]!)
-        dumpAnchors.drop.push(found.anchors.drop[i]!)
-        dumpAnchors.open.push(found.anchors.open[i]!)
-      }
-    }
     // Kept even when only the spot layer is being rebuilt: the layer is made of these.
     for (const c of found.candidates) refinedAll.push(c)
-    maskCells.push(found.mask)
-    tileUse.push(found.tiles)
     totals.anchorsScanned += region.anchorsScanned
     totals.anchorsKept += region.anchorsKept
     totals.pairsInRange += found.find.pairsInRange

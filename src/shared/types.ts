@@ -479,28 +479,6 @@ export interface DatasetMeta {
 }
 
 /**
- * Every anchor the openness scan kept, for the debug overlay. Columnar rather than an array of
- * objects because at ~25k points the repeated JSON keys would cost more than the data, and served
- * as a separate file so it is only fetched when the overlay is switched on.
- */
-export interface AnchorDump {
-  sectorCount: number
-  aFrameMin: number
-  aFrameMax: number
-  anchorStep: number
-  nearProbeLength: number
-  minDropDepth: number
-  dropSearchRadius: number
-  lat: number[]
-  lon: number[]
-  ground: number[]
-  /** Metres the terrain falls below the attachment point within `dropSearchRadius`. */
-  drop: number[]
-  /** Open-sector bitmask, one hex digit per 4 sectors, least significant bit first. */
-  open: string[]
-}
-
-/**
  * Where lines are possible at all, at a scale where individual lines are meaningless.
  *
  * Parallel arrays rather than objects, and clustered from the same line list the map draws, so
@@ -538,62 +516,6 @@ export type DrawnSpots = Pick<HotspotArrays, 'lat' | 'lon' | 'count' | 'score'>
 export interface Hotspots extends ByKind<HotspotArrays> {
   /** Clustering radius in metres. */
   radius: number
-}
-
-/**
- * The coarse pre-pass, per source tile. Shows which ground was rejected before any full-resolution
- * data was fetched, and how close each tile came to being kept.
- *
- * One entry per 1 km tile because that is the unit the decision is taken in, and the number carried
- * is the one the rule read -- see `tilePasses` for what the alternative cost.
- */
-export interface MaskCells {
-  /** Tile side in metres. */
-  res: number
-  /** Resolution the drop was measured at, so `(res / sourceRes) ** 2` is the denominator. */
-  sourceRes: number
-  minDrop: number
-  /** Fraction of a tile that has to qualify for it to be fetched. */
-  minCoverage: number
-  lat: number[]
-  lon: number[]
-  /** Cells in the tile that fall at least `minDrop`. */
-  passing: number[]
-}
-
-/**
- * What the pipeline actually fetched, per 1 km source tile.
- *
- * Distinct from MaskCells, which reports what the coarse pre-pass *thought*: source data comes in
- * 1 km tiles, so a decision taken at 16 m cannot be acted on at 16 m. Showing the two side by side
- * is the point -- it is how you see a filter being too loose (tiles fetched that yielded nothing)
- * or too tight (tiles skipped beside productive ones).
- */
-export interface TileUsage {
-  /** Tile side in metres. */
-  size: number
-  lat: number[]
-  lon: number[]
-  /** Whether the terrain model was fetched for this tile. */
-  terrain: boolean[]
-  /** Whether the surface model was, which happens only where a line crosses. */
-  surface: boolean[]
-  /** Anchors the exact 1 m scan found in it. Zero means the terrain fetch bought nothing. */
-  anchors: number[]
-  /**
-   * Roof cells the city model found here, whether or not the terrain was loaded.
-   *
-   * A tile with roofs and no terrain is the coarse pre-pass's blind spot made visible: it judges a
-   * tile on bare earth, so a flat square with a tall building on it is skipped before the city
-   * model is consulted. Probing skipped tiles costs 5-50 KB each and turns that from a suspicion
-   * into a number.
-   */
-  roofCells: number[]
-  /**
-   * Lines rejected for passing too low over traffic, counted at the crossing rather than at an
-   * anchor -- the point of the layer is to show which roads are killing lines.
-   */
-  roadKills: number[]
 }
 
 export interface Dataset {
