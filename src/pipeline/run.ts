@@ -402,6 +402,7 @@ async function searchArea(area: WorkArea, p: Params, label: string): Promise<Are
     () => {
       const mask = WaterMask.shared(ground)
       mask.add(roads.water)
+      mask.dropBanks(ground)
       return mask
     },
     (mask) => ({ from: [roads.water.rings.length, 'outlines'], to: [mask.cells, 'water cells'] }),

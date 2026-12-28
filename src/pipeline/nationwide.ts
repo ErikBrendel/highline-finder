@@ -113,6 +113,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
     await ensureRoads(bbox)
     const mask = WaterMask.shared(ground)
     mask.add((await loadRoads(bbox)).water)
+    mask.dropBanks(ground)
     return mask
   })
   const pool = new Pool({ ground: ground.share(), roofs: roofs.share(), water: water.share(), bbox, params: p })

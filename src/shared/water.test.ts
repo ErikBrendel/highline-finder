@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Grid } from './grid.js'
 import { WaterMask, clearanceNeeded } from './water.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
 
@@ -50,6 +51,32 @@ describe('WaterMask', () => {
     expect(mask.covers(50, 50)).toBe(false)
     expect(mask.covers(30, 50)).toBe(true)
     expect(mask.covers(70, 50)).toBe(true)
+  })
+
+  /** Lake at 55 m, a bank rising 1 m per 2 m from e = 50, and a level shelf from e = 70. */
+  const flooding = (e: number) => (e < 50 ? 55 : e < 70 ? 55 + (e - 50) / 2 : 65)
+  const terrain = (heightAt: (e: number) => number) => {
+    const g = Grid.filled(100, 100, 0, 100, 1)
+    g.data.forEach((_, i) => (g.data[i] = heightAt(i % 100)))
+    return g
+  }
+
+  it('takes a steep bank inside the outline as ground, and leaves what is level as water', () => {
+    const mask = new WaterMask(geom)
+    mask.add({ rings: [box(10, 10, 90, 90)], islands: [] })
+    mask.dropBanks(terrain(flooding))
+    expect(mask.covers(60, 50)).toBe(false)
+    expect(mask.covers(30, 50)).toBe(true)
+    expect(mask.covers(80, 50)).toBe(true)
+  })
+
+  it('keeps all water where the terrain is unknown or slopes as gently as a river', () => {
+    const mask = new WaterMask(geom)
+    mask.add({ rings: [box(10, 10, 90, 90)], islands: [] })
+    const before = mask.cells
+    mask.dropBanks(terrain(() => NaN))
+    mask.dropBanks(terrain((e) => 55 + e / 10))
+    expect(mask.cells).toBe(before)
   })
 
   it('reports nothing outside the raster rather than wrapping round it', () => {

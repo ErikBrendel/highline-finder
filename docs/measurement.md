@@ -49,7 +49,9 @@ underneath, and canopy is too uncertain to widen. The chart draws the band's tre
 
 ## What the line passes over
 
-Over ground a line owes 3 m, over water 1 m. Roads and rail add to the 3 m:
+Over ground a line owes 3 m, over water 1 m. Where OSM says water but the terrain drops more than 2 m
+within 5 m, it is a dry bank and owes 3 m: flooded pits are mapped to a shore the water has not reached yet.
+A level terrace on such a bank still counts as water. Roads and rail add to the 3 m:
 
 | | extra | total | OpenStreetMap |
 |---|---|---|---|

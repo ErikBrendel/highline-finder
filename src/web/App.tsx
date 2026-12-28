@@ -1351,8 +1351,9 @@ export function App() {
   const cover = useMemo(() => {
     if (!shownEnds || !shownProfile) return null
     void coverVersion
+    void terrainVersion
     return coverAlong(shownEnds.a, shownEnds.b, shownProfile.length)
-  }, [shownEnds, shownProfile, coverVersion])
+  }, [shownEnds, shownProfile, coverVersion, terrainVersion])
 
   /** Which ends stand on a roof rather than on the ground, so the panel can say so. */
   const onRoof = useMemo(

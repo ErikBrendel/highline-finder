@@ -4,7 +4,7 @@ import { blockKeysFor, decodeBlock, splitFeatures, type Water } from '../shared/
 import { blockIndex } from './blockIndex.js'
 import { osmUrl } from './hosts.js'
 import type { Roads } from '../shared/scene.js'
-import { WaterMask, type WaterCover } from '../shared/water.js'
+import { WaterMask, onBank, type WaterCover } from '../shared/water.js'
 import { WINDOW, bareGround, onBuilding } from './terrain.js'
 import { fetchCached } from './tileCache.js'
 import { report } from './report.js'
@@ -197,30 +197,8 @@ function waterAt(tx: number, ty: number): WaterMask {
  */
 export const water: WaterCover = {
   covers(e: number, n: number): boolean {
-    return waterAt(Math.floor(e / WINDOW), Math.floor(n / WINDOW)).covers(e, n)
+    return waterAt(Math.floor(e / WINDOW), Math.floor(n / WINDOW)).covers(e, n) && !onBank(bareGround, e, n)
   },
-}
-
-/**
- * Standard ray cast over a flat `[e, n, ...]` ring, in projected metres.
- *
- * Projected rather than in latitude and longitude, which is what this used to take: the samples are
- * already in metres, so the test costs no coordinate transform and there is no longer a place where
- * the ring geometry and the profile disagree about which space they are in.
- */
-export function inRing(ring: number[], e: number, n: number): boolean {
-  let inside = false
-  const count = ring.length / 2
-  for (let i = 0, j = count - 1; i < count; j = i++) {
-    const an = ring[i * 2 + 1]!
-    const bn = ring[j * 2 + 1]!
-    if (an > n !== bn > n) {
-      const ae = ring[i * 2]!
-      const be = ring[j * 2]!
-      if (e < ae + ((n - an) / (bn - an)) * (be - ae)) inside = !inside
-    }
-  }
-  return inside
 }
 
 export interface Cover {
@@ -243,10 +221,6 @@ export interface Cover {
 export function coverAlong(a: Pos, b: Pos, count: number): Cover {
   const kind = new Uint8Array(count)
   const bare = new Float32Array(count)
-  const under = keysFor(a, b).map((k) => held.get(k))
-  const rings = under.flatMap((block) => block?.water.rings ?? [])
-  // An island is not a lake to draw a section through, so a sample standing on one is bare ground.
-  const islands = under.flatMap((block) => block?.water.islands ?? [])
   const last = count - 1
   for (let i = 0; i < count; i++) {
     const t = last > 0 ? i / last : 0
@@ -257,9 +231,7 @@ export function coverAlong(a: Pos, b: Pos, count: number): Cover {
       kind[i] = COVER_BUILDING
       continue
     }
-    if (rings.some((r) => inRing(r, e, n)) && !islands.some((r) => inRing(r, e, n))) {
-      kind[i] = COVER_WATER
-    }
+    if (water.covers(e, n)) kind[i] = COVER_WATER
   }
   return { kind, bare }
 }

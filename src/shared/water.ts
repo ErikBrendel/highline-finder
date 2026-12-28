@@ -1,4 +1,4 @@
-import { fillPolygon, type CellGeometry } from './grid.js'
+import { fillPolygon, type CellGeometry, type Sampler } from './grid.js'
 import { plainBits, sharedBits, type MaskShare } from './anchoring.js'
 import type { Water } from './osmBlocks.js'
 import type { Params } from './types.js'
@@ -31,6 +31,23 @@ export interface WaterCover {
  */
 export const clearanceNeeded = (overWater: boolean, p: Params): number =>
   overWater ? p.waterClearance : p.minClearance
+
+const BANK_REACH = 5
+const BANK_DROP = 2
+const AROUND = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => [x * BANK_REACH, y * BANK_REACH] as const))
+
+/**
+ * Whether the terrain falls away beside this point as no water surface does.
+ *
+ * A flooded pit or a drained reservoir is mapped to a shore the water had not reached when the
+ * terrain was scanned, and the dry bank in between is ground. Only steepness is asked, so a level
+ * terrace on such a bank stays water: that is wrong as well, but the other way of being wrong turns
+ * real lakes into land.
+ */
+export function onBank(heightAt: (e: number, n: number) => number, e: number, n: number): boolean {
+  const limit = heightAt(e, n) - BANK_DROP
+  return AROUND.some(([de, dn]) => heightAt(e + de, n + dn) < limit)
+}
 
 /**
  * Water as a bit per cell, rasterised once and then read in constant time.
@@ -75,6 +92,20 @@ export class WaterMask implements WaterCover {
       fillPolygon(island, this.geom, (i) => {
         this.bits[i >> 3]! &= ~(1 << (i & 7))
       })
+    }
+  }
+
+  /** Takes out the cells that are a bank in the terrain. See {@link onBank}. */
+  dropBanks(ground: Sampler): void {
+    const { w, h, e0, n1, res } = this.geom
+    const heightAt = (e: number, n: number) => ground.nearest(e, n)
+    for (let i = 0; i < w * h; i++) {
+      if (!this.bits[i >> 3]) i |= 7
+      else if (this.bits[i >> 3]! & (1 << (i & 7))) {
+        if (onBank(heightAt, e0 + ((i % w) + 0.5) * res, n1 - (Math.floor(i / w) + 0.5) * res)) {
+          this.bits[i >> 3]! &= ~(1 << (i & 7))
+        }
+      }
     }
   }
 
