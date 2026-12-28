@@ -31,8 +31,11 @@ export function tileAt(x: number, y: number): string {
   return key
 }
 
-/** Pieces of 64 KB kept per file. The default of 100 is less than a dozen windows read at once need. */
-const CACHED_PIECES = 400
+/**
+ * `cacheSize` is the pieces of 64 KB kept per file. The default of 100 is less than a dozen windows
+ * read at once need. The library takes it, but its types leave it out, hence no literal at the call.
+ */
+const READING = { allowFullFile: false, cacheSize: 400 }
 
 const images = new Map<string, Promise<GeoTIFFImage>>()
 
@@ -40,7 +43,7 @@ function imageOf(key: string): Promise<GeoTIFFImage> {
   let job = images.get(key)
   if (!job) {
     job = import('geotiff').then(async ({ fromUrl }) =>
-      (await fromUrl(proxied('chm', `${PATH}${key}.tif`), { allowFullFile: false, cacheSize: CACHED_PIECES })).getImage(),
+      (await fromUrl(proxied('chm', `${PATH}${key}.tif`), READING)).getImage(),
     )
     job.catch(() => images.delete(key))
     images.set(key, job)
