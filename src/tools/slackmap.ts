@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { init as initWebp } from '@jsquash/webp/decode.js'
 import { toUtm33 } from '../shared/geo.js'
 import { planLine } from '../shared/plan.js'
 import { VIEWER_PROFILE } from '../shared/profile.js'
@@ -13,7 +15,7 @@ import {
   startingSpacing,
   type Plan,
 } from '../web/optimize.js'
-import { sourceFor } from '../web/sources.js'
+import { inGermany } from '../web/ground.js'
 import { ensureTerrain, groundSampler, roofs, canopyAlong, surfaceSampler, type Canopy } from '../web/terrain.js'
 import { useCacheStore } from '../web/tileCache.js'
 import type { Pos } from '../shared/grid.js'
@@ -112,8 +114,7 @@ interface LineDetails {
  * The browser's tile cache, backed by a directory.
  *
  * Same keys, same bytes, same code path -- see `useCacheStore`. Without it a second run re-fetches
- * every elevation tile, and the republisher that answers for twelve of the sixteen states allows
- * twelve hundred an hour.
+ * every elevation tile.
  */
 const cacheFile = (key: string) => join(CACHE, `${createHash('sha1').update(key).digest('hex')}.bin`)
 
@@ -325,7 +326,18 @@ function report(rows: Row[]): void {
   if (blind) console.log(`\n  ${blind} of ${rows.length} sit where no survey publishes a canopy.`)
 }
 
+/** The browser fetches the WebP decoder and has ImageData; Node needs both handed to it. */
+async function prepareWebp(): Promise<void> {
+  globalThis.ImageData ??= class {
+    constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {}
+  } as unknown as typeof ImageData
+  const wasm = createRequire(import.meta.url).resolve('@jsquash/webp/codec/dec/webp_dec.wasm')
+  // Its types only know the options object, but a compiled module is what it documents for Node.
+  await initWebp(new WebAssembly.Module(readFileSync(wasm)) as never)
+}
+
 async function main() {
+  await prepareWebp()
   await mkdir(CACHE, { recursive: true })
   useCacheStore(diskCache)
   const params = (JSON.parse(readFileSync(META, 'utf8')) as { params: Params }).params
@@ -402,7 +414,7 @@ async function main() {
     const id = line.properties.id
 
     // Outside what any source will answer for -- the planner's own coverage rule, not a guess.
-    if (!sourceFor(ae, an) || !sourceFor(be, bn)) {
+    if (!inGermany(ae, an) || !inGermany(be, bn)) {
       skipped.push(`${id}: no elevation source covers it`)
       continue
     }

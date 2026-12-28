@@ -31,27 +31,11 @@ describe('integration', () => {
   it('reads canopy off the source that actually answers there', () => {
     const estimated = integration(null).filter((f) => f.canopy === 'estimated')
     expect(estimated.map((f) => f.code).sort()).toEqual(['SH', 'TH'])
-    expect(byCode('SH').ground).toBe('shared')
   })
 
   /** Berlin is a hole in Brandenburg's outline, and the same survey holds both. */
-  it('does not leave Berlin to the republisher', () => {
-    expect(byCode('BE').ground).toBe('survey')
-  })
-
-  /**
-   * Whether the point each state is judged by is really inside it.
-   *
-   * Not directly visible, so it is checked through what depends on it: a centroid that lands in the
-   * Baltic or in a neighbour would be asked of the wrong survey, and exactly the states with
-   * their own service must come back as 'survey'. Schleswig-Holstein is the shape that makes this
-   * worth testing -- it wraps around the Kiel fjord and its average position is at sea.
-   */
-  it('judges every state by a point inside it', () => {
-    const own = integration(null)
-      .filter((f) => f.ground === 'survey')
-      .map((f) => f.code)
-    expect(own.sort()).toEqual(['BB', 'BE', 'HE', 'MV', 'NI', 'NW', 'SN', 'ST'])
+  it('does not leave Berlin without a surface model', () => {
+    expect(byCode('BE').canopy).toBe('measured')
   })
 
   it('ranks searched above measured above estimated', () => {

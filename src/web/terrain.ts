@@ -5,7 +5,8 @@ import type { Roofs } from '../shared/anchoring.js'
 import { fetchCached } from './tileCache.js'
 import { STATES, nearState } from './coverage.js'
 import { footprintsIn, rasteriseFootprints } from './footprints.js'
-import { NoData, noteAnswered, sourcesFor, type CityModel } from './sources.js'
+import { inGermany, loadGround } from './ground.js'
+import { noteAnswered, sourcesFor, type CityModel } from './sources.js'
 import { toWgs84 } from '../shared/geo.js'
 import { report } from './report.js'
 import { surfaceAt, type CellReader } from './cellSurface.js'
@@ -14,8 +15,9 @@ import { estimateCanopy } from './canopyMap.js'
 /**
  * Elevation on demand, for measuring user-placed lines.
  *
- * Nothing is bundled. The state surveys publish the terrain and mostly the surface model as well
- * (see sources.ts), so a window is fetched for wherever the user is actually working and cached in
+ * Nothing is bundled. The terrain is Mapterhorn's, the same the nationwide search ran on (ground.ts),
+ * and the surface model a state survey's (sources.ts), so a window is fetched for wherever the user is
+ * actually working and cached in
  * the same IndexedDB store as the basemap tiles. That is what makes this survive the AOI growing: the payload depends on where you look, not on how large the
  * region is. Bundling the raster instead would have cost ~939 KB per square kilometre, or roughly
  * 28 GB for Brandenburg.
@@ -33,12 +35,8 @@ import { estimateCanopy } from './canopyMap.js'
  * level up from everything else here. A tile is 5-50 KB, so a window costs at most four small
  * requests the first time it touches new tiles and none after that.
  *
- * One honest difference from the pipeline remains. The pipeline reads the 0.2 m surface model and
- * reduces it to 1 m by taking the *maximum* of each block, so the tallest obstacle in a cell wins.
- * The WCS resamples server side instead, and measured against the pipeline's rule it under-reports
- * canopy by more than a metre on 16 % of cells, occasionally by much more at canopy edges. So a
- * planned line's canopy figures are slightly optimistic compared with a found candidate's. Terrain
- * and roofs, which are the hard constraints, match exactly.
+ * The surface model is not always from the same year as the terrain. Where it lies clearly below it,
+ * earth was moved between the two, and `earthMovedAlong` finds that.
  */
 
 /** Window size in metres. 256 keeps a request near 256 KB per layer and reuses well while dragging. */
@@ -62,6 +60,7 @@ export const WINDOW = 256
 export const DRAG_LOOKAHEAD = 64
 
 type Layer = 'ground' | 'surface'
+type Reading = (e: number, n: number) => number
 
 interface Window {
   ground: Grid
@@ -202,19 +201,49 @@ function needsFootprints(models: CityModel[], e: number, n: number): boolean {
   return STATES.some((s) => s.code !== 'DE' && !modelled.includes(s.name) && nearState(s.name, lon, lat, 3000))
 }
 
+/** Fills one window's surface model, and returns the city models of the surveys that had some of it. */
+async function loadSurface(mid: Pos, surface: Grid): Promise<CityModel[]> {
+  const { e0, n1, data } = surface
+  const n0 = n1 - WINDOW
+  const models: CityModel[] = []
+  let empty = data.length
+  for (const source of sourcesFor(mid.e, mid.n)) {
+    // Fresh per attempt, so a survey that failed half way is not credited with what it left behind.
+    const into = Grid.filled(WINDOW, WINDOW, e0, n1, 1)
+    try {
+      if (!(await source.surface.fill(e0, n0, WINDOW, into))) continue
+    } catch (e) {
+      report(`fetching the surface model at ${e0},${n0} from ${source.id}`, e)
+      continue
+    }
+    const before = empty
+    for (let i = 0; i < data.length; i++) {
+      if (!Number.isNaN(data[i]!) || Number.isNaN(into.data[i]!)) continue
+      data[i] = into.data[i]!
+      empty--
+    }
+    // A service asked about ground outside its state does not always say so. Brandenburg's
+    // answers a window over Leipzig with a polite raster of nothing.
+    if (empty === before) continue
+    if (before === data.length) noteAnswered(mid.e, mid.n, source)
+    if (source.cityModel) models.push(source.cityModel)
+    if (empty <= data.length * HOLES) break
+  }
+  return models
+}
+
 /**
- * One window, from as many sources as it takes to fill it.
+ * One window: its terrain, and the surface model from as many surveys as it takes to fill it.
  *
- * Sources are tried in order and a `NoData` from one is not a failure -- it is that service saying
- * this ground is not its, which is the ordinary case a few hundred metres outside a state border.
- * Across a border each survey stops at the line, so the next is asked for what the last left empty.
- * Only running out of sources with nothing at all is a failure.
+ * Surveys are tried in order, and one holding nothing here is the ordinary case a few hundred metres
+ * outside a state border. Across a border each stops at the line, so the next is asked for what the
+ * last left empty. Only missing terrain is a failure.
  *
  * Ground without a surface model gets the canopy map's estimate on top of its terrain, and the
  * window says so. Where even that fails, rather than carry NaN through every canopy figure, the
  * surface is set to the terrain: that reads as bare ground, which is the assumption the numbers are
- * then making, and `canopy` is what lets the panel say the numbers are making it. The hard constraint -- clearance over terrain -- is measured
- * against ground either way and is exact wherever a line can be drawn at all.
+ * then making, and `canopy` is what lets the panel say the numbers are making it. The hard constraint
+ * -- clearance over terrain -- is measured against ground either way.
  */
 async function loadWindow(tx: number, ty: number): Promise<void> {
   const e0 = tx * WINDOW
@@ -224,36 +253,9 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
   const cells = ground.data.length
 
   const mid = { e: e0 + WINDOW / 2, n: n0 + WINDOW / 2 }
-  const models: CityModel[] = []
-  let empty = cells
-  let last: unknown = new Error('no elevation source covers this ground')
-  for (const source of sourcesFor(mid.e, mid.n)) {
-    // Fresh grids per attempt, so a source that filled half a window before giving up cannot leave
-    // its half behind for the next one to be credited with.
-    const into = { ground: grid(), surface: grid() }
-    try {
-      await source.load(e0, n0, WINDOW, into)
-      const before = empty
-      for (let i = 0; i < cells; i++) {
-        if (!Number.isNaN(ground.data[i]!) || Number.isNaN(into.ground.data[i]!)) continue
-        ground.data[i] = into.ground.data[i]!
-        surface.data[i] = into.surface.data[i]!
-        empty--
-      }
-      // A service asked about ground outside its state does not always say so. Brandenburg's
-      // answers a window over Leipzig with a polite raster of nothing.
-      if (empty === before) throw new NoData(`${source.id} holds nothing here`)
-      if (before === cells) noteAnswered(mid.e, mid.n, source)
-      if (source.cityModel) models.push(source.cityModel)
-      if (empty <= cells * HOLES) break
-    } catch (e) {
-      last = e
-      if (!(e instanceof NoData)) {
-        report(`fetching the elevation window at ${e0},${n0} from ${source.id}`, e)
-      }
-    }
-  }
-  if (empty === cells) throw last
+  if (!inGermany(mid.e, mid.n)) throw new Error('no elevation source covers this ground')
+  const [, models] = await Promise.all([loadGround(ground), loadSurface(mid, surface)])
+  if (ground.data.every(Number.isNaN)) throw new Error(`no terrain in the window at ${e0},${n0}`)
 
   const bare = (i: number) => Number.isNaN(surface.data[i]!) && !Number.isNaN(ground.data[i]!)
   const unseen = surface.data.reduce((sum, _, i) => sum + (bare(i) ? 1 : 0), 0)
@@ -303,6 +305,42 @@ export function assumedRoofAlong(a: Pos, b: Pos): boolean {
     if (loaded.get(keyOf(colAt(e), rowAt(n)))?.assumed.nearest(e, n) === 1) return true
   }
   return false
+}
+
+/**
+ * How far the surface may lie below the terrain, and how much of a line may cross such ground. Two
+ * metres is what a lake's level differs by between surveys, on the Königssee for one.
+ */
+export const MOVED_DEPTH = 3
+const MOVED_LENGTH = 10
+/** Two surveys place the same edge up to this far apart, so terrain this near counts as the same spot. */
+const EDGE_SLACK = 3
+
+/** Whether the surface lies clearly below all the terrain around a point. Exported for its test. */
+export function surfaceBelowTerrain(terrain: Reading, surface: Reading, e: number, n: number): boolean {
+  const top = surface(e, n)
+  for (let de = -EDGE_SLACK; de <= EDGE_SLACK; de++) {
+    for (let dn = -EDGE_SLACK; dn <= EDGE_SLACK; dn++) {
+      if (!(terrain(e + de, n + dn) - top > MOVED_DEPTH)) return false
+    }
+  }
+  return true
+}
+
+/**
+ * Whether the terrain and the surface model show different ground under a line or one of its ends: a
+ * pit dug on, or filled, between the two surveys. Neither says which of the two is still true.
+ */
+export function earthMovedAlong(a: Pos, b: Pos): boolean {
+  const moved = (p: Pos) => surfaceBelowTerrain(bareGround, surfaceSampler.nearest, p.e, p.n)
+  if (moved(a) || moved(b)) return true
+  const steps = Math.ceil(Math.hypot(b.e - a.e, b.n - a.n))
+  let metres = 0
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    if (moved({ e: a.e + (b.e - a.e) * t, n: a.n + (b.n - a.n) * t })) metres++
+  }
+  return metres >= MOVED_LENGTH
 }
 
 /**

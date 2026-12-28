@@ -129,9 +129,6 @@ export function CoverageMap({ searched }: { searched: SearchedGround[] | null })
       <div className="detail">
         <b>{here.name}</b>
         <ul>
-          <Row on={here.ground === 'survey'} label="Ground height">
-            {here.ground === 'survey' ? "the state's own survey" : 'via hoehendaten.de'}
-          </Row>
           <Row on={here.canopy === 'measured'} label="Canopy height">
             {here.canopy === 'measured' ? 'measured' : 'estimated from satellite imagery'}
           </Row>

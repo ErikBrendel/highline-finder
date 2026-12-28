@@ -33,8 +33,9 @@ import { toUtm33 } from '../shared/geo.js'
 import { PLANNED_ID, planLine, type PlannedLine, type RigHeights } from '../shared/plan.js'
 import {
   DRAG_LOOKAHEAD, ensureTerrain, fetchingWindows, groundSampler, onBuilding, onWindowActivity,
-  roofs, assumedRoofAlong, canopyAlong, surfaceSampler, type Canopy,
+  roofs, assumedRoofAlong, canopyAlong, earthMovedAlong, surfaceSampler, type Canopy,
 } from './terrain.js'
+import { inGermany } from './ground.js'
 import { sourceFor } from './sources.js'
 import { coverAlong, coverFailed, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
 
@@ -1125,13 +1126,13 @@ export function App() {
     // Two different nothings. Ground the search never covered can still be measured by hand, and
     // saying only "nothing here" would send someone away from a tool that would have answered them.
     const [e, n] = toUtm33((view[0] + view[2]) / 2, (view[1] + view[3]) / 2)
-    const source = sourceFor(e, n)
     // What will be measured here, said before the measurement rather than after it. The
     // tiers the guide's coverage map draws are the same question, and the guide is shut by the
     // time anyone has panned this far.
-    if (!source) return { where: 'nothing' as const, surface: false }
-    if (!DEV_MODE && source.hasSurface) return null
-    return { where: 'plannable' as const, surface: source.hasSurface }
+    if (!inGermany(e, n)) return { where: 'nothing' as const, surface: false }
+    const surface = !!sourceFor(e, n)
+    if (!DEV_MODE && surface) return null
+    return { where: 'plannable' as const, surface }
   }, [view, surveyed, nationwide.index])
 
   // The planned line is exempt from every filter and from the validity gate, by design.
@@ -1314,6 +1315,11 @@ export function App() {
   )
   const assumedRoof = useMemo(
     () => !!shownEnds && assumedRoofAlong(shownEnds.a, shownEnds.b),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shownEnds, terrainVersion],
+  )
+  const earthMoved = useMemo(
+    () => !!shownEnds && earthMovedAlong(shownEnds.a, shownEnds.b),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shownEnds, terrainVersion],
   )
@@ -1824,8 +1830,7 @@ export function App() {
               ) : (
                 <>
                   Nothing to measure here. Every height this tool reads comes from a German state
-                  survey, so outside Germany &mdash; and outside the part of it this map&rsquo;s
-                  projection is honest over &mdash; there is nothing to fetch. Zoom out to find your
+                  survey, so outside Germany there is nothing to fetch. Zoom out to find your
                   way back.
                 </>
               )}
@@ -1855,6 +1860,7 @@ export function App() {
               fetching={fetchingElevation}
               canopy={canopy}
               assumedRoof={assumedRoof}
+              earthMoved={earthMoved}
               sag={sagPct !== null ? { pct: sagPct, floor: SAG_MIN_PCT } : null}
               onSag={setSagPct}
               full={full}

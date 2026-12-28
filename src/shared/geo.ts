@@ -30,9 +30,6 @@ export function toWgs84(e: number, n: number): { lat: number; lon: number } {
 export const UTM32 =
   '+proj=utm +zone=32 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs'
 
-/** Which zone a piece of ground is published in by whoever surveyed it. */
-export const zoneOf = (lon: number): 32 | 33 => (lon < 12 ? 32 : 33)
-
 export function toUtm32(lat: number, lon: number): [number, number] {
   const [e, n] = proj4('EPSG:4326', UTM32, [lon, lat])
   return [e, n]

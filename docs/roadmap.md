@@ -96,7 +96,8 @@ The Elbsandsteingebirge is the obvious first target, and all the data is open. T
 same projection as Brandenburg's, and the surface model is about eight times smaller.
 
 - `cache.ts` has one hard-coded survey and `raster.ts` a fixed 1 km tile grid. Both have to become
-  properties of the source; Saxony's tiles are 2 km. `src/web/sources.ts` already has that shape.
+  properties of the source; Saxony's tiles are 2 km. `src/web/sources.ts` has that shape for the
+  surface model.
 - Search named chunks first. A statewide run needs a coarse pre-pass, and Saxony has no service for it; the
   federal DGM200 is the candidate.
 - Canopy scores will not be comparable with Brandenburg's: this is a 1 m laser scan, that is 0.2 m

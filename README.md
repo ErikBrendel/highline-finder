@@ -41,6 +41,7 @@ changed. The dataset is committed, so none of this needs the search pipeline.
 
 ## Attribution
 
-Elevation, buildings and aerial photos come from the German state surveys and the BKG, canopy estimates
+Elevation, buildings and aerial photos come from the German state surveys and the BKG, the terrain by way
+of Mapterhorn, canopy estimates
 from Meta and WRI, roads, water and place names from © OpenStreetMap contributors (ODbL). Naming them is
 a licence condition; the credits for what is in view are on the map.

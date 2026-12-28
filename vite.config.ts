@@ -41,6 +41,8 @@ export default defineConfig({
       ),
     },
   },
+  // Pre-bundled, it would look for its .wasm beside the bundle and not find it.
+  optimizeDeps: { exclude: ['@jsquash/webp'] },
   root: 'src/web',
   publicDir: 'public',
   base: process.env.VITE_BASE ?? '/highline-finder/',

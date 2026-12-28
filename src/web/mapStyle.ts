@@ -12,6 +12,7 @@ import {
 import { integration } from './integration.js'
 import { SOURCES, brandenburg } from './sources.js'
 import { CANOPY_MAP_ATTRIBUTION } from './canopyMap.js'
+import { TERRAIN_ATTRIBUTION } from './ground.js'
 
 /**
  * Basemaps come straight from the LGB WMS endpoints, which serve EPSG:3857 -- so MapLibre's
@@ -22,8 +23,8 @@ const OSM_ATTR = '&copy; OpenStreetMap contributors (ODbL)'
 /** Every survey whose imagery can appear in a stacked basemap, since any of them may be on screen. */
 const BASEMAP_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS, FEDERAL_SHADE, ...SHADE_SURVEYS])
 
-/** The surveys the heights come from, except Brandenburg's, whose credit is the basemap's own. */
-const ELEVATION_ATTR = `Heights: ${SOURCES.filter((s) => s !== brandenburg)
+/** The surveys the surface models come from, except Brandenburg's, whose credit is the basemap's own. */
+const SURFACE_ATTR = `Surface models: ${SOURCES.filter((s) => s !== brandenburg)
   .map((s) => s.attribution)
   .join(' &middot; ')}`
 
@@ -40,7 +41,7 @@ const ELEVATION_ATTR = `Heights: ${SOURCES.filter((s) => s !== brandenburg)
  * whatever the basemap is, and they are VG250 -- the survey's own boundary dataset. See
  * `npm run boundaries`.
  */
-export const DATA_ATTRIBUTION = [LGB_ATTR, OSM_ATTR, BKG_ATTR, CANOPY_MAP_ATTRIBUTION, ELEVATION_ATTR]
+export const DATA_ATTRIBUTION = [LGB_ATTR, OSM_ATTR, BKG_ATTR, CANOPY_MAP_ATTRIBUTION, TERRAIN_ATTRIBUTION, SURFACE_ATTR]
 /**
  * The relief, with the flat-ground grey underneath it.
  *

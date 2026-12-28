@@ -47,10 +47,9 @@ let dbPromise: Promise<IDBDatabase | null> | null = null
 /**
  * Somewhere other than IndexedDB to keep the bytes, for the one caller with no browser.
  *
- * `npm run slackmap` measures dozens of real lines through this same source registry, and a
- * hoehendaten tile is two to four megabytes with twelve hundred an hour to go round. Uncached that
- * is most of a gigabyte re-fetched on every run, off a shared service, to learn nothing new. So the
- * tool hands this a directory and the elevation path caches exactly as the browser's does.
+ * `npm run slackmap` measures dozens of real lines through this same source registry. Uncached that
+ * re-fetches every tile on every run, off shared services, to learn nothing new. So the tool hands
+ * this a directory and the elevation path caches exactly as the browser's does.
  */
 export interface CacheStore {
   read(key: string): Promise<ArrayBuffer | null>

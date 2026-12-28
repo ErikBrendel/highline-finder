@@ -25,8 +25,8 @@ import type { SearchedGround } from './integration.js'
 /** The one paragraph both arrivals get, because it is the one neither may miss. */
 const Caveat = () => (
   <div className="warn">
-    <b>What it cannot tell you:</b> who owns the ground, whether the tree is sound, or whether
-    anyone may walk in. Access, permission and the judgement to rig stay with you.
+    <b>What it cannot tell you:</b> who owns the ground, whether it has changed since the survey,
+    whether the tree is sound, or whether anyone may walk in. Access, permission and the judgement to rig stay with you.
   </div>
 )
 
@@ -123,6 +123,10 @@ const PlannerGuide = () => (
         which can be metres off.
       </li>
       <li>
+        Terrain is a laser scan that can be years old. Ground changes, in pits and quarries above all,
+        so check on site.
+      </li>
+      <li>
         Buildings, from the 3D city models of Brandenburg and Saxony and from OpenStreetMap
         elsewhere. A roof counts as ground you can anchor on, at the height the survey measured it.
         Where the canopy is only estimated, that height is OpenStreetMap&rsquo;s or a guess, and the
@@ -149,6 +153,10 @@ const MapGuide = ({ searched }: { searched: SearchedGround[] | null }) => (
         Terrain and canopy, published free and open by the state surveys, or estimated from Meta and
         WRI&rsquo;s satellite canopy map where a state&rsquo;s cannot be read. Buildings from
         the 3D city models of Brandenburg and Saxony, and from OpenStreetMap elsewhere.
+      </li>
+      <li>
+        Terrain is a laser scan that can be years old. Ground changes, in pits and quarries above all,
+        so check on site.
       </li>
       <li>
         Anywhere in Germany you can place two anchors by hand and have the span measured against

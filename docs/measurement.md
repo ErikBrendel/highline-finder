@@ -8,7 +8,7 @@ a line that was found have comparable numbers. Every threshold is in
 
 | Layer | Source | Role |
 |---|---|---|
-| Ground | 1 m LiDAR terrain model of each state | **Hard constraint.** The line must clear it. |
+| Ground | The states' 1 m laser-scan terrain models, read from Mapterhorn for all of Germany | **Hard constraint.** The line must clear it. |
 | Trees and structures | Surface model where a browser can read one, else Meta and WRI's satellite canopy map | **Scored, not enforced.** How much canopy the line runs through. |
 | Buildings | 3D city models in Brandenburg and Saxony, OpenStreetMap outlines elsewhere | **Hard constraint, and an anchor.** Merged into the ground. |
 | Roads, rail, water | OpenStreetMap | **Hard constraint.** Changes the clearance owed at that point. |
@@ -18,7 +18,14 @@ Heights are metres above sea level in DHHN2016. In Brandenburg the two models ag
 
 In Brandenburg the planner's trees are slightly too low: the survey's service resamples its 0.2 m surface
 model where the search takes the tallest point of each cell. It under-reports canopy by more than a metre
-on 16 % of cells. Terrain matches exactly.
+on 16 % of cells.
+
+The planner and the nationwide search read the same terrain tiles, so a line stands on the ground it was
+found on. The Brandenburg survey lines were found on the state's own terrain model, which is newer in
+places, and can differ from what the planner measures.
+
+Terrain can be years old. Where the surface model lies more than 3 m below it, earth was moved between the
+two surveys, and the panel says so. A pit that was filled up looks like trees and is not noticed.
 
 A roof is as high as the surface model says. Only Schleswig-Holstein and Thuringia have none a browser can
 read: there a roof is as high as OpenStreetMap says, which knows it for about one building in ten. The rest

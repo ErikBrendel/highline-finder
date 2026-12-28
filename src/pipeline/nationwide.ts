@@ -10,6 +10,7 @@ import { chunkArea, parseChunk } from './chunks.js'
 import { dropField, tilesWorthLoading } from './coarse.js'
 import { locate, pairsOf } from './lines.js'
 import { inLanes, loadMapterhorn } from './mapterhorn.js'
+import { TERRAIN_ZOOM } from '../shared/mapterhorn.js'
 import { packAnchors, scanAnchors } from './openness.js'
 import { ensureRoads, raiseOntoFootprints } from './osmDisk.js'
 import { pairInParallel, refineInParallel, scoreInParallel } from './parallel.js'
@@ -146,7 +147,7 @@ function asked(args: string[]): Asked {
     const at = args.indexOf(flag)
     return at < 0 ? null : args.splice(at, 2)[1] ?? null
   }
-  const zoom = Number(value('--zoom') ?? 16)
+  const zoom = Number(value('--zoom') ?? TERRAIN_ZOOM)
   const states = value('--states')
   const [nth, of] = (value('--part') ?? '1/1').split('/').map(Number) as [number, number]
   const store = args.includes('--store')

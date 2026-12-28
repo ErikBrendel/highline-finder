@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ensureTerrain, fetchingWindows, onWindowActivity, standingGround, windowsFor } from './terrain.js'
+import {
+  ensureTerrain, fetchingWindows, onWindowActivity, standingGround, surfaceBelowTerrain, windowsFor,
+} from './terrain.js'
 import { Grid } from '../shared/grid.js'
 
 const TILE = 256
@@ -115,5 +117,23 @@ describe('standingGround', () => {
 
   it('never reads a roof below the terrain beside it', () => {
     expect(standingGround({ ...win, ground: make(() => 11) }, 1002.5, 5_000_000.5)).toBe(11)
+  })
+})
+
+describe('surfaceBelowTerrain', () => {
+  /** A 30 m cliff at e = 0, high to the east. */
+  const cliff = (e: number) => (e < 0 ? 100 : 130)
+
+  it('notices ground that was dug away after the terrain was scanned', () => {
+    expect(surfaceBelowTerrain(cliff, () => 95, -20, 0)).toBe(true)
+  })
+
+  it('takes a cliff edge the two surveys place two metres apart for the same cliff', () => {
+    expect(surfaceBelowTerrain(cliff, (e) => cliff(e - 2), 1, 0)).toBe(false)
+  })
+
+  it('says nothing about trees or where either is unknown', () => {
+    expect(surfaceBelowTerrain(cliff, () => 120, -20, 0)).toBe(false)
+    expect(surfaceBelowTerrain(cliff, () => NaN, -20, 0)).toBe(false)
   })
 })

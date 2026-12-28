@@ -4,7 +4,7 @@ import type { PlannedLine, RigHeights } from '../shared/plan.js'
 import { DEV_MODE } from './devMode.js'
 import { TRUNK_FRACTION, rigMeans, rigRange, type Standing } from '../shared/anchoring.js'
 import type { Cover } from './landcover.js'
-import type { Canopy } from './terrain.js'
+import { MOVED_DEPTH, type Canopy } from './terrain.js'
 import { ASSUMED_HEIGHT } from './footprints.js'
 import { ProfileChart, type Wings } from './ProfileChart.js'
 import { CHART_NARROW, CHART_WIDE } from './profileShape.js'
@@ -218,6 +218,8 @@ interface Props {
   canopy: Canopy
   /** Whether a building under the line has a guessed height. See footprints.ts. */
   assumedRoof: boolean
+  /** Whether terrain and surface model disagree under the line. See `earthMovedAlong`. */
+  earthMoved: boolean
   /**
    * The sag this line is measured at, and the lowest it may go. The filter panel's slider is a
    * separate setting: that one hides found lines. Null until the parameters are known.
@@ -271,7 +273,7 @@ const KEEP_VISIBLE = 40
 
 export function Details({
   c, profile, wings, cover, params, roadState, onRoof, planned, at, failed, fetching,
-  canopy, assumedRoof, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
+  canopy, assumedRoof, earthMoved, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
   rig, onRig, onFlip, guideOpen, onClose, keep, editable, holding, companions, onCompanion,
 }: Props) {
   /**
@@ -726,7 +728,7 @@ export function Details({
             </div>
           )}
           <div className="legend">
-            <span><i style={{ background: 'var(--ground)' }} />terrain (DGM 1 m)</span>
+            <span><i style={{ background: 'var(--ground)' }} />terrain (laser scan, may be years old)</span>
             {canopy !== 'none' && (
               <span>
                 <i style={{ background: 'var(--canopy)' }} />
@@ -804,6 +806,16 @@ export function Details({
               terrain is real and the canopy is not: this line is measured as though the ground were bare, so{' '}
               <strong>clearance over open ground is exact and the canopy figures are empty</strong>.
               Buildings here are as high as OpenStreetMap says. Trees, walls and anything else standing are yours to check.
+            </div>
+          </div>
+        )}
+        {earthMoved && (
+          <div className="violations" data-tone="wait">
+            <b>The ground here has changed</b>
+            <div>
+              Two surveys from different years disagree by more than {MOVED_DEPTH} m under this line, as
+              in a working pit or quarry. <strong>The terrain below may no longer be there</strong>:
+              check on site before believing any figure.
             </div>
           </div>
         )}

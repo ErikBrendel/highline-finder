@@ -25,7 +25,7 @@ export const fetchIfThere = (url: string): Promise<ArrayBuffer | null> =>
   })
 
 /** Tried again where the connection dropped, as it does on a train. A server's own "no" stands. */
-async function persistently<T>(job: () => Promise<T>, pauses = [1000, 4000]): Promise<T> {
+export async function persistently<T>(job: () => Promise<T>, pauses = [1000, 4000]): Promise<T> {
   try {
     return await job()
   } catch (e) {

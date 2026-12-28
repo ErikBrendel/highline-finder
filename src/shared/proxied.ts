@@ -15,15 +15,15 @@
 export const PROXIED = {
   sn: {
     origin: 'https://geocloud.landesvermessung.sachsen.de',
-    path: /^\/public\.php\/dav\/files\/(?:(?:JCcXyifaNdLDnxZ\/dgm1|S6wwnFwX7882sZm\/dom1)_33\d{3}_\d{4}_2_sn_tiff|f6p5WLkLtJFef9b\/lod1_33\d{3}_\d{4}_2_sn_citygml)\.zip$/,
+    path: /^\/public\.php\/dav\/files\/(?:S6wwnFwX7882sZm\/dom1_33\d{3}_\d{4}_2_sn_tiff|f6p5WLkLtJFef9b\/lod1_33\d{3}_\d{4}_2_sn_citygml)\.zip$/,
   },
   st: {
     origin: 'https://geodatenportal.sachsen-anhalt.de',
-    path: /^\/ows_INSPIRE_LVermGeo_ATKIS_EL_(?:DGM_WCS\?SERVICE=WCS&VERSION=2\.0\.1&REQUEST=GetCoverage&COVERAGEID=INSPIRE_LVermGeo_EL_DGM1|DOM_WCS\?SERVICE=WCS&VERSION=2\.0\.1&REQUEST=GetCoverage&COVERAGEID=Coverage1)&FORMAT=image\/tiff&SUBSET=x\(\d{6},\d{6}\)&SUBSET=y\(\d{7},\d{7}\)$/,
+    path: /^\/ows_INSPIRE_LVermGeo_ATKIS_EL_DOM_WCS\?SERVICE=WCS&VERSION=2\.0\.1&REQUEST=GetCoverage&COVERAGEID=Coverage1&FORMAT=image\/tiff&SUBSET=x\(\d{6},\d{6}\)&SUBSET=y\(\d{7},\d{7}\)$/,
   },
   he: {
     origin: 'https://inspire-hessen.de',
-    path: /^\/raster\/(?:dgm1\/ows\?SERVICE=WCS&VERSION=2\.0\.1&REQUEST=GetCoverage&COVERAGEID=he_dgm1|dom1\/ows\?SERVICE=WCS&VERSION=2\.0\.1&REQUEST=GetCoverage&COVERAGEID=dom1)&FORMAT=image\/tiff&SUBSET=E\(\d{6},\d{6}\)&SUBSET=N\(\d{7},\d{7}\)$/,
+    path: /^\/raster\/dom1\/ows\?SERVICE=WCS&VERSION=2\.0\.1&REQUEST=GetCoverage&COVERAGEID=dom1&FORMAT=image\/tiff&SUBSET=E\(\d{6},\d{6}\)&SUBSET=N\(\d{7},\d{7}\)$/,
   },
   bw: {
     origin: 'https://opengeodata.lgl-bw.de',

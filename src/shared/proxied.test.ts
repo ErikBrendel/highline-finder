@@ -13,9 +13,9 @@ describe('upstream', () => {
       'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1202102331.tif',
     )
     const window = '&FORMAT=image/tiff&SUBSET=x(639039,639311)&SUBSET=y(5733000,5733272)'
-    const st = '/ows_INSPIRE_LVermGeo_ATKIS_EL_DGM_WCS?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID='
-    expect(upstream(`/st${st}INSPIRE_LVermGeo_EL_DGM1${window}`)).toBe(
-      `https://geodatenportal.sachsen-anhalt.de${st}INSPIRE_LVermGeo_EL_DGM1${window}`,
+    const st = '/ows_INSPIRE_LVermGeo_ATKIS_EL_DOM_WCS?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID='
+    expect(upstream(`/st${st}Coverage1${window}`)).toBe(
+      `https://geodatenportal.sachsen-anhalt.de${st}Coverage1${window}`,
     )
     expect(upstream(`/st${st}Other${window}`)).toBeNull()
     expect(upstream('/sn/public.php/dav/files/S6wwnFwX7882sZm/dgm1_33408_5652_2_sn_tiff.zip')).toBeNull()

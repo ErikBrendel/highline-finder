@@ -7,8 +7,8 @@ import type { Region } from '../shared/types.js'
 /**
  * How far into this app each German state has got, worked out rather than written down.
  *
- * Every line of it is read off the thing that actually does the work: the elevation sources decide
- * whether heights and canopy are there, the basemap survey list decides whether the relief and the
+ * Every line of it is read off the thing that actually does the work: the surface sources decide
+ * whether the canopy is measured, the basemap survey list decides whether the relief and the
  * imagery are the survey's own, and the dataset's own regions decide where lines were searched. A
  * table typed out beside them would be a claim about the code rather than a reading of it, and the
  * first time a service moved it would go on saying the old thing.
@@ -23,8 +23,6 @@ export type Provenance = 'survey' | 'shared'
 export interface StateFacts {
   code: string
   name: string
-  /** Heights: the state's own coverage service, or the republisher that carries everyone's. */
-  ground: Provenance
   /**
    * What is known about what stands on the ground: a survey's surface model, or the canopy map's
    * estimate, which covers every state.
@@ -197,8 +195,7 @@ export function integration(searched: Set<string> | null): StateFacts[] {
     return {
       code: s.code,
       name: s.name,
-      ground: source?.ownGround ? 'survey' : 'shared',
-      canopy: source?.hasSurface ? 'measured' : 'estimated',
+      canopy: source ? 'measured' : 'estimated',
       buildings: source?.cityModel?.states.includes(s.name) ? 'survey' : 'osm',
       shade: SHADE_STATES.has(s.name) ? 'survey' : 'shared',
       ortho: ORTHO_STATES.has(s.name) ? 'survey' : 'shared',
