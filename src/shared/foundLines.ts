@@ -12,6 +12,8 @@ export interface LinesIndex {
   version: string
   /** Every 8 km square that was searched, with or without a line in it. */
   searched: string[]
+  /** Those of them last searched by older rules, see SEARCH_VERSION in chunkResult.ts. */
+  outdated: string[]
   /** How many lines each square's file holds; a square with none has no file. */
   squares: Record<string, number>
   /** Where the sliders end, as in DatasetMeta. */

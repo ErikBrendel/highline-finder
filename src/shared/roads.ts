@@ -243,7 +243,7 @@ export function segmentsApart2(
  * The two elevation models, for reading a road's own height rather than the line's.
  *
  * Optional throughout: a caller with no raster to hand -- the unit tests, and anything measuring
- * pure geometry -- gets crossings without a carrier, and the metrics fall back to the profile
+ * pure geometry -- gets crossings without heights, and the metrics fall back to the profile
  * underneath the line.
  */
 export interface Elevation {
@@ -364,8 +364,8 @@ export function crossingsAlong(
         kind: way.kind,
         tier: way.tier,
         onBridge: way.bridge,
-        carrier: elevation
-          ? carrierHeight(a, se, sn, [t0, tightest, t1], x0, y0, x1, y1, way.bridge, elevation)
+        heights: elevation
+          ? heightsAlong(a, se, sn, length, t0, t1, x0, y0, x1, y1, way.bridge, elevation)
           : undefined,
       })
     }
@@ -378,31 +378,56 @@ export function crossingsAlong(
 /**
  * How high the road runs, read at the road's own position.
  *
- * Sampled where the span is nearest it, at both ends of the stretch and at the tightest point, and
- * the highest of the three kept -- one number, and the strictest reading of a road that climbs
- * across the band. A bridge is read from the surface model, because the terrain model is bare earth
- * and runs straight under a deck.
+ * Sampled where the span is nearest it, every `HEIGHT_STEP` along the stretch. A bridge is read from
+ * the surface model, because the terrain model is bare earth and runs straight under a deck.
  */
-function carrierHeight(
+const HEIGHT_STEP = 4
+
+function heightsAlong(
   a: Pos,
   se: number,
   sn: number,
-  ts: number[],
+  length: number,
+  t0: number,
+  t1: number,
   x0: number,
   y0: number,
   x1: number,
   y1: number,
   bridge: boolean,
   elevation: Elevation,
-): number | undefined {
+): [number, number][] | undefined {
   const model = bridge ? elevation.surface : elevation.ground
-  let highest = -Infinity
-  for (const t of ts) {
+  const steps = Math.max(2, Math.ceil(((t1 - t0) * length) / HEIGHT_STEP))
+  const heights: [number, number][] = []
+  for (let i = 0; i <= steps; i++) {
+    const t = t0 + ((t1 - t0) * i) / steps
     const foot = nearestOnSegment(a.e + se * t, a.n + sn * t, x0, y0, x1, y1)
     const h = model.sample(foot.e, foot.n)
-    if (h > highest) highest = h
+    if (Number.isFinite(h)) heights.push([Math.round(t * length * 10) / 10, Math.round(h * 100) / 100])
   }
-  return Number.isFinite(highest) ? Math.round(highest * 100) / 100 : undefined
+  return heights.length ? heights : undefined
+}
+
+/** A road's height at a distance along the span, level beyond the ends of what was sampled. */
+export function roadHeightAt(heights: [number, number][], d: number): number {
+  const next = heights.findIndex(([at]) => at >= d)
+  if (next < 0) return heights[heights.length - 1]![1]
+  const [d1, h1] = heights[next]!
+  if (next === 0 || d1 === d) return h1
+  const [d0, h0] = heights[next - 1]!
+  return h0 + ((h1 - h0) * (d - d0)) / (d1 - d0)
+}
+
+/** Two pieces of one road as one profile, the higher of them where both were sampled. */
+function higherOf(a: [number, number][] | undefined, b: [number, number][] | undefined) {
+  if (!a || !b) return a ?? b
+  const covers = (h: [number, number][], d: number) => d >= h[0]![0] && d <= h[h.length - 1]![0]
+  const stations = [...new Set([...a, ...b].map(([d]) => d))].sort((u, v) => u - v)
+  return stations.map((d): [number, number] => [
+    d,
+    Math.max(...[a, b].filter((h) => covers(h, d)).map((h) => roadHeightAt(h, d))),
+  ])
 }
 
 /**
@@ -433,10 +458,7 @@ function mergeOverlapping(all: Crossing[]): Crossing[] {
     for (const x of group.sort((u, v) => u.from - v.from || u.to - v.to || u.d - v.d)) {
       if (open && x.from <= open.to) {
         open.to = Math.max(open.to, x.to)
-        // The highest of the merged pieces, for the same reason one piece keeps its highest probe.
-        if (x.carrier !== undefined && (open.carrier === undefined || x.carrier > open.carrier)) {
-          open.carrier = x.carrier
-        }
+        open.heights = higherOf(open.heights, x.heights)
         if (x.offset < open.offset) {
           open.offset = x.offset
           open.d = x.d

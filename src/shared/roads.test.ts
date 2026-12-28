@@ -3,6 +3,7 @@ import {
   RoadIndex,
   classifyWay,
   crossingsAlong,
+  roadHeightAt,
   requiredOver,
   segmentsApart2,
   type RoadWay,
@@ -144,11 +145,20 @@ describe('crossingsAlong', () => {
       surface: { sample: () => 0, nearest: () => 0 },
     }
     const [x] = crossingsAlong(a, b, [alongside], p, elevation)
-    expect(x!.carrier).toBe(12)
+    expect(new Set(x!.heights!.map(([, h]) => h))).toEqual(new Set([12]))
   })
 
-  it('leaves the carrier unset when there is no elevation model to read it from', () => {
-    expect(crossingsAlong(a, b, [northSouth(120)], p)[0]!.carrier).toBeUndefined()
+  it('follows a road that climbs, across the segments it is drawn in', () => {
+    const climb = (e: number) => e / 10
+    const elevation = { ground: { sample: climb, nearest: climb }, surface: { sample: climb, nearest: climb } }
+    const alongside: RoadWay = { ...northSouth(0), pts: [80, 508, 200, 508, 320, 508] }
+    const [x, ...rest] = crossingsAlong(a, b, [alongside], p, elevation)
+    expect(rest).toEqual([])
+    for (const d of [100, 200, 300]) expect(roadHeightAt(x!.heights!, d)).toBeCloseTo(d / 10, 0)
+  })
+
+  it('leaves the heights unset when there is no elevation model to read it from', () => {
+    expect(crossingsAlong(a, b, [northSouth(120)], p)[0]!.heights).toBeUndefined()
   })
 
   it('leaves a road outside the band alone however long it runs beside the span', () => {

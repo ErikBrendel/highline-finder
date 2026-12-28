@@ -1,4 +1,4 @@
-import { requiredOver } from './roads.js'
+import { requiredOver, roadHeightAt } from './roads.js'
 import type { Candidate, Crossing, Params, ScoreParts, StoredProfile } from './types.js'
 
 /**
@@ -348,12 +348,13 @@ export function rawMetricsAt(
    * of the line if that falls inside it -- rather than at whichever profile samples happen to land
    * there, because a residential street is narrower than the sample spacing and would otherwise be
    * checked nowhere. The line is a parabola, so its minimum over an interval is at one of exactly
-   * those three places and the worst of them is the worst there is.
+   * those three places and the worst of them is the worst there is. A road with heights of its own
+   * is probed at each of them as well, since it need not be level.
    *
    * A crossing on a bridge is owed its clearance to the deck, and the deck is in the surface model
    * rather than the terrain -- the terrain model is bare earth and runs straight under it.
    *
-   * The carrier is the road's own height, sampled on the road when the crossing was found -- not the
+   * The heights are the road's own, sampled on the road when the crossing was found -- not the
    * profile under the line, which for a span leaving a roof with a street passing beside it would
    * measure the street's clearance down from the roof. Only where no elevation model was to hand
    * does it fall back to the centreline series.
@@ -377,8 +378,9 @@ export function rawMetricsAt(
     const t0 = Math.min(1, Math.max(0, x.from / length))
     const t1 = Math.min(1, Math.max(0, x.to / length))
     let clear = Infinity
-    for (const t of [t0, t1, Math.min(t1, Math.max(t0, vertex))]) {
-      const under = x.carrier ?? seriesAt(carrier, t)
+    const probes = [t0, t1, Math.min(t1, Math.max(t0, vertex)), ...(x.heights ?? []).map(([d]) => d / length)]
+    for (const t of probes) {
+      const under = x.heights ? roadHeightAt(x.heights, t * length) : seriesAt(carrier, t)
       if (Number.isNaN(under)) continue
       const gap = r2(lineHeightAt(hA, hB, sag, t)) - under
       if (gap < clear) clear = gap

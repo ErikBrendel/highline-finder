@@ -35,7 +35,7 @@ export interface Scene {
  * Takes the parameters because how close counts is the band width, which is a parameter: the same
  * two points have more roads under them at a wider `sideClearanceRatio`. Takes the elevation models
  * because a road off to the side is owed its clearance from its own height, not from the ground
- * under the line -- see `Crossing.carrier`.
+ * under the line -- see `Crossing.heights`.
  */
 export interface Roads {
   crossings(a: Pos, b: Pos, p: Params, elevation?: Elevation): Crossing[]

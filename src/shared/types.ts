@@ -241,17 +241,18 @@ export interface Crossing {
   /** Which clearance class it falls in. The metres come from `Params.roadClearance`. */
   tier: RoadTier
   /**
-   * Height of the road surface itself, sampled on the road rather than under the line.
+   * Height of the road surface itself, sampled on the road rather than under the line: pairs of
+   * distance from anchor A and height, in order along the stretch.
    *
    * The clearance a road demands is owed to the road, and once a crossing can sit off to the side
    * the two are not the same place: a span leaving a roof with a street passing three metres beside
-   * it would otherwise have its clearance over that street measured down from the roof. The highest
-   * point of the road within the stretch it is under the band for, so the tightest reading wins.
+   * it would otherwise have its clearance over that street measured down from the roof. A profile rather
+   * than one number, because a path climbing across the band is only high at its high end.
    *
    * Absent when the crossing was found without an elevation model to hand, as the unit tests do;
    * the centreline profile is then read instead, which is what this used to do everywhere.
    */
-  carrier?: number
+  heights?: [number, number][]
   /**
    * Traffic on a bridge deck, so the clearance is owed to the deck rather than to the ground under
    * it. The terrain model is bare earth and has no bridge in it; the surface model does.

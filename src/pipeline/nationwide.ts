@@ -5,7 +5,7 @@ import { Grid } from '../shared/grid.js'
 import type { Candidate, Params } from '../shared/types.js'
 import { WaterMask } from '../shared/water.js'
 import { estimateCanopy } from '../web/canopyMap.js'
-import { RESULTS_DIR, storedChunks, storeResult, type ChunkResult } from './chunkResult.js'
+import { RESULTS_DIR, SEARCH_VERSION, storedChunks, storeResult, type ChunkResult } from './chunkResult.js'
 import { chunkArea, parseChunk } from './chunks.js'
 import { dropField, tilesWorthLoading } from './coarse.js'
 import { locate, pairsOf } from './lines.js'
@@ -33,7 +33,7 @@ import { chunksOfState } from './stateGround.js'
  *   npm run nationwide -- --states Sachsen,Berlin   every chunk holding some of these states
  *   npm run nationwide -- --states Sachsen --part 3/20   every 20th of them, from the third
  *   npm run nationwide -- --zoom 14 52_729         on the 3 m tiles instead of the 0.75 m ones
- *   npm run nationwide -- --store --states Sachsen   into R2, and only the chunks not in there yet
+ *   npm run nationwide -- --store --states Sachsen   into R2, and only the chunks not in there at SEARCH_VERSION
  *
  * One file per chunk, in data/nationwide/ without --store, holding every distinct line. Which of
  * them are worth showing is decided when the chunks are merged, so that rule can change without a new
@@ -92,7 +92,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
   }
   const counts = { tiles: 0, anchors: 0, pairs: 0, feasible: 0, distinct: 0 }
   const result = (lines: Candidate[]): ChunkResult => ({
-    chunk, zoom, generatedAt: new Date().toISOString(), seconds, counts,
+    searchVersion: SEARCH_VERSION, chunk, zoom, generatedAt: new Date().toISOString(), seconds, counts,
     lines: lines.map((line) => {
       const { crossings: _, ...rest } = shipped(locate(line))
       return rest
@@ -164,8 +164,8 @@ async function searchOne(chunk: string, { zoom, store }: Asked): Promise<void> {
 
 /** Each chunk in a process of its own, so one that runs out of memory costs only itself. */
 async function searchEach({ zoom, store, chunks }: Asked): Promise<void> {
-  const done = new Set(store ? await storedChunks() : [])
-  const missing = chunks.filter((chunk) => !done.has(chunk))
+  const done = store ? await storedChunks() : new Map<string, number>()
+  const missing = chunks.filter((chunk) => done.get(chunk) !== SEARCH_VERSION)
   console.log(`${missing.length} of ${chunks.length} chunks to search`)
   for (const [i, chunk] of missing.entries()) {
     console.log(`${i + 1}/${missing.length}`)

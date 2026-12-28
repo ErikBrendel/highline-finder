@@ -8,6 +8,7 @@ export const RESULTS_DIR = new URL('../../data/nationwide/', import.meta.url).pa
 
 /** What the nationwide search found in one chunk: every distinct line. */
 export interface ChunkResult {
+  searchVersion: number
   chunk: string
   zoom: number
   generatedAt: string
@@ -18,22 +19,37 @@ export interface ChunkResult {
 }
 
 /**
- * Where the results are kept between runs, so states can be searched one after the other. Raise the
- * number when the search changes so much that old and new results should not be published together.
+ * Raise with every change that alters which lines the search finds or how it scores them, and add a
+ * line here. Chunks stored under a lower number are outdated: still published, but searched again as
+ * soon as a run names their state.
+ *
+ *   1  everything before results were numbered
+ *   2  a road is measured along its own slope instead of at its highest point
  */
-const STORED = 'found/1'
+export const SEARCH_VERSION = 2
+
+/** Where the results are kept between runs, so states can be searched one after the other. */
+const stored = (version: number, chunk: string) => `found/${version}/${chunk}.json.gz`
 
 export async function storeResult(result: ChunkResult): Promise<void> {
   const packed = await promisify(gzip)(JSON.stringify(result))
-  await put(`lines/${STORED}/${result.chunk}.json.gz`, packed, 'application/gzip', 'no-store')
+  await put(`lines/${stored(result.searchVersion, result.chunk)}`, packed, 'application/gzip', 'no-store')
 }
 
-export async function storedChunks(): Promise<string[]> {
-  return (await keysUnder(`lines/${STORED}/`)).map((key) => /([^/]+)\.json\.gz$/.exec(key)![1]!)
+/** Every chunk searched so far, with the newest version it was searched at. */
+export async function storedChunks(): Promise<Map<string, number>> {
+  const newest = new Map<string, number>()
+  for (const key of await keysUnder('lines/found/')) {
+    const [, version, chunk] = /found\/(\d+)\/([^/]+)\.json\.gz$/.exec(key)!
+    newest.set(chunk!, Math.max(Number(version), newest.get(chunk!) ?? 0))
+  }
+  return newest
 }
 
-export async function readStored(chunk: string): Promise<ChunkResult> {
-  const res = await fetch(linesUrl(`${STORED}/${chunk}.json.gz`))
+/** The newest result of a chunk. */
+export async function readStored(chunk: string, version = SEARCH_VERSION): Promise<ChunkResult> {
+  const res = await fetch(linesUrl(stored(version, chunk)))
+  if (res.status === 404 && version > 1) return readStored(chunk, version - 1)
   if (!res.ok) throw new Error(`stored result of ${chunk}: HTTP ${res.status}`)
   return JSON.parse((await promisify(gunzip)(await res.arrayBuffer())).toString('utf8')) as ChunkResult
 }

@@ -76,10 +76,12 @@ gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
 
 The workflow splits the states over 20 jobs. Each chunk's raw result goes to R2 as soon as it is done, and a
 chunk already there is not searched again, so a run that failed or ran out of time is simply started again.
+Results are numbered: any change that alters which lines are found raises `SEARCH_VERSION` in
+[`chunkResult.ts`](../src/pipeline/chunkResult.ts). Older chunks stay published, are listed as `outdated` in
+`/lines/index.json`, and are searched again when a run names their state.
 The last job merges everything stored so far and publishes it, served by the proxy as `/lines/`. Which lines
 are kept is decided in that merge ([`bestLines.ts`](../src/pipeline/bestLines.ts)), so that rule can change
-without a new search. A change to the search itself needs a new number in
-[`chunkResult.ts`](../src/pipeline/chunkResult.ts).
+without a new search.
 
 The app loads one overview of every line, reduced to its rough place and what the filters read
 ([`overview.ts`](../src/shared/overview.ts)), and from zoom 11 on the lines themselves, in 8 km squares

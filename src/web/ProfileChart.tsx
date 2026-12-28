@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { Candidate, Params, ProfileSample, RoadTier } from '../shared/types.js'
 import type { Stretch } from '../shared/scoring.js'
+import { roadHeightAt } from '../shared/roads.js'
 import { COVER_BUILDING, type Cover, coverRuns } from './landcover.js'
 import { emitHoverPoint } from './hoverMarker.js'
 import { toWgs84 } from '../shared/geo.js'
@@ -178,7 +179,7 @@ export function ProfileChart({
   }
 
   /**
-   * What holds a crossing up: the road's own surveyed height where the crossing carries one, and
+   * What holds a crossing up: the road's own surveyed heights where the crossing carries them, and
    * otherwise the profile under the line -- the ground for a road on the ground, the surface for
    * one on a bridge, since the terrain model is bare earth and runs straight underneath a deck.
    *
@@ -187,14 +188,7 @@ export function ProfileChart({
    * clearance line with it.
    */
   const carrierOf = (x: (typeof crossings)[number], d: number) =>
-    x.carrier ?? seriesAt(d, x.onBridge ? 'surface' : 'ground')
-
-  /**
-   * Where a crossing is drawn: along the ground it lies on where the line passes over it. A bridge
-   * deck, or a road off to the side, is not on that ground and is drawn level at its own height.
-   */
-  const drawnHeight = (x: (typeof crossings)[number], d: number) =>
-    x.onBridge || x.offset > 0 ? carrierOf(x, x.d) : seriesAt(d, 'ground')
+    x.heights ? roadHeightAt(x.heights, d) : seriesAt(d, x.onBridge ? 'surface' : 'ground')
 
   /** The most demanding crossing covering a distance, or null where nothing does. */
   const demandAt = (d: number) => {
@@ -547,7 +541,6 @@ export function ProfileChart({
         />
       )}
       {crossings.map((r, i) => {
-        const carrier = carrierOf(r, r.d)
         const left = x(r.from)
         const right = Math.max(left + 4, x(r.to))
         const slab = [
@@ -555,19 +548,20 @@ export function ProfileChart({
           ...p.filter((s) => s.d > r.from && s.d < r.to).map((s) => [x(s.d), s.d]),
           [right, r.to],
         ] as [number, number][]
-        const short = params.minClearance + params.roadClearance[r.tier] - (seriesAt(r.d, 'line') - carrier)
+        const air = Math.min(...slab.map(([, d]) => seriesAt(d, 'line') - carrierOf(r, d)))
+        const short = params.minClearance + params.roadClearance[r.tier] - air
         return (
           <g key={`${r.d}-${i}`}>
             {/* The stretch of span the road is under the band for, as a slab on what carries it. */}
             <polyline
-              points={slab.map(([px, d]) => `${px.toFixed(1)},${y(drawnHeight(r, d)).toFixed(1)}`).join(' ')}
+              points={slab.map(([px, d]) => `${px.toFixed(1)},${y(carrierOf(r, d)).toFixed(1)}`).join(' ')}
               fill="none"
               stroke={short > 0 ? 'var(--bad)' : 'var(--road)'}
               strokeWidth="4"
               strokeLinejoin="round"
               opacity={r.offset > 0 ? 0.55 : 1}
             />
-            <g transform={`translate(${x(r.d)},${y(drawnHeight(r, r.d)) - 3})`}>
+            <g transform={`translate(${x(r.d)},${y(carrierOf(r, r.d)) - 3})`}>
               <TrafficIcon tier={r.tier} />
             </g>
           </g>

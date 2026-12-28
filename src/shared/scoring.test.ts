@@ -329,9 +329,17 @@ describe('road crossings', () => {
   it('measures a crossing against the road rather than the ground under the line', () => {
     // The floor is at 20 m and the line 20 m over it. A road on an embankment at 32 m has only 8 m,
     // and reading the profile under the line instead would report the full 20 and pass it.
-    const m = at([cross('street', { carrier: 32 })])
+    const m = at([cross('street', { heights: [[96, 32], [104, 32]] })])
     expect(m.worstClearance).toBeCloseTo(8, 1)
     expect(m.crossingDeficit).toBeCloseTo(3, 1)
+  })
+
+  it('measures a climbing path at each point rather than at its highest', () => {
+    // The line hangs lowest at midspan, 20 m over the floor, and the path is at its highest where
+    // the line has already risen away from it. Held level at 38 m it would leave 2 m.
+    const m = at([cross('path', { from: 100, to: 180, heights: [[100, 20], [140, 25], [180, 38]] })])
+    expect(m.worstClearance).toBeCloseTo(8.4, 1)
+    expect(m.crossingDeficit).toBe(0)
   })
 
   it('does not charge a road for a building standing beside it', () => {
@@ -339,7 +347,7 @@ describe('road crossings', () => {
     // underneath at floor level. The building is a clearance problem in its own right and is counted
     // as one; the street's requirement is still measured from the street.
     const beside = { ...packed, groundMax: packed.ground.map((g) => (g === 20 ? 45 : g)) }
-    const m = rawMetricsAt(beside, 200, 50, 50, 0.05, p, [cross('street', { carrier: 20 })])!
+    const m = rawMetricsAt(beside, 200, 50, 50, 0.05, p, [cross('street', { heights: [[96, 20], [104, 20]] })])!
     expect(m.clearanceMin).toBeLessThan(0)
     expect(m.worstClearance).toBeCloseTo(20, 1)
     expect(m.crossingDeficit).toBe(0)
