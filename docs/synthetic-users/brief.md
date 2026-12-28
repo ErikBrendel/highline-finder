@@ -24,7 +24,7 @@ search; set `localStorage['highline-finder.dev'] = '0'` to see what a visitor se
 - **Planning a line:** a green "Plan a line" button, then tap the map for A and for B. Picking a
   found line in developer mode does the same: its two anchors become the planned line.
 - **The map:** candidate lines coloured by score from a district-wide zoom inward; below that zoom
-  they are drawn as a heatmap. The reader's own lines are magenta. Background is a slider between orthophoto (satellite),
+  they are drawn as a heatmap. The reader's own lines are indigo. Background is a slider between orthophoto (satellite),
   hillshade and OSM, or a mix of them.
 - **A line's details:** clicking a line opens a card with its elevation profile — terrain, canopy,
   buildings, water, roads — plus length, sag, exposure, clearance and a 0–100 score.

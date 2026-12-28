@@ -38,7 +38,7 @@
   --secret: #7c3aed;
   /* Whatever is the reader's own: saved and draft lines, and every control for them. The map draws
      them in the same colour, see MINE_COLOR in mapStyle.ts. */
-  --mine: #d6158f;
+  --mine: #3b3be0;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -226,7 +226,8 @@ header[data-measuring] .spacer { flex: none; }
   border-radius: 6px;
 }
 /* Hung from the found lines' row, which is what it narrows and what opens it. */
-.layers + .filters { margin: -7px 0 0 12px; border-radius: 0 0 6px 6px; }
+.layers:has(+ .filters) { border-radius: 6px 6px 0 0; }
+.layers + .filters { margin-top: -7px; border-radius: 0 0 6px 6px; }
 .filters h2 {
   display: flex; justify-content: space-between;
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;

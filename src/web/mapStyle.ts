@@ -139,7 +139,7 @@ export const SCORE_COLOR: maplibregl.ExpressionSpecification = [
 ]
 
 /** Whatever is the reader's own, on the map. The same colour as --mine in styles.css. */
-export const MINE_COLOR = '#d6158f'
+export const MINE_COLOR = '#3b3be0'
 
 /**
  * Round ends and corners for anything that draws a highline.
