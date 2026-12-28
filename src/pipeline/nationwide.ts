@@ -91,7 +91,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
   }
   const counts = { tiles: 0, anchors: 0, pairs: 0, feasible: 0, distinct: 0 }
   const result = (lines: Candidate[]): ChunkResult => ({
-    chunk, zoom, generatedAt: new Date().toISOString(), seconds, counts, 
+    chunk, zoom, generatedAt: new Date().toISOString(), seconds, counts,
     lines: lines.map((line) => {
       const { crossings: _, ...rest } = shipped(locate(line))
       return rest
