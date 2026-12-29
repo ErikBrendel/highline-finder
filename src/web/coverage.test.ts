@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nearState, SOURCE_MARGIN } from './coverage.js'
+import { nearState, SOURCE_MARGIN, stateInView } from './coverage.js'
 
 /**
  * Which survey gets asked, before anything is fetched.
@@ -62,5 +62,17 @@ describe('nearState', () => {
   it('has a margin bigger than the simplification it forgives', () => {
     // states.json is cut at 2.5 km; a shortcut across a bend must not exclude real ground.
     expect(SOURCE_MARGIN).toBeGreaterThan(2500)
+  })
+})
+
+describe('stateInView', () => {
+  it('sees Germany in a view of the world, of its corner and of one of its villages', () => {
+    expect(stateInView('Germany', [-60, -170, 75, 170])).toBe(true)
+    expect(stateInView('Germany', [54, 9, 60, 20])).toBe(true)
+    expect(stateInView('Germany', [50.98, 11, 50.99, 11.01])).toBe(true)
+  })
+
+  it('does not see it from Rome', () => {
+    expect(stateInView('Germany', [41, 11, 43, 14])).toBe(false)
   })
 })

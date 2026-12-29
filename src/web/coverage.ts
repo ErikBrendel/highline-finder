@@ -1,3 +1,4 @@
+import type { Bbox } from './inView.js'
 import states from './states.json'
 
 /**
@@ -75,6 +76,15 @@ export function nearState(name: string, lon: number, lat: number, margin = SOURC
   const rings = byName.get(name)
   if (!rings) return true
   return rings.some((r) => encloses(r, lon, lat) || distanceTo(r, lon, lat) <= margin)
+}
+
+/** Whether any of a named state's ground is in the view. */
+export function stateInView(name: string, view: Bbox): boolean {
+  const [south, west, north, east] = view
+  const inView = ([lon, lat]: number[]) => lon! >= west && lon! <= east && lat! >= south && lat! <= north
+  if (byName.get(name)?.some((ring) => ring.some(inView))) return true
+  // No corner of the outline is on screen, so the view is all inside, all outside or on one edge.
+  return [west, east].some((lon) => [south, north].some((lat) => nearState(name, lon, lat)))
 }
 
 /**

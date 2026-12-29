@@ -31,6 +31,7 @@ import {
   DRAG_LOOKAHEAD, ensureTerrain, fetchingWindows, groundSampler, onBuilding, onWindowActivity,
   roofs, assumedRoofAlong, canopyAlong, earthMovedAlong, surfaceSampler, type Canopy,
 } from './terrain.js'
+import { stateInView } from './coverage.js'
 import { inGermany } from './ground.js'
 import { sourceFor } from './sources.js'
 import { coverAlong, coverFailed, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
@@ -834,7 +835,9 @@ export function App() {
     // What will be measured here, said before the measurement rather than after it. The
     // tiers the guide's coverage map draws are the same question, and the guide is shut by the
     // time anyone has panned this far.
-    if (!inGermany(e, n)) return { where: 'nothing' as const, surface: false }
+    if (!inGermany(e, n)) {
+      return stateInView('Germany', view) ? null : { where: 'nothing' as const, surface: false }
+    }
     const surface = !!sourceFor(e, n)
     if (!DEV_MODE && surface) return null
     return { where: 'plannable' as const, surface }
