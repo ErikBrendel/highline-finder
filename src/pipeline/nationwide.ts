@@ -12,6 +12,7 @@ import { fillCanopyGaps } from './canopyGaps.js'
 import { chunkArea, parseChunk } from './chunks.js'
 import { dropField, tilesWorthLoading } from './coarse.js'
 import { locate, pairsOf } from './lines.js'
+import { persistently } from './persistently.js'
 import { inLanes, loadMapterhorn } from './mapterhorn.js'
 import { TERRAIN_ZOOM } from '../shared/mapterhorn.js'
 import { packAnchors, scanAnchors } from './openness.js'
@@ -45,20 +46,6 @@ import { chunksOfState } from './stateGround.js'
 
 const COARSE_ZOOM = 12
 const NO_ROOF = { covers: () => false }
-
-const ATTEMPTS = 4
-
-/** A single dropped request would otherwise cost the whole chunk. */
-async function persistently<T>(run: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; attempt < ATTEMPTS; attempt++) {
-    try {
-      return await run()
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt))
-    }
-  }
-  return run()
-}
 
 /** The ground with the canopy map's trees on it, for these 1 km tiles. */
 async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
