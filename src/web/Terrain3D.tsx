@@ -75,10 +75,16 @@ const OFF_LEVEL_COSTS = 2.5
 const OFF_LEVEL_CAP = 12
 
 /**
- * Vertices a side while the ground is still arriving, when the square is read again for every few
- * windows that land. The full reading is most of a second of arithmetic, this a fiftieth of that.
+ * Vertices a side in the first moments, when the square is read again for every few windows that
+ * land. The full reading is up to a second of arithmetic, this a fiftieth of that.
  */
 const ROUGH_SIDE = 72
+
+/** How long the ground may take before what is there is drawn in full detail, in milliseconds. */
+const DETAIL_AFTER_MS = 800
+
+/** The pause after drawing the picture again, as a multiple of what drawing it took. */
+const REFRESH_REST = 4
 
 /** How long windows that land together are gathered before the picture is drawn again. */
 const REFRESH_MS = 200
@@ -611,10 +617,13 @@ export function Terrain3D({
         water: (e, n) => water.covers(e, n),
       }
 
+      const asked = performance.now()
       const roughly = latticeOf(g.halfSide, ROUGH_SIDE)
+      const finely = latticeOf(g.halfSide, MAX_SIDE)
       /** Reads what has arrived, with the rough ground, or failing that a level one, for the rest. */
       const readSoFar = () => {
-        const read = samplePatch(g.centre, roughly.halfSide, roughly.side, readers)
+        const lattice = performance.now() - asked < DETAIL_AFTER_MS ? roughly : finely
+        const read = samplePatch(g.centre, lattice.halfSide, lattice.side, readers)
         measuredAny = read.measured > 0
         const level = measuredAny ? read.low : 0
         const guess = (e: number, n: number) => coarse?.nearest(e, n) ?? level
@@ -636,6 +645,7 @@ export function Terrain3D({
       const total = missing.length
       let done = 0
       let refreshing: ReturnType<typeof setTimeout> | undefined
+      let restUntil = 0
       const arrived = () => {
         if (dropped || !provisional.current) return
         setFetching({ done, total, rough: coarse !== null })
@@ -643,10 +653,15 @@ export function Terrain3D({
         refreshing ??= setTimeout(() => {
           refreshing = undefined
           if (dropped || !provisional.current) return
+          const began = performance.now()
           readSoFar()
           redraw.current()
-        }, REFRESH_MS)
+          const ended = performance.now()
+          restUntil = ended + (ended - began) * REFRESH_REST
+        }, Math.max(REFRESH_MS, restUntil - performance.now()))
       }
+      // For the detail of what is there by then, even if nothing more lands for a while.
+      if (total) setTimeout(arrived, DETAIL_AFTER_MS)
       setFetching({ done, total, rough: false })
       if (total) {
         roughGround(g.centre, roughly.halfSide)
@@ -707,7 +722,6 @@ export function Terrain3D({
       if (dropped) return
       clearTimeout(refreshing)
 
-      const finely = latticeOf(g.halfSide, MAX_SIDE)
       const fine = samplePatch(g.centre, finely.halfSide, finely.side, readers)
       if (!fine.measured) throw refused[0]?.reason ?? new Error('no elevation for the ground around this line')
       for (const r of refused) console.warn('[highline] part of the 3D view has no ground:', r.reason)
