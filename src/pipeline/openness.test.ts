@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scanAnchors, thinDense } from './openness.js'
+import { scanAnchors } from './openness.js'
 import { gridFrom } from './testing.js'
 import { Grid } from '../shared/grid.js'
 import { DEFAULT_PARAMS } from './params.js'
@@ -187,30 +187,34 @@ describe('urban areas', () => {
   })
 })
 
-describe('thinDense', () => {
-  /** Four anchors to a 10 m block, of which two together open every direction any of them does. */
-  const block = (e: number) =>
-    [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]].map((open, i) => ({
-      e: e + 2.5 + 5 * (i % 2),
-      n: 2.5 + 5 * Math.floor(i / 2),
-      ground: 0,
-      anchorMin: 0,
-      anchorMax: 1.5,
-      open: Uint8Array.from(open),
-      openCount: open.filter(Boolean).length,
-      dropDepth: 20,
-    }))
-  const rowsOf = (blocks: number) =>
-    Array.from({ length: blocks }, (_, i) => block((i % 100) * 10).map((a) => ({ ...a, n: a.n + 10 * Math.floor(i / 100) }))).flat()
+describe('crowded ground', () => {
+  const scanned = (ground: Grid, perKm2: number, inAll: number, coarsest = 10) =>
+    scanAnchors(ground, p, null, null, { perKm2, inAll, coarsest }).anchors
 
-  it('keeps only the anchors that open a new direction where a km² is crowded', () => {
-    const anchors = rowsOf(400)
-    const kept = thinDense(anchors)
-    expect(kept).toEqual(anchors.filter((_, i) => i % 4 === 0 || i % 4 === 2))
+  it.each([0, 27, 45, 90])('keeps a few anchors all along an edge at %i°', (degrees) => {
+    const [along, across] = [Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180)]
+    const ground = gridFrom(600, 600, (e, n) => ((e - 300) * across - (n - 300) * along < 0 ? 50 : 20))
+    const all = scanAnchors(ground, p).anchors
+    const few = scanned(ground, 1, 1)
+    expect(few.length).toBeLessThan(all.length / 4)
+    for (let d = -200; d <= 200; d += 50) {
+      const [e, n] = [300 + d * along, 300 + d * across]
+      expect(few.some((a) => Math.hypot(a.e - e, a.n - n) < 75)).toBe(true)
+    }
   })
 
-  it('leaves every anchor where there are few', () => {
-    const anchors = rowsOf(100)
-    expect(thinDense(anchors)).toEqual(anchors)
+  it('keeps the fewer the more crowded it is', () => {
+    const kept = [1, 2, 3].map((times) => {
+      const { passedDropTest } = scanAnchors(cliff(30), p)
+      return scanned(cliff(30), passedDropTest / times, passedDropTest / times).length
+    })
+    expect(kept[1]).toBeLessThan(kept[0]!)
+    expect(kept[2]).toBeLessThan(kept[1]!)
+  })
+
+  it('leaves every anchor of a crowded km² in empty surroundings, and the other way round', () => {
+    const { anchors, passedDropTest } = scanAnchors(cliff(30), p)
+    expect(scanned(cliff(30), 1, passedDropTest)).toEqual(anchors)
+    expect(scanned(cliff(30), passedDropTest, 1)).toEqual(anchors)
   })
 })

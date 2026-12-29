@@ -114,6 +114,47 @@ function latticeFrom(edge: number, step: number): number {
   return Math.ceil((edge - half) / step) * step + half
 }
 
+export interface Crowded {
+  /** Points with a drop beside them that a km² may hold before it is crowded. */
+  perKm2: number
+  /** The same for all the ground of a run. */
+  inAll: number
+  /** The most steps of the lattice that a block of thinned anchors may span. */
+  coarsest: number
+}
+
+const ROOMY: Crowded = { perKm2: Infinity, inAll: Infinity, coarsest: 1 }
+
+function groupBySquare<T extends { e: number; n: number }>(points: T[], side: number): T[][] {
+  const squares = new Map<string, T[]>()
+  for (const point of points) {
+    const key = `${Math.floor(point.e / side)}_${Math.floor(point.n / side)}`
+    const held = squares.get(key)
+    if (held) held.push(point)
+    else squares.set(key, [point])
+  }
+  return [...squares.values()]
+}
+
+/** A number for a point that looks random, and is the same in every run. */
+function lotOf({ e, n }: { e: number; n: number }): number {
+  let lot = Math.imul(Math.round(e), 0x9e3779b1) ^ Math.imul(Math.round(n), 0x85ebca6b)
+  lot = Math.imul(lot ^ (lot >>> 15), 0x2c1b3c6d)
+  return (lot ^ (lot >>> 12)) >>> 0
+}
+
+/** The most open anchors of a block, each opening a direction that none before it does. */
+function coveringAll(block: Anchor[]): Anchor[] {
+  const opened = new Set<number>()
+  return block
+    .sort((x, y) => y.openCount - x.openCount)
+    .filter((a) => {
+      const before = opened.size
+      a.open.forEach((open, sector) => open && opened.add(sector))
+      return opened.size > before
+    })
+}
+
 export function scanAnchors(
   ground: Grid,
   p: Params,
@@ -124,8 +165,13 @@ export function scanAnchors(
    * rather than searched -- there is no anchor under a building.
    */
   urban: Roofs | null = null,
+  /**
+   * From where on to look less closely, the less the more crowded it is: see "What the search is for"
+   * in docs/pipeline.md. A km² only counts as crowded in crowded surroundings, so that a lone quarry
+   * in flat country does not.
+   */
+  crowded: Crowded = ROOMY,
 ): ScanResult {
-  const anchors: Anchor[] = []
   const { sectorCount } = p
   const sin = new Float64Array(sectorCount)
   const cos = new Float64Array(sectorCount)
@@ -151,6 +197,7 @@ export function scanAnchors(
   let scanned = 0
   let skippedRoof = 0
   let passedDropTest = 0
+  const steep: { e: number; n: number; g: number; range: ReturnType<typeof rigRange> }[] = []
   for (let n = firstN; n < maxN; n += p.anchorStep) {
     for (let e = firstE; e < maxE; e += p.anchorStep) {
       const g = ground.nearest(e, n)
@@ -164,17 +211,20 @@ export function scanAnchors(
       }
 
       // Test A, measured from the highest attachment because that is the most permissive case.
-      const tDrop = phaseAt()
+      // The square window here, and the disc it is only an approximation of for the points looked at below.
       const range = rigRange(onRoof, p)
+      if (lowestNearby.nearest(e, n) <= g + range.max - p.minDropDepth) steep.push({ e, n, g, range })
+    }
+  }
+
+  const anchorsAmong = (points: typeof steep): Anchor[] => {
+    const found: Anchor[] = []
+    for (const { e, n, g, range } of points) {
       const anchorH = g + range.max
-      const deepEnough = anchorH - p.minDropDepth
-      // The square window first, then the disc it is only an approximation of.
-      const lowest =
-        lowestNearby.nearest(e, n) <= deepEnough
-          ? lowestInDisc(ground, e, n, p.dropSearchRadius)
-          : Infinity
-      phaseDone('drop test per scanned point', tDrop)
-      if (!(lowest <= deepEnough)) continue
+      const tDrop = phaseAt()
+      const lowest = lowestInDisc(ground, e, n, p.dropSearchRadius)
+      phaseDone('drop test per steep point', tDrop)
+      if (!(lowest <= anchorH - p.minDropDepth)) continue
       passedDropTest++
 
       const tSectors = phaseAt()
@@ -198,7 +248,7 @@ export function scanAnchors(
       phaseDone('sector probes per surviving point', tSectors)
 
       if (openCount > 0) {
-        anchors.push({
+        found.push({
           e,
           n,
           ground: g,
@@ -210,53 +260,27 @@ export function scanAnchors(
         })
       }
     }
+    return found
   }
+
+  const anchors: Anchor[] = []
+  for (const inKm of groupBySquare(steep, 1000)) {
+    const crowding = Math.min(inKm.length / crowded.perKm2, steep.length / crowded.inAll)
+    /** In steps of the lattice. Squared, to start late and then reduce fast. */
+    const side = Math.min(crowding ** 2, crowded.coarsest)
+    if (side <= 1) {
+      anchors.push(...anchorsAmong(inKm))
+      continue
+    }
+    for (const block of groupBySquare(inKm, side * p.anchorStep)) {
+      // Drawn by lot: any regular pattern would miss the edges that run along it.
+      const drawn = block.sort((x, y) => lotOf(x) - lotOf(y)).slice(0, Math.ceil(2 * side))
+      anchors.push(...coveringAll(anchorsAmong(drawn)))
+    }
+  }
+  // The pairing relies on this order.
+  anchors.sort((x, y) => x.n - y.n || x.e - y.e)
   return { anchors, scanned, skippedRoof, passedDropTest }
-}
-
-/** Anchors in a km² above which it is thinned. Flat country has a few dozen, a gorge thousands. */
-const DENSE = 1500
-/** Side of the blocks it is thinned in, in metres. */
-const BLOCK = 10
-
-function inSquares(anchors: Anchor[], side: number): Anchor[][] {
-  const squares = new Map<string, Anchor[]>()
-  for (const a of anchors) {
-    const key = `${Math.floor(a.e / side)}_${Math.floor(a.n / side)}`
-    const held = squares.get(key)
-    if (held) held.push(a)
-    else squares.set(key, [a])
-  }
-  return [...squares.values()]
-}
-
-/** The most open anchors of a block, each opening a direction that none before it does. */
-function coveringAll(block: Anchor[]): Anchor[] {
-  const opened = new Set<number>()
-  return block
-    .sort((x, y) => y.openCount - x.openCount)
-    .filter((a) => {
-      const before = opened.size
-      a.open.forEach((open, sector) => open && opened.add(sector))
-      return opened.size > before
-    })
-}
-
-/**
- * Drops anchors beside a more open one, wherever a km² is crowded with them.
- *
- * Pairs grow with the square of the anchors, so a gorge costs a hundred times what a plain does and
- * finds the same spots over and over. On 18_710 a seventh of the pairs is left, with 126 of 136
- * spots found again; keeping every other row and column instead finds 110.
- */
-export function thinDense(anchors: Anchor[]): Anchor[] {
-  const kept = new Set<Anchor>()
-  for (const inKm of inSquares(anchors, 1000)) {
-    const blocks = inKm.length > DENSE ? inSquares(inKm, BLOCK).map(coveringAll) : [inKm]
-    for (const a of blocks.flat()) kept.add(a)
-  }
-  // In the order they were scanned, which the pairing relies on.
-  return anchors.filter((a) => kept.has(a))
 }
 
 /**

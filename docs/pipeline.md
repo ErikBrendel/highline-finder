@@ -64,8 +64,25 @@ Zoomed out, the app draws the same lines as **heat**, summed up on a 250 m grid 
 The same stages on data that exists for all of Germany: Mapterhorn's terrain, the canopy height map, and
 OpenStreetMap's buildings as obstacles. Natural lines only, and trees are an estimate.
 
-Where a km² is crowded with anchors, it keeps only the most open ones of every 10 m block that together open
-every direction. It measures only the most promising pairs between the same two 25 m cells, and refines only the lines that can
+### What the search is for
+
+Finding lines in **surprising** places, such as the rare one in otherwise flat Brandenburg. Everybody knows that a
+highline fits between two mountains, and whoever has a concrete project there plans it by hand to the metre.
+
+A search that is equally thorough everywhere does the opposite: it spends nearly all its time and data on the hills,
+on masses of lines that look alike and tell nobody anything new. So:
+
+- **Flat country gets the full detail.** A line missed there is a real loss, and no speed-up may cost one.
+- **Steep country gets examples.** A handful per area, so that the map has no holes. Many lines lost there are fine.
+- **The richer the ground, the stronger the reduction**, sliding and not as a cutoff, and as early in the pipeline as
+  possible: anchors first, pairs follow. Most of what goes would have looked the same in the end anyway.
+
+Judge a speed-up by that: the same lines in flat squares, no emptied km² in steep ones, and the time saved.
+
+### How it reduces
+
+Where the ground is crowded with possible anchors, it draws some of the points by lot in blocks of up to 30 m, and
+keeps the most open ones that together open every direction. It measures only the most promising pairs between the same two 25 m cells, and refines only the lines that can
 be published, so it holds fewer alternatives per spot than the survey search does.
 
 Two names keep the searches apart: **survey** is the exact one above, on Brandenburg's own survey data,
