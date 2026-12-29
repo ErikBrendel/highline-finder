@@ -14,7 +14,7 @@ a line that was found have comparable numbers. Every threshold is in
 | Roads, rail, water | OpenStreetMap | **Hard constraint.** Changes the clearance owed at that point. |
 
 Heights are metres above sea level in DHHN2016. In Brandenburg the two models agree on open ground to
-±0.2 m, which is the practical accuracy ceiling. The satellite canopy map can be metres off.
+±0.2 m, which is the practical accuracy ceiling. The satellite canopy map can be metres off. In the nationwide search, forest that map leaves out (ESA WorldCover says where) takes the surface model's height, or 20 m where there is none.
 
 In Brandenburg the planner's trees are slightly too low: the survey's service resamples its 0.2 m surface
 model where the search takes the tallest point of each cell. It under-reports canopy by more than a metre

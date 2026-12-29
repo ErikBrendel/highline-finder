@@ -6,7 +6,7 @@ import { fetchCached } from './tileCache.js'
 import { STATES, nearState } from './coverage.js'
 import { footprintsIn, rasteriseFootprints } from './footprints.js'
 import { inGermany, loadGround } from './ground.js'
-import { noteAnswered, sourcesFor, type CityModel } from './sources.js'
+import { HOLES, readSurface, type CityModel } from './sources.js'
 import { toWgs84 } from '../shared/geo.js'
 import { report } from './report.js'
 import { surfaceAt, type CellReader } from './cellSurface.js'
@@ -186,9 +186,6 @@ async function loadRoofs(model: CityModel, e0: number, n0: number, into: Grid): 
   for (const faces of await Promise.all(tiles.map(facesFor))) rasteriseFaces(faces, into)
 }
 
-/** How much of a window may lack a value before another source is asked for the rest. */
-const HOLES = 0.01
-
 /**
  * Whether OpenStreetMap is needed for a window's buildings: everywhere but well inside a state whose
  * city model was read. A model stops at its state's border, and Berlin has none in Brandenburg's.
@@ -199,37 +196,6 @@ function needsFootprints(models: CityModel[], e: number, n: number): boolean {
   if (!modelled.some((name) => nearState(name, lon, lat, 0))) return true
   // The outlines are cut at 2.5 km, so nearer to a neighbour than that nobody can say whose it is.
   return STATES.some((s) => s.code !== 'DE' && !modelled.includes(s.name) && nearState(s.name, lon, lat, 3000))
-}
-
-/** Fills one window's surface model, and returns the city models of the surveys that had some of it. */
-async function loadSurface(mid: Pos, surface: Grid): Promise<CityModel[]> {
-  const { e0, n1, data } = surface
-  const n0 = n1 - WINDOW
-  const models: CityModel[] = []
-  let empty = data.length
-  for (const source of sourcesFor(mid.e, mid.n)) {
-    // Fresh per attempt, so a survey that failed half way is not credited with what it left behind.
-    const into = Grid.filled(WINDOW, WINDOW, e0, n1, 1)
-    try {
-      if (!(await source.surface.fill(e0, n0, WINDOW, into))) continue
-    } catch (e) {
-      report(`fetching the surface model at ${e0},${n0} from ${source.id}`, e)
-      continue
-    }
-    const before = empty
-    for (let i = 0; i < data.length; i++) {
-      if (!Number.isNaN(data[i]!) || Number.isNaN(into.data[i]!)) continue
-      data[i] = into.data[i]!
-      empty--
-    }
-    // A service asked about ground outside its state does not always say so. Brandenburg's
-    // answers a window over Leipzig with a polite raster of nothing.
-    if (empty === before) continue
-    if (before === data.length) noteAnswered(mid.e, mid.n, source)
-    if (source.cityModel) models.push(source.cityModel)
-    if (empty <= data.length * HOLES) break
-  }
-  return models
 }
 
 /**
@@ -254,7 +220,8 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
 
   const mid = { e: e0 + WINDOW / 2, n: n0 + WINDOW / 2 }
   if (!inGermany(mid.e, mid.n)) throw new Error('no elevation source covers this ground')
-  const [, models] = await Promise.all([loadGround(ground), loadSurface(mid, surface)])
+  const [, sources] = await Promise.all([loadGround(ground), readSurface(surface)])
+  const models = sources.flatMap((s) => s.cityModel ?? [])
   if (ground.data.every(Number.isNaN)) throw new Error(`no terrain in the window at ${e0},${n0}`)
 
   const bare = (i: number) => Number.isNaN(surface.data[i]!) && !Number.isNaN(ground.data[i]!)

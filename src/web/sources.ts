@@ -1,10 +1,11 @@
 import { unzipSync } from 'fflate'
-import type { Grid } from '../shared/grid.js'
+import { Grid } from '../shared/grid.js'
 import { blitGeoTiff } from '../shared/geotiff.js'
 import { tilesForBounds, toWgs84, utm32ToWgs84 } from '../shared/geo.js'
 import { fromArchive } from './archive.js'
 import { proxied } from './hosts.js'
 import { nearState } from './coverage.js'
+import { report } from './report.js'
 import type { GeoTIFFImage } from 'geotiff'
 import { fetchIfThere, partLayer, remoteImage, tileLayer, wcsLayer, type Layer } from './layers.js'
 
@@ -414,7 +415,7 @@ const answeredHere = new Map<string, string>()
 const areaKey = (e: number, n: number) => `${Math.floor(e / 1000)}_${Math.floor(n / 1000)}`
 
 /** The sources to try for a point, best guess first. */
-export function sourcesFor(e: number, n: number): Source[] {
+function sourcesFor(e: number, n: number): Source[] {
   const able = SOURCES.filter((s) => s.covers(e, n))
   const known = answeredHere.get(areaKey(e, n))
   const first = able.find((s) => s.id === known)
@@ -422,10 +423,48 @@ export function sourcesFor(e: number, n: number): Source[] {
 }
 
 /** Remembers what worked, for the windows either side of this one. */
-export const noteAnswered = (e: number, n: number, source: Source): void => {
+const noteAnswered = (e: number, n: number, source: Source): void => {
   answeredHere.set(areaKey(e, n), source.id)
 }
 
 /** The survey asked first about the trees at a point, or null where they can only be estimated. */
 export const sourceFor = (e: number, n: number): Source | null =>
   SOURCES.find((s) => s.covers(e, n)) ?? null
+
+/** How much of a window may lack a value before another source is asked for the rest. */
+export const HOLES = 0.01
+
+/**
+ * Fills a square of 1 m cells with as many surveys' surface models as that takes, and returns those
+ * that had some of it.
+ */
+export async function readSurface(surface: Grid): Promise<Source[]> {
+  const { e0, n1, w: size, data } = surface
+  const n0 = n1 - size
+  const mid = { e: e0 + size / 2, n: n0 + size / 2 }
+  const used: Source[] = []
+  let empty = data.length
+  for (const source of sourcesFor(mid.e, mid.n)) {
+    // Fresh per attempt, so a survey that failed half way is not credited with what it left behind.
+    const into = Grid.filled(size, size, e0, n1, 1)
+    try {
+      if (!(await source.surface.fill(e0, n0, size, into))) continue
+    } catch (e) {
+      report(`fetching the surface model at ${e0},${n0} from ${source.id}`, e)
+      continue
+    }
+    const before = empty
+    for (let i = 0; i < data.length; i++) {
+      if (!Number.isNaN(data[i]!) || Number.isNaN(into.data[i]!)) continue
+      data[i] = into.data[i]!
+      empty--
+    }
+    // A service asked about ground outside its state does not always say so. Brandenburg's
+    // answers a window over Leipzig with a polite raster of nothing.
+    if (empty === before) continue
+    if (before === data.length) noteAnswered(mid.e, mid.n, source)
+    used.push(source)
+    if (empty <= data.length * HOLES) break
+  }
+  return used
+}

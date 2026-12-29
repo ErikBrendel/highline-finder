@@ -16,7 +16,7 @@ import { proxied } from './hosts.js'
  * bucket sends no CORS header.
  */
 
-export const CANOPY_MAP_ATTRIBUTION = 'Canopy &copy; Meta, WRI (CC BY 4.0)'
+export const CANOPY_MAP_ATTRIBUTION = 'Canopy &copy; Meta, WRI (CC BY 4.0), &copy; ESA WorldCover 2021 (CC BY 4.0)'
 
 const ZOOM = 10
 const TILE = (2 * HALF) / 2 ** ZOOM
@@ -39,19 +39,17 @@ const READING = { allowFullFile: false, cacheSize: 400 }
 
 const images = new Map<string, Promise<GeoTIFFImage>>()
 
-function imageOf(key: string): Promise<GeoTIFFImage> {
-  let job = images.get(key)
+function imageAt(url: string): Promise<GeoTIFFImage> {
+  let job = images.get(url)
   if (!job) {
-    job = import('geotiff').then(async ({ fromUrl }) =>
-      (await fromUrl(proxied('chm', `${PATH}${key}.tif`), READING)).getImage(),
-    )
-    job.catch(() => images.delete(key))
-    images.set(key, job)
+    job = import('geotiff').then(async ({ fromUrl }) => (await fromUrl(url, READING)).getImage())
+    job.catch(() => images.delete(url))
+    images.set(url, job)
   }
   return job
 }
 
-/** A block of one tile's pixels, read once for every cell of the window that falls in it. */
+/** A block of one file's pixels, read once for every cell of the window that falls in it. */
 interface Block {
   x0: number
   y0: number
@@ -59,6 +57,54 @@ interface Block {
   w: number
   h: number
   data: Uint8Array
+}
+
+/** Bounds in whatever the files are projected in: west, south, east, north. */
+type Bounds = [number, number, number, number]
+
+/** The smallest bounds holding a UTM square once `to` has projected it. */
+export function boundsIn(to: (e: number, n: number) => [number, number], e0: number, n0: number, size: number): Bounds {
+  const corners = [to(e0, n0), to(e0 + size, n0), to(e0, n0 + size), to(e0 + size, n0 + size)]
+  const xs = corners.map((c) => c[0])
+  const ys = corners.map((c) => c[1])
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+/**
+ * Reads the part of a map inside these bounds, and answers for single points of it, NaN outside.
+ * `urlAt` names the file holding a point; the bounds are smaller than a file, so the corners name all.
+ */
+export async function readMap(
+  urlAt: (x: number, y: number) => string,
+  [minX, minY, maxX, maxY]: Bounds,
+): Promise<(x: number, y: number) => number> {
+  const blocks: Block[] = []
+  const urls = new Set([urlAt(minX, minY), urlAt(maxX, minY), urlAt(minX, maxY), urlAt(maxX, maxY)])
+  await Promise.all(
+    [...urls].map(async (url) => {
+      const image = await imageAt(url)
+      const [ox, oy] = image.getOrigin()
+      const res = image.getResolution()[0]!
+      const left = Math.max(0, Math.floor((minX - ox!) / res) - 1)
+      const top = Math.max(0, Math.floor((oy! - maxY) / res) - 1)
+      const right = Math.min(image.getWidth(), Math.ceil((maxX - ox!) / res) + 1)
+      const bottom = Math.min(image.getHeight(), Math.ceil((oy! - minY) / res) + 1)
+      if (right <= left || bottom <= top) return
+      const reading = image.readRasters({ window: [left, top, right, bottom] })
+      // The library remembers a lookup that failed, so another try needs the file opened again.
+      reading.catch(() => images.delete(url))
+      const [data] = (await reading) as unknown as Uint8Array[]
+      blocks.push({ x0: ox! + left * res, y0: oy! - top * res, res, w: right - left, h: bottom - top, data: data! })
+    }),
+  )
+  return (x, y) => {
+    for (const b of blocks) {
+      const c = Math.floor((x - b.x0) / b.res)
+      const r = Math.floor((b.y0 - y) / b.res)
+      if (c >= 0 && r >= 0 && c < b.w && r < b.h) return b.data[r * b.w + c]!
+    }
+    return NaN
+  }
 }
 
 /**
@@ -72,40 +118,10 @@ export async function estimateCanopy(ground: Grid, surface: Grid): Promise<void>
   const size = ground.w * ground.res
   const n0 = ground.n1 - ground.h * ground.res
   const to = latticeProjector(toMercator, ground.e0, n0, size)
-  const corners = [to(ground.e0, n0), to(ground.e0 + size, n0), to(ground.e0, ground.n1), to(ground.e0 + size, ground.n1)]
-  const xs = corners.map((c) => c[0])
-  const ys = corners.map((c) => c[1])
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-
-  const blocks = new Map<string, Block>()
-  const keys = new Set([tileAt(minX, minY), tileAt(maxX, minY), tileAt(minX, maxY), tileAt(maxX, maxY)])
-  await Promise.all(
-    [...keys].map(async (key) => {
-      const image = await imageOf(key)
-      const [ox, oy] = image.getOrigin()
-      const res = image.getResolution()[0]!
-      const left = Math.max(0, Math.floor((minX - ox) / res) - 1)
-      const top = Math.max(0, Math.floor((oy - maxY) / res) - 1)
-      const right = Math.min(image.getWidth(), Math.ceil((maxX - ox) / res) + 1)
-      const bottom = Math.min(image.getHeight(), Math.ceil((oy - minY) / res) + 1)
-      if (right <= left || bottom <= top) return
-      const reading = image.readRasters({ window: [left, top, right, bottom] })
-      // The library remembers a lookup that failed, so another try needs the file opened again.
-      reading.catch(() => images.delete(key))
-      const [data] = (await reading) as unknown as Uint8Array[]
-      blocks.set(key, { x0: ox! + left * res, y0: oy! - top * res, res, w: right - left, h: bottom - top, data: data! })
-    }),
+  const height = await readMap(
+    (x, y) => proxied('chm', `${PATH}${tileAt(x, y)}.tif`),
+    boundsIn(to, ground.e0, n0, size),
   )
-
-  const read = [...blocks.values()]
-  const height = (x: number, y: number): number => {
-    for (const b of read) {
-      const c = Math.floor((x - b.x0) / b.res)
-      const r = Math.floor((b.y0 - y) / b.res)
-      if (c >= 0 && r >= 0 && c < b.w && r < b.h) return b.data[r * b.w + c]!
-    }
-    return NaN
-  }
   const q = ground.res / 4
   for (let row = 0; row < ground.h; row++) {
     const n = ground.n1 - (row + 0.5) * ground.res

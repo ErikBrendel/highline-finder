@@ -7,6 +7,7 @@ import type { Candidate, Params } from '../shared/types.js'
 import { WaterMask } from '../shared/water.js'
 import { estimateCanopy } from '../web/canopyMap.js'
 import { RESULTS_DIR, SEARCH_VERSION, storedChunks, storeResult, type ChunkResult } from './chunkResult.js'
+import { fillCanopyGaps } from './canopyGaps.js'
 import { chunkArea, parseChunk } from './chunks.js'
 import { dropField, tilesWorthLoading } from './coarse.js'
 import { locate, pairsOf } from './lines.js'
@@ -62,6 +63,7 @@ async function persistently<T>(run: () => Promise<T>): Promise<T> {
 async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
   const surface = Grid.shared(ground.w, ground.h, ground.e0, ground.n1, ground.res)
   const side = 1000 / ground.res
+  let filled = 0
   await inLanes([...tiles], 12, async (tile) => {
     const [e, n] = tileKm(tile).map((km) => km * 1000) as [number, number]
     const col = (e - ground.e0) / ground.res
@@ -74,10 +76,12 @@ async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
     }
     const treed = Grid.filled(side, side, e, n + 1000, ground.res)
     await persistently(() => estimateCanopy(bare, treed))
+    if (await persistently(() => fillCanopyGaps(bare, treed))) filled++
     for (let r = 0; r < side; r++) {
       surface.data.set(treed.data.subarray(r * side, (r + 1) * side), (row + r) * ground.w + col)
     }
   })
+  if (filled) console.log(`canopy map has gaps in ${filled} of ${tiles.size} tiles`)
   return surface
 }
 
