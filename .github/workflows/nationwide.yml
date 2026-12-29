@@ -29,7 +29,8 @@ jobs:
       # GitHub runs 20 jobs at once for the account, and the site has to deploy meanwhile.
       max-parallel: 17
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        # Small parts, since a machine that dies takes the rest of its part with it.
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,7 +38,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run nationwide -- --states "$STATES" --zoom "$ZOOM" --part "$PART/20" --store
+      # A chunk too big for the memory is to be killed itself, at once, and not slow the machine down
+      # until GitHub gives it up.
+      - run: |
+          sudo swapoff -a
+          choom -n 1000 -- npm run nationwide -- --states "$STATES" --zoom "$ZOOM" --part "$PART/40" --store
         env:
           STATES: ${{ inputs.states }}
           ZOOM: ${{ inputs.zoom }}

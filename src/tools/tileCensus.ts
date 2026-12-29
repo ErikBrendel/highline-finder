@@ -1,5 +1,5 @@
 import { dropField, loadCoarse, tilesWorthLoading } from '../pipeline/coarse.js'
-import { toUtm33 } from '../shared/geo.js'
+import { tileKm, toUtm33 } from '../shared/geo.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
 
 /**
@@ -112,7 +112,7 @@ async function main() {
 
       const drop = dropField(coarse, p.maskRadius)
       for (const id of tilesWorthLoading(drop, p.maskMinDrop, coverage, reach)) {
-        const [te, tn] = id.slice(2).split('-').map(Number) as [number, number]
+        const [te, tn] = tileKm(id)
         const inCore =
           te >= core.minE / 1000 && te < core.maxE / 1000 &&
           tn >= core.minN / 1000 && tn < core.maxN / 1000
@@ -126,7 +126,7 @@ async function main() {
   }
 
   const chunkOf = (id: string) => {
-    const [te, tn] = id.slice(2).split('-').map(Number) as [number, number]
+    const [te, tn] = tileKm(id)
     return `${Math.floor(te / CHUNK_TILES)}_${Math.floor(tn / CHUNK_TILES)}`
   }
   const chunksCovered = new Set([...covered].map(chunkOf))

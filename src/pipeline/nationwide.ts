@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { tileKm } from '../shared/geo.js'
 import { Grid } from '../shared/grid.js'
 import type { Candidate, Params } from '../shared/types.js'
 import { WaterMask } from '../shared/water.js'
@@ -62,7 +63,7 @@ async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
   const surface = Grid.shared(ground.w, ground.h, ground.e0, ground.n1, ground.res)
   const side = 1000 / ground.res
   await inLanes([...tiles], 12, async (tile) => {
-    const [e, n] = tile.slice(2).split('-').map((km) => Number(km) * 1000) as [number, number]
+    const [e, n] = tileKm(tile).map((km) => km * 1000) as [number, number]
     const col = (e - ground.e0) / ground.res
     const row = (ground.n1 - n) / ground.res - side
     if (col < 0 || row < 0 || col + side > ground.w || row + side > ground.h) return
@@ -165,7 +166,12 @@ async function searchOne(chunk: string, { zoom, store }: Asked): Promise<void> {
 /** Each chunk in a process of its own, so one that runs out of memory costs only itself. */
 async function searchEach({ zoom, store, chunks }: Asked): Promise<void> {
   const done = store ? await storedChunks() : new Map<string, number>()
-  const missing = chunks.filter((chunk) => done.get(chunk) !== SEARCH_VERSION)
+  // Shuffled, so a chunk that takes the whole machine down does not stop every run at the same place.
+  const missing = chunks
+    .filter((chunk) => done.get(chunk) !== SEARCH_VERSION)
+    .map((chunk) => [Math.random(), chunk] as const)
+    .sort(([a], [b]) => a - b)
+    .map(([, chunk]) => chunk)
   console.log(`${missing.length} of ${chunks.length} chunks to search`)
   for (const [i, chunk] of missing.entries()) {
     console.log(`${i + 1}/${missing.length}`)

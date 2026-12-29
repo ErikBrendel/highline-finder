@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { tileKm } from '../shared/geo.js'
 import { Grid } from '../shared/grid.js'
 import { blitGeoTiff } from '../shared/geotiff.js'
 import { MissingTile, tileTiff, type Product } from './cache.js'
@@ -76,7 +77,7 @@ function unpackGrid(buf: Buffer): Float32Array {
 
 /** The 1 km square a tile id names, as a grid at `res`. */
 export function gridForTile(tile: string, res: number): Grid {
-  const [e, n] = tile.slice(2).split('-').map(Number) as [number, number]
+  const [e, n] = tileKm(tile)
   const side = Math.round(1000 / res)
   return Grid.filled(side, side, e * 1000, (n + 1) * 1000, res)
 }

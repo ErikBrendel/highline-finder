@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bearingOf, oppositeBearing, sectorOf, tileId, tilesForBounds, toUtm33, toWgs84 } from './geo.js'
+import { bearingOf, oppositeBearing, sectorOf, tileId, tileKm, tilesForBounds, toUtm33, toWgs84 } from './geo.js'
 
 describe('projection', () => {
   // Reference values taken from the AOI corner used throughout the project.
@@ -20,6 +20,8 @@ describe('tiles', () => {
   it('names a tile after the km values of its south-west corner', () => {
     expect(tileId(407824, 5784060)).toBe('33407-5784')
     expect(tileId(408000, 5785000)).toBe('33408-5785')
+    expect(tileKm(tileId(408000, 5785000))).toEqual([408, 5785])
+    expect(tileKm(tileId(-59500, 5560000))).toEqual([-60, 5560])
   })
 
   it('covers every tile the AOI touches', () => {

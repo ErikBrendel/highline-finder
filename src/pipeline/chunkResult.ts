@@ -25,8 +25,9 @@ export interface ChunkResult {
  *
  *   1  everything before results were numbered
  *   2  a road is measured along its own slope instead of at its highest point
+ *   3  trees are read west of 9° E too
  */
-export const SEARCH_VERSION = 2
+export const SEARCH_VERSION = 3
 
 /** Where the results are kept between runs, so states can be searched one after the other. */
 const stored = (version: number, chunk: string) => `found/${version}/${chunk}.json.gz`

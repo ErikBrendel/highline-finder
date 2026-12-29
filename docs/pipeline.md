@@ -75,7 +75,7 @@ gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
 gh workflow run nationwide.yml -f states=Hessen -f then='Bayern;Berlin,Bremen'   # one run after the other
 ```
 
-The workflow splits the states over 20 jobs. Each chunk's raw result goes to R2 as soon as it is done, and a
+The workflow splits the states over 40 jobs. Each chunk's raw result goes to R2 as soon as it is done, and a
 chunk already there is not searched again, so a run that failed or ran out of time is simply started again.
 Results are numbered: any change that alters which lines are found raises `SEARCH_VERSION` in
 [`chunkResult.ts`](../src/pipeline/chunkResult.ts). Older chunks stay published, are listed as `outdated` in

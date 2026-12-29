@@ -137,6 +137,12 @@ export function tileId(e: number, n: number): string {
   return `33${Math.floor(e / 1000)}-${Math.floor(n / 1000)}`
 }
 
+/** The kilometres a tile id names. The easting is negative west of about 9° E: `33-60-5560`. */
+export function tileKm(id: string): [number, number] {
+  const [, e, n] = /^33(-?\d+)-(\d+)$/.exec(id)!
+  return [Number(e), Number(n)]
+}
+
 /** Every 1 km tile touching the given EPSG:25833 bounds. */
 export function tilesForBounds(minE: number, minN: number, maxE: number, maxN: number): string[] {
   /**

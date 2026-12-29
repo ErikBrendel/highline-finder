@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { tileKm } from '../shared/geo.js'
 import { Grid, minFilter } from '../shared/grid.js'
 import type { LevelFace } from '../shared/lod1.js'
 import type { Params } from '../shared/types.js'
@@ -186,7 +187,7 @@ export function tilesWithRoofAnchors(
       if (!Number.isNaN(near) && z - near >= p.maskMinRoofDrop) anchorable++
     }
     if (anchorable < p.maskMinRoofs) continue
-    const [te, tn] = tile.slice(2).split('-').map(Number) as [number, number]
+    const [te, tn] = tileKm(tile)
     const span = Math.ceil(reach / 1000)
     for (let e = te - span; e <= te + span; e++) {
       for (let n = tn - span; n <= tn + span; n++) out.add(`33${e}-${n}`)
