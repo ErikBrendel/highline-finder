@@ -6,6 +6,9 @@ import {
   ClampToEdgeWrapping, SRGBColorSpace,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { EMPTY_MESH, type MeshData } from './terrainMesh.js'
 import { disposeProps, referenceProps } from './props3d.js'
 
@@ -27,6 +30,9 @@ export interface Other {
   /** Which of the caller's lines this is, handed back when it is tapped. */
   index: number
   line: Float32Array
+  /** Its shadows on the ground and on the treetops, as the open line's are, over the land drawn. */
+  track: Float32Array
+  overTrack: Float32Array
   anchors: [[number, number, number], [number, number, number]]
   noFall: NoFall
   color: string
@@ -105,6 +111,9 @@ export interface SceneInput {
  * which exists already and is one click away.
  */
 const ORTHO_MIX = 0.45
+
+/** How dark the shadow of another line is, as a share of the line's own colour. */
+const OTHER_SHADOW_SHADE = 0.25
 
 const NOFALL_COLOR = new Color('#f59e0b')
 
@@ -569,6 +578,37 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   scene.add(overMesh)
 
   /**
+   * The same two marks under every other line, fainter and in a dark shade of its own colour. All of
+   * them are one object: tubes for a hundred lines would be too slow to build.
+   */
+  const shadowsMat = (opacity: number) =>
+    new LineMaterial({ vertexColors: true, worldUnits: true, transparent: true, opacity, depthWrite: false })
+  const otherTracks = new LineSegments2(new LineSegmentsGeometry(), shadowsMat(0.6))
+  const otherOverTracks = new LineSegments2(new LineSegmentsGeometry(), shadowsMat(0.3))
+  otherOverTracks.visible = input.trees
+  for (const shadows of [otherTracks, otherOverTracks]) {
+    shadows.frustumCulled = false
+    scene.add(shadows)
+  }
+  const drawOtherShadows = () => {
+    for (const [shadows, which] of [[otherTracks, 'track'], [otherOverTracks, 'overTrack']] as const) {
+      const ends: number[] = []
+      const colors: number[] = []
+      for (const o of others) {
+        const { r, g, b } = new Color(o.color).multiplyScalar(OTHER_SHADOW_SHADE)
+        const on = o[which]
+        for (let i = 3; i < on.length; i += 3) {
+          ends.push(on[i - 3]!, on[i - 2]!, on[i - 1]!, on[i]!, on[i + 1]!, on[i + 2]!)
+          colors.push(r, g, b, r, g, b)
+        }
+      }
+      shadows.geometry.dispose()
+      shadows.geometry = new LineSegmentsGeometry().setPositions(ends).setColors(colors)
+    }
+  }
+  drawOtherShadows()
+
+  /**
    * What holds each end up, as a post from the ground to the anchor.
    *
    * Without it a line rigged twelve metres up a pine begins in mid-air, and mid-air is the one thing
@@ -771,6 +811,10 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     buildings.scale.y = k
     canopy.scale.y = k
     sketch.scale.y = k
+    for (const shadows of [otherTracks, otherOverTracks]) {
+      shadows.scale.y = k
+      shadows.material.linewidth = tubeRadius * 0.6
+    }
     spanMesh.geometry.dispose()
     spanMesh.geometry = spanGeometry(points(line, k))
     trackMesh.geometry.dispose()
@@ -1198,6 +1242,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     setTrees(on) {
       canopy.visible = on
       overMesh.visible = on
+      otherOverTracks.visible = on
     },
     setSpin(on) {
       spinning = on
@@ -1221,6 +1266,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       overTrack = nextOver
       anchors = nextAnchors
       others = nextOthers
+      drawOtherShadows()
       hoveredOther = null
       noFall = nextNoFall
       rescale(exaggeration)
@@ -1243,7 +1289,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       others = []
       drawOthers(1)
       for (const g of [
-        ground.geometry, buildings.geometry, canopy.geometry, sketch.geometry, spanMesh.geometry, trackMesh.geometry, overMesh.geometry,
+        otherTracks.geometry, otherOverTracks.geometry, ground.geometry, buildings.geometry, canopy.geometry, sketch.geometry, spanMesh.geometry, trackMesh.geometry, overMesh.geometry,
         ballGeom, hoverBall.geometry, hoverDrop.geometry,
         ...stems.map((m) => m.geometry),
       ]) {
@@ -1255,7 +1301,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       }
       orthoMap.value?.dispose()
       for (const m of [
-        groundMat, buildingMat, canopyMat, sketchMat, spanMat, trackMat, overMat, ...otherMats.values(), otherSpanMat, beyondSpanMat, hoveredMat,
+        otherTracks.material, otherOverTracks.material, groundMat, buildingMat, canopyMat, sketchMat, spanMat, trackMat, overMat, ...otherMats.values(), otherSpanMat, beyondSpanMat, hoveredMat,
         ...balls.map((b) => b.material), stemMat.wood, stemMat.metal, hoverBall.material as MeshBasicMaterial,
         hoverDrop.material as LineDashedMaterial,
       ]) {

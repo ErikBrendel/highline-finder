@@ -508,15 +508,6 @@ export function Terrain3D({
       const overLand = clip(o.a, o.b, e - halfSide, n - halfSide, e + halfSide, n + halfSide)
       return overLand ? [{ ...o, index, overLand }] : []
     })
-    const drawnOthers = shown.map((o) => ({
-      index: o.index,
-      line: hang(o.a, o.b, o.anchorA, o.anchorB, o.sagRatio, o.kind === 'found' ? FOUND_POINTS : SPAN_POINTS),
-      anchors: [at(o.a, o.anchorA), at(o.b, o.anchorB)] as [[number, number, number], [number, number, number]],
-      noFall: o.noFall,
-      overLand: o.overLand,
-      color: o.color,
-      weight: o.kind === 'found' ? 0.55 : 0.8,
-    }))
     // Round each anchor the ground is drawn cell by cell, as its height is measured, and the track
     // lies on it there. Where the buildings are drawn apart, the earth under them is drawn instead,
     // as it is everywhere else.
@@ -540,24 +531,41 @@ export function Terrain3D({
     // the solid ground and roofs, which is where the line runs, and one on the canopy sheet where
     // there is one and on the ground where there is not. Each lies on exactly what is drawn under
     // it -- the cells round the anchors, the coarse grid between them -- and is lifted just clear.
-    const [x0, z0, x1, z1] = [line[0]!, line[2]!, line[line.length - 3]!, line[line.length - 1]!]
-    const inFine = read ? squares.map((q) => clip(a, b, ...extentOf(read, q))) : []
-    const solid = intervals(inFine.flatMap((r) => r ?? []), 0, 1).flatMap(([ta, tb]) => {
-      const mid = (ta + tb) / 2
-      return inFine.some((r) => r !== null && mid > r[0] && mid < r[1])
-        ? drapeCells(standingCell, a.e, a.n, b.e, b.n, ta, tb)
-        : read
-          ? drape(read, 'solid', x0, z0, x1, z1, ta, tb)
-          : []
-    })
-    const sheet = patch.current ? drape(patch.current, 'canopy', x0, z0, x1, z1) : []
-    const point = (t: number, y: number): [number, number, number] => [
-      x0 + (x1 - x0) * t,
-      y + SHADOW_LIFT - g.datum,
-      z0 + (z1 - z0) * t,
-    ]
-    const track = polyline(solid, point)
-    const overTrack = polyline(overlay(solid, sheet), point)
+    const extents = read ? squares.map((q) => extentOf(read, q)) : []
+    const shadowsOf = (p: Pos, q: Pos, from = 0, to = 1) => {
+      const [x0, , z0] = at(p, 0)
+      const [x1, , z1] = at(q, 0)
+      const inFine = extents.flatMap((box) => {
+        const range = clip(p, q, ...box)
+        return range ? [range] : []
+      })
+      const solid = intervals(inFine.flat(), from, to).flatMap(([ta, tb]) => {
+        const mid = (ta + tb) / 2
+        return inFine.some((r) => mid > r[0] && mid < r[1])
+          ? drapeCells(standingCell, p.e, p.n, q.e, q.n, ta, tb)
+          : read
+            ? drape(read, 'solid', x0, z0, x1, z1, ta, tb)
+            : []
+      })
+      const sheet = read ? drape(read, 'canopy', x0, z0, x1, z1, from, to) : []
+      const point = (t: number, y: number): [number, number, number] => [
+        x0 + (x1 - x0) * t,
+        y + SHADOW_LIFT - g.datum,
+        z0 + (z1 - z0) * t,
+      ]
+      return { track: polyline(solid, point), overTrack: polyline(overlay(solid, sheet), point) }
+    }
+    const { track, overTrack } = shadowsOf(a, b)
+    const drawnOthers = shown.map((o) => ({
+      index: o.index,
+      line: hang(o.a, o.b, o.anchorA, o.anchorB, o.sagRatio, o.kind === 'found' ? FOUND_POINTS : SPAN_POINTS),
+      ...shadowsOf(o.a, o.b, ...o.overLand),
+      anchors: [at(o.a, o.anchorA), at(o.b, o.anchorB)] as [[number, number, number], [number, number, number]],
+      noFall: o.noFall,
+      overLand: o.overLand,
+      color: o.color,
+      weight: o.kind === 'found' ? 0.55 : 0.8,
+    }))
     const anchors: [number, number, number][] = [
       [a.e - g.centre.e, anchorA - g.datum, -(a.n - g.centre.n)],
       [b.e - g.centre.e, anchorB - g.datum, -(b.n - g.centre.n)],

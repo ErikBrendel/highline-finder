@@ -28,18 +28,22 @@ export function intervals(cuts: number[], from: number, to: number): [number, nu
   return out
 }
 
-/** `top` wherever it has something, and `base` everywhere else. */
+/** `top` wherever it has something, and `base` everywhere else. Both in order along the line. */
 export function overlay(base: Seg[], top: Seg[]): Seg[] {
-  const covered = top.map((s) => [s.ta, s.tb] as const)
   const out = [...top]
+  let next = 0
   for (const s of base) {
-    const cuts = covered.flatMap(([a, b]) => [a, b])
-    for (const [ta, tb] of intervals(cuts, s.ta, s.tb)) {
-      const mid = (ta + tb) / 2
-      if (covered.some(([a, b]) => mid > a && mid < b)) continue
-      const y = (t: number) => s.ya + ((s.yb - s.ya) * (t - s.ta)) / (s.tb - s.ta)
-      out.push({ ta, tb, ya: y(ta), yb: y(tb) })
+    while (next < top.length && top[next]!.tb <= s.ta) next++
+    const y = (t: number) => s.ya + ((s.yb - s.ya) * (t - s.ta)) / (s.tb - s.ta)
+    const keep = (ta: number, tb: number) => {
+      if (tb - ta > 1e-9) out.push({ ta, tb, ya: y(ta), yb: y(tb) })
     }
+    let bare = s.ta
+    for (let k = next; k < top.length && top[k]!.ta < s.tb; k++) {
+      keep(bare, top[k]!.ta)
+      bare = top[k]!.tb
+    }
+    keep(bare, s.tb)
   }
   return out.sort((p, q) => p.ta - q.ta)
 }
