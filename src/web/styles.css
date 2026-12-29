@@ -923,10 +923,10 @@ header[data-measuring] .spacer { flex: none; }
 /* Top right, opposite the legend, and out of the way of a drag that starts anywhere in the middle
    of the scene. Off by default in appearance rather than in position: the glyph stays put and only
    its colour says which way the switch is set. */
-.spin3d {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+.switches3d { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.switches3d button {
+  display: grid;
+  place-items: center;
   width: 26px;
   height: 26px;
   padding: 0;
@@ -952,12 +952,12 @@ header[data-measuring] .spacer { flex: none; }
   border-radius: 4px;
   padding: 2px 5px;
   pointer-events: none;
-  max-width: calc(100% - 16px);
+  /* Clear of the switches opposite. */
+  max-width: calc(100% - 152px);
 }
-.spin3d:hover { color: var(--text); border-color: var(--muted); }
-/* Beside it, the same kind of switch: buildings with fitted walls, or the raw cell grid. */
-.walls3d { right: 40px; }
-.spin3d[data-on] { color: var(--accent); border-color: var(--accent); }
+.switches3d svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.switches3d button:hover { color: var(--text); border-color: var(--muted); }
+.switches3d button[data-on] { color: var(--accent); border-color: var(--accent); }
 
 /* Says what the two shapes on the ground are, since a few pixels of silhouette is not always
    self-evident and a reader who has not spotted them gets nothing from them. */

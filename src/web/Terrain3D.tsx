@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Grid, Pos } from '../shared/grid.js'
 import { toWgs84 } from '../shared/geo.js'
 import type { RigHeights } from '../shared/plan.js'
@@ -170,23 +170,38 @@ function clip(p: Pos, q: Pos, e0: number, n0: number, e1: number, n1: number): [
 /** How far the shadows float over the surface they are laid on, in metres. */
 const SHADOW_LIFT = 0.4
 
-/** Another kept line, measured: drawn beside the one being worked on. */
+/** Another line, measured: drawn beside the one being worked on. */
 export interface Companion {
   a: Pos
   b: Pos
-  /** A line of the same spot, which the view is widened to take in; any other is drawn if it is in it. */
-  widens: boolean
+  /** The view is widened to take in the lines of the same spot; any other is drawn if it crosses it. */
+  kind: 'spot' | 'saved' | 'found'
+  color: string
   anchorA: number
   anchorB: number
   sagRatio: number
   noFall: NoFall
 }
 
+/** Points along a found line, of which there can be two hundred in view. */
+const FOUND_POINTS = 24
+
 /** What one press of a nudge arrow moves an anchor by, in metres. */
 const STEPS = [0.1, 0.5, 1, 5]
 
+const Switch = ({ on, onToggle, title, children }: {
+  on: boolean
+  onToggle: (on: boolean) => void
+  title: string
+  children: ReactNode
+}) => (
+  <button data-on={on || undefined} aria-pressed={on} onClick={() => onToggle(!on)} title={title} aria-label={title}>
+    {children}
+  </button>
+)
+
 export function Terrain3D({
-  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, onMoveAnchor, onOtherTapped, noFall,
+  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, onMoveAnchor, onOtherTapped, noFall, allLines, onAllLines,
 }: {
   a: Pos
   b: Pos
@@ -204,6 +219,9 @@ export function Terrain3D({
   onMoveAnchor?: (which: 'a' | 'b', at: LatLon) => void
   /** In metres from A, as the planner measures them. */
   noFall: Stretch[]
+  /** Whether `others` has more than the same spot's lines, or null where there are none to add. */
+  allLines: boolean | null
+  onAllLines: (on: boolean) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene3D | null>(null)
@@ -249,6 +267,12 @@ export function Terrain3D({
    * in a link.
    */
   const [spin, setSpin] = useRemembered('highline-finder.spin3d', true)
+  const [trees, setTrees] = useRemembered('highline-finder.trees3d', true)
+  const treesRef = useRef(trees)
+  treesRef.current = trees
+  useEffect(() => {
+    scene.current?.setTrees(trees)
+  }, [trees])
   /** Buildings with fitted walls, or the raw cell grid they are fitted to. */
   const [fitWalls, setFitWalls] = useRemembered('highline-finder.fitwalls3d', true)
   const fitWallsRef = useRef(fitWalls)
@@ -378,7 +402,7 @@ export function Terrain3D({
    * with a square sized to its length always leaves each end well inside the new edge, so this
    * settles in one step rather than chasing itself.
    */
-  const otherEnds = others.filter((o) => o.widens).flatMap((o) => [o.a, o.b])
+  const otherEnds = others.filter((o) => o.kind === 'spot').flatMap((o) => [o.a, o.b])
   const othersKey = otherEnds.map((p) => `${Math.round(p.e)},${Math.round(p.n)}`).join(';')
   useEffect(() => {
     if (!stale(ground.current, a, b, otherEnds)) return
@@ -454,11 +478,11 @@ export function Terrain3D({
   const spanOf = (g: Ground) => {
     const anchorA = measuredA ?? guessAnchor.current?.(a, rig?.a ?? 0) ?? 0
     const anchorB = measuredB ?? guessAnchor.current?.(b, rig?.b ?? 0) ?? 0
-    const hang = (p: Pos, q: Pos, hp: number, hq: number, ratio: number) => {
+    const hang = (p: Pos, q: Pos, hp: number, hq: number, ratio: number, count = SPAN_POINTS) => {
       const sag = ratio * Math.hypot(q.e - p.e, q.n - p.n)
-      const out = new Float32Array(SPAN_POINTS * 3)
-      for (let i = 0; i < SPAN_POINTS; i++) {
-        const t = i / (SPAN_POINTS - 1)
+      const out = new Float32Array(count * 3)
+      for (let i = 0; i < count; i++) {
+        const t = i / (count - 1)
         out[i * 3] = p.e + (q.e - p.e) * t - g.centre.e
         out[i * 3 + 1] = lineHeightAt(hp, hq, sag, t) - g.datum
         out[i * 3 + 2] = -(p.n + (q.n - p.n) * t - g.centre.n)
@@ -468,20 +492,26 @@ export function Terrain3D({
     const sag = sagRatio * Math.hypot(b.e - a.e, b.n - a.n)
     const line = hang(a, b, anchorA, anchorB, sagRatio)
     const at = (p: Pos, h: number): [number, number, number] => [p.e - g.centre.e, h - g.datum, -(p.n - g.centre.n)]
-    const inView = (p: Pos) => Math.max(Math.abs(p.e - g.centre.e), Math.abs(p.n - g.centre.n)) < g.halfSide
-    const shown = others.flatMap((o, index) => (o.widens || (inView(o.a) && inView(o.b)) ? [{ ...o, index }] : []))
+    const { centre: { e, n }, halfSide } = g
+    const shown = others.flatMap((o, index) => {
+      const overLand = clip(o.a, o.b, e - halfSide, n - halfSide, e + halfSide, n + halfSide)
+      return overLand ? [{ ...o, index, overLand }] : []
+    })
     const drawnOthers = shown.map((o) => ({
       index: o.index,
-      line: hang(o.a, o.b, o.anchorA, o.anchorB, o.sagRatio),
+      line: hang(o.a, o.b, o.anchorA, o.anchorB, o.sagRatio, o.kind === 'found' ? FOUND_POINTS : SPAN_POINTS),
       anchors: [at(o.a, o.anchorA), at(o.b, o.anchorB)] as [[number, number, number], [number, number, number]],
       noFall: o.noFall,
+      overLand: o.overLand,
+      color: o.color,
+      weight: o.kind === 'found' ? 0.55 : 0.8,
     }))
     // Round each anchor the ground is drawn cell by cell, as its height is measured, and the track
     // lies on it there. Where the buildings are drawn apart, the earth under them is drawn instead,
     // as it is everywhere else.
     const read = patch.current
     const squares = read
-      ? fineSquaresAround(read, [a, b, ...shown.flatMap((o) => [o.a, o.b])], PAD_HALF).filter((q) => {
+      ? fineSquaresAround(read, [a, b, ...shown.flatMap((o) => (o.kind === 'found' ? [] : [o.a, o.b]))], PAD_HALF).filter((q) => {
           if (!read.guessed) return true
           const [west, south, east, north] = extentOf(read, q)
           return [west, east].every((e) => [south, north].every((n) => !Number.isNaN(bareGround(e, n))))
@@ -648,6 +678,7 @@ export function Terrain3D({
         // Scaled to the new square, so the viewer goes on seeing as much of it.
         offset: last && (last.offset.map((v) => (v * g.halfSide) / last.radius) as [number, number, number]),
         spin: spinRef.current,
+        trees: treesRef.current,
         movable: () => !!moveRef.current,
         onAnchorTapped: (which) => {
           const end = which === 0 ? 'a' : 'b'
@@ -814,26 +845,36 @@ export function Terrain3D({
       )}
       {textured && <span className="scenecredit">{IMAGERY_SHORT}</span>}
       {drawn && (
-        <button
-          className="spin3d"
-          data-on={spin || undefined}
-          onClick={() => setSpin(!spin)}
-          title={spin ? 'Stop the camera circling' : 'Let the camera circle on its own'}
-          aria-label={spin ? 'Stop the camera circling' : 'Let the camera circle on its own'}
-        >
-          &#x27f3;
-        </button>
-      )}
-      {state === 'ready' && (
-        <button
-          className="spin3d walls3d"
-          data-on={fitWalls || undefined}
-          onClick={() => setFitWalls(!fitWalls)}
-          title={fitWalls ? 'Show buildings as the raw 1 m height cells' : 'Show buildings with walls fitted to the cells'}
-          aria-label={fitWalls ? 'Show buildings as the raw 1 m height cells' : 'Show buildings with walls fitted to the cells'}
-        >
-          &#x25b1;
-        </button>
+        <div className="switches3d">
+          {allLines !== null && (
+            <Switch
+              on={allLines}
+              onToggle={onAllLines}
+              title={allLines ? 'Show only the lines of this spot' : 'Show every line around here'}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5q9 5 18 0M3 11q9 5 18 0M3 17q9 5 18 0" /></svg>
+            </Switch>
+          )}
+          <Switch on={trees} onToggle={setTrees} title={trees ? 'Hide the trees' : 'Show the trees'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 16h14zM12 16v5" /></svg>
+          </Switch>
+          {state === 'ready' && (
+            <Switch
+              on={fitWalls}
+              onToggle={setFitWalls}
+              title={fitWalls ? 'Show buildings as the raw 1 m height cells' : 'Show buildings with walls fitted to the cells'}
+            >
+              &#x25b1;
+            </Switch>
+          )}
+          <Switch
+            on={spin}
+            onToggle={setSpin}
+            title={spin ? 'Stop the camera circling' : 'Let the camera circle on its own'}
+          >
+            &#x27f3;
+          </Switch>
+        </div>
       )}
       {drawn && picked && (
         <div className="nudge" role="group" aria-label={`Anchor ${picked.toUpperCase()}`}>

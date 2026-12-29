@@ -22,13 +22,18 @@ import { disposeProps, referenceProps } from './props3d.js'
  * a camera that was looking at it.
  */
 
-/** Another line of the same spot: its span, as `line` is, and its two anchors. */
+/** Another line in view: its span, as `line` is, and its two anchors. */
 export interface Other {
   /** Which of the caller's lines this is, handed back when it is tapped. */
   index: number
   line: Float32Array
   anchors: [[number, number, number], [number, number, number]]
   noFall: NoFall
+  color: string
+  /** The stretch over the ground drawn, as fractions of the span; the rest is dashed and faint. */
+  overLand: [number, number]
+  /** How thick it is drawn, as a share of the open line. */
+  weight: number
 }
 
 /** Where along a span a fall would reach the ground, each as fractions of the span from A. */
@@ -56,7 +61,7 @@ export interface SceneInput {
   track: Float32Array
   overTrack: Float32Array
   anchors: [number, number, number][]
-  /** The spot's other lines, drawn paler; tapping one asks for it. */
+  /** Tapping one asks for it. */
   others: Other[]
   onOtherTapped?: (index: number) => void
   /** Half the patch's width in metres, which sets how far back the camera stands. */
@@ -85,6 +90,8 @@ export interface SceneInput {
   offset?: [number, number, number]
   /** Whether the camera circles on its own. Carried in so a rebuilt scene keeps the last choice. */
   spin?: boolean
+  /** Whether the vegetation is drawn. */
+  trees: boolean
 }
 
 /**
@@ -146,6 +153,8 @@ export interface Scene3D {
   viewOffset(): [number, number, number]
   /** Starts or stops the camera circling on its own. */
   setSpin(on: boolean): void
+  /** Shows or hides the vegetation, with the line's shadow on it. */
+  setTrees(on: boolean): void
   /**
    * Repaints the ground without rebuilding it.
    *
@@ -180,6 +189,13 @@ export interface Scene3D {
    */
   groundAxes(): { forward: [number, number]; right: [number, number] }
 }
+
+/** How long the dashes of a line are where it leaves the ground drawn, in metres. */
+const DASH_M = 8
+
+/** How strongly another line is drawn, over the ground and beyond it. */
+const OTHER_OPACITY = 0.85
+const BEYOND_OPACITY = 0.4
 
 /** How far from a focused anchor the camera settles, in metres. */
 const FOCUS_DISTANCE = 30
@@ -378,7 +394,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     side: DoubleSide,
   })
   const canopy = new Mesh(geometryOf(input.canopy ?? EMPTY_MESH), canopyMat)
-  canopy.visible = !!input.canopy
+  canopy.visible = input.trees
   scene.add(canopy)
 
   // Lambert and not standard: this is matte ground and matte foliage, there is nothing in the scene
@@ -454,25 +470,52 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   const spanMesh = new Mesh(spanGeometry(points(line, exaggeration)), spanMat)
   scene.add(spanMesh)
 
-  const otherColor = new Color('#fda4af')
-  const otherSpanMat = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 })
-  const otherMat = new MeshBasicMaterial({ color: otherColor, transparent: true, opacity: 0.85 })
+  const otherSpanMat = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: OTHER_OPACITY })
+  const beyondSpanMat = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: BEYOND_OPACITY })
+  const otherMats = new Map<string, MeshBasicMaterial>()
+  const otherMatOf = (color: string, opacity = OTHER_OPACITY) => {
+    const key = `${color} ${opacity}`
+    const known = otherMats.get(key)
+    if (known) return known
+    const mat = new MeshBasicMaterial({ color, transparent: true, opacity })
+    otherMats.set(key, mat)
+    return mat
+  }
+  /** Splits a tube along a span into what is over the ground drawn and, dashed, what is not. */
+  const splitTube = (tube: TubeGeometry, span: Float32Array, [from, to]: [number, number]) => {
+    const { tubularSegments, radialSegments } = tube.parameters
+    const metres = Math.hypot(span[span.length - 3]! - span[0]!, span[span.length - 1]! - span[2]!)
+    const perDash = Math.max(1, Math.round((DASH_M * tubularSegments) / metres))
+    const index = tube.index!.array
+    const over: number[] = []
+    const beyond: number[] = []
+    for (let s = 0; s < tubularSegments; s++) {
+      const at = (s + 0.5) / tubularSegments
+      const inside = at >= from && at <= to
+      if (!inside && Math.floor(s / perDash) % 2) continue
+      const ring = index.slice(s * radialSegments * 6, (s + 1) * radialSegments * 6)
+      ;(inside ? over : beyond).push(...ring)
+    }
+    tube.setIndex([...over, ...beyond])
+    tube.addGroup(0, over.length, 0)
+    tube.addGroup(over.length, beyond.length, 1)
+    return tube
+  }
   const otherRoot = new Group()
   scene.add(otherRoot)
   const drawOthers = (k: number) => {
     for (const m of otherRoot.children as Mesh[]) if (m.geometry !== ballGeom) m.geometry.dispose()
     otherRoot.clear()
     others.forEach((o) => {
-      const span = new Mesh(
-        paintSpan(tubeAlong(points(o.line, k), tubeRadius * 0.8, 6), o.line, o.noFall, otherColor),
-        otherSpanMat,
-      )
+      const tube = splitTube(tubeAlong(points(o.line, k), tubeRadius * o.weight, 6), o.line, o.overLand)
+      const span = new Mesh(paintSpan(tube, o.line, o.noFall, otherMatOf(o.color).color), [otherSpanMat, beyondSpanMat])
       span.userData.other = o.index
       otherRoot.add(span)
-      for (const [x, y, z] of o.anchors) {
-        const ball = new Mesh(ballGeom, otherMat)
+      for (const [end, [x, y, z]] of o.anchors.entries()) {
+        const beyond = end === 0 ? o.overLand[0] > 0 : o.overLand[1] < 1
+        const ball = new Mesh(ballGeom, otherMatOf(o.color, beyond ? BEYOND_OPACITY : OTHER_OPACITY))
         ball.position.set(x, y * k, z)
-        ball.scale.setScalar(tubeRadius * 2.2)
+        ball.scale.setScalar(tubeRadius * o.weight * 2.75)
         ball.userData.other = o.index
         otherRoot.add(ball)
       }
@@ -489,6 +532,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   // rather than the ground, and the ground is the one being read.
   const overMat = new MeshBasicMaterial({ color: '#f43f5e', transparent: true, opacity: 0.45 })
   const overMesh = new Mesh(tubeOnto(points(overTrack, exaggeration), tubeRadius * 0.45, 5), overMat)
+  overMesh.visible = input.trees
   scene.add(overMesh)
 
   /**
@@ -1064,7 +1108,10 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
         target.geometry = geometryOf(data)
         old.dispose()
       }
-      canopy.visible = !!next && next.indices.length > 0
+    },
+    setTrees(on) {
+      canopy.visible = on
+      overMesh.visible = on
     },
     setSpin(on) {
       spinning = on
@@ -1120,7 +1167,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       }
       orthoMap.value?.dispose()
       for (const m of [
-        groundMat, buildingMat, canopyMat, sketchMat, spanMat, trackMat, overMat, otherMat, otherSpanMat,
+        groundMat, buildingMat, canopyMat, sketchMat, spanMat, trackMat, overMat, ...otherMats.values(), otherSpanMat, beyondSpanMat,
         ...balls.map((b) => b.material), stemMat.wood, stemMat.metal, hoverBall.material as MeshBasicMaterial,
         hoverDrop.material as LineDashedMaterial,
       ]) {

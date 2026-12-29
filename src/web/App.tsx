@@ -17,7 +17,7 @@ import { DEV_MODE } from './devMode.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
-import { BASEMAPS, LINES_FROM, MIX_MAX } from './mapStyle.js'
+import { BASEMAPS, LINES_FROM, MINE_COLOR, MIX_MAX, scoreColor } from './mapStyle.js'
 import { defaultFallDepthPct } from './rig.js'
 import { NO_LINE, place, spanGeometry, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
@@ -48,6 +48,7 @@ import { touches, type Bbox } from './inView.js'
 import { failureText, report } from './report.js'
 import { FallDepthSlider } from './FallDepth.js'
 import { RangeSlider, Slider } from './Slider.js'
+import { landAround, mayCross } from './patch3d.js'
 import { squaresInView, useNationwide } from './foundSquares.js'
 import { changed, FILTER_DEFAULTS, KINDS_DEFAULT, movedFilters, parseUrl, toSearch, type SearchName } from './urlState.js'
 import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
@@ -68,7 +69,7 @@ const SAG_MIN_PCT = 1
 const fallDepthFor = (a: LatLon | null, b: LatLon | null) =>
   defaultFallDepthPct(a && b ? spanGeometry(a, b).length : 150)
 
-/** How far from the middle of the open line another kept line may be and still share its 3D view. */
+/** How far from the middle of the open line another line of its spot may be and still share its 3D view. */
 const COMPANION_REACH = 500
 
 /** How long the button keeps offering a wider search after a run ends. */
@@ -95,6 +96,20 @@ const KIND_HELP: Record<LineKind, string> = {
   natural: 'Both ends on the ground. Walk in and rig.',
   urban: 'At least one end on a roof. Needs access to the building and permission to rig off it.',
 }
+
+const boxOf = (points: LatLon[]): Bbox => {
+  const lats = points.map((p) => p.lat)
+  const lons = points.map((p) => p.lon)
+  return [Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons)]
+}
+
+const utmOf = (p: LatLon): Pos => {
+  const [e, n] = toUtm33(p.lat, p.lon)
+  return { e, n }
+}
+
+/** The open spot's other lines in the 3D view: the open one's colour, paler. */
+const SPOT_COLOR = '#fda4af'
 
 const NO_SQUARES: ReadonlySet<string> = new Set()
 
@@ -234,10 +249,7 @@ export function App() {
   const [lit, setLit] = useState<Lit | null>(null)
   const [focus, setFocus] = useState<{ bbox: [number, number, number, number]; key: number } | null>(null)
   const focusOn = (s: Spot) => {
-    const ends = s.lines.flatMap((l) => [l.a, l.b])
-    const lats = ends.map((p) => p.lat)
-    const lons = ends.map((p) => p.lon)
-    setFocus({ bbox: [Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons)], key: Date.now() })
+    setFocus({ bbox: boxOf(s.lines.flatMap((l) => [l.a, l.b])), key: Date.now() })
   }
   useEffect(() => {
     if (sharedSpot && !initial.bbox && spots.spot) focusOn(spots.spot)
@@ -339,6 +351,8 @@ export function App() {
   const [emphasiseLines, setEmphasiseLines] = useState(false)
   /** Whether the open line fills the window. In the URL, so a link can be sent from that view. */
   const [full, setFull] = useState(initial.full ?? false)
+  /** Whether the 3D view shows every line in it rather than only the open spot's. */
+  const [allLines3d, setAllLines3d] = useRemembered('highline-finder.all-lines3d', false)
   // Which guide this reader gets: the one for the view they are actually in. `full` can be set
   // without a line to be full of, so both have to hold.
   const guide = useGuide(full && open ? 'line' : 'map')
@@ -423,7 +437,9 @@ export function App() {
     [meta],
   )
   const hiddenSquares = brandenburg === 'survey' ? surveyed : NO_SQUARES
-  const nationwide = useNationwide(DEV_MODE, bbox, zoom, hiddenSquares)
+  /** The full view shows the ground round the line, wherever the map behind it was left. */
+  const aroundLine = full && line.a && line.b ? boxOf([line.a, line.b]) : null
+  const nationwide = useNationwide(DEV_MODE, aroundLine ?? bbox, aroundLine ? LINES_FROM : zoom, hiddenSquares)
   const searchedGround = useMemo(
     () => meta && [
       ...meta.regions,
@@ -559,25 +575,22 @@ export function App() {
   }, [params, customUtm, sagPct, terrainVersion, line.rig, scene])
 
   /**
-   * The kept lines that share the 3D view with this one, each measured like it: the spot's own,
-   * which the view is widened to take in, and any other near enough to be in it.
+   * The kept lines that can share the 3D view with this one, each measured like it: the spot's own,
+   * which the view is widened to take in, and on request any other that may cross its ground.
    *
    * Keyed on those lines alone, so dragging the active one does not measure them all again.
    */
   const companionKey = JSON.stringify(kept.map(({ spot, line, l }) => [spot, line, l.a, l.b, l.rig, l.sag]))
-  const companionLines = useMemo(() => {
-    if (!customUtm) return []
+  const { nearbyLines, land } = useMemo(() => {
+    if (!customUtm) return { nearbyLines: [], land: null }
     const mid = { e: (customUtm.a.e + customUtm.b.e) / 2, n: (customUtm.a.n + customUtm.b.n) / 2 }
-    return kept.flatMap(({ spot, line, l, working }) => {
-      const [a, b] = [l.a, l.b].map((p) => {
-        const [e, n] = toUtm33(p.lat, p.lon)
-        return { e, n }
-      }) as [{ e: number; n: number }, { e: number; n: number }]
-      if ([a, b].some((p) => Math.hypot(p.e - mid.e, p.n - mid.n) > COMPANION_REACH)) return []
-      return [{ spot, line, a, b, rig: l.rig, sag: l.sag, widens: working }]
-    })
+    const all = kept.map(({ spot, line, l, working }) => ({ spot, line, a: utmOf(l.a), b: utmOf(l.b), rig: l.rig, sag: l.sag, working }))
+    const ofSpot = all.filter((c) => c.working && [c.a, c.b].every((p) => Math.hypot(p.e - mid.e, p.n - mid.n) <= COMPANION_REACH))
+    const land = landAround(customUtm.a, customUtm.b, ofSpot.flatMap((c) => [c.a, c.b]))
+    return { nearbyLines: [...ofSpot, ...all.filter((c) => !c.working && mayCross(land, c.a, c.b))], land }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companionKey, customUtm && Math.round(customUtm.a.e / 50), customUtm && Math.round(customUtm.a.n / 50)])
+  const companionLines = useMemo(() => nearbyLines.filter((c) => c.working || allLines3d), [nearbyLines, allLines3d])
   useEffect(() => {
     if (!params) return
     for (const c of companionLines) {
@@ -599,7 +612,8 @@ export function App() {
       if (!measured) return []
       const m = measured.candidate
       return [{
-        spot: c.spot, line: c.line, a: c.a, b: c.b, widens: c.widens,
+        spot: c.spot, line: c.line, a: c.a, b: c.b,
+        kind: c.working ? 'spot' as const : 'saved' as const, color: c.working ? SPOT_COLOR : MINE_COLOR,
         anchorA: m.a.anchor, anchorB: m.b.anchor, sagRatio: m.length > 0 ? m.sag / m.length : 0,
         noFall: measured.noFall.map((z): [number, number] => [z.from / m.length, z.to / m.length]),
       }]
@@ -751,6 +765,40 @@ export function App() {
   const visible = useMemo(() => {
     return found.filter((c) => passes(c, kinds, filters)).sort((a, b) => b.score - a.score)
   }, [found, kinds, filters])
+
+  /** The found lines that may cross the ground of the 3D view, without the open one. */
+  const foundNearby = useMemo(() => {
+    if (!full || !customUtm || !land) return []
+    const { centre: { e, n }, halfSide } = land
+    const box = boxOf([-halfSide, halfSide].flatMap((x) => [-halfSide, halfSide].map((y) => toWgs84(e + x, n + y))))
+    const near = (p: Pos, q: Pos) => Math.hypot(p.e - q.e, p.n - q.n) < 1
+    return visible.filter((c) => touches(box, c.a, c.b)).flatMap((c) => {
+      const [a, b] = [utmOf(c.a), utmOf(c.b)]
+      const isOpen = (near(a, customUtm.a) && near(b, customUtm.b)) || (near(a, customUtm.b) && near(b, customUtm.a))
+      return isOpen || !mayCross(land, a, b) ? [] : [{ id: c.id, a, b, rigA: c.a.aFrame || 0, rigB: c.b.aFrame || 0, score: c.score }]
+    })
+  }, [full, customUtm, land, visible])
+  useEffect(() => {
+    if (!allLines3d) return
+    for (const p of foundNearby.flatMap((c) => [c.a, c.b])) {
+      ensureTerrain(p, p, 1).catch((e: unknown) => report('fetching elevation for the found lines near this one', e))
+    }
+  }, [allLines3d, foundNearby])
+  /** Not measured, only hung over the ground: there can be two hundred of them. */
+  const foundCompanions = useMemo(() => {
+    if (!allLines3d) return []
+    void terrainVersion
+    return foundNearby.flatMap(({ id, a, b, rigA, rigB, score }) => {
+      const anchorA = groundSampler.sample(a.e, a.n) + rigA
+      const anchorB = groundSampler.sample(b.e, b.n) + rigB
+      if (Number.isNaN(anchorA + anchorB)) return []
+      return [{
+        id, a, b, anchorA, anchorB, kind: 'found' as const, color: scoreColor(score), noFall: [],
+        sagRatio: Math.max(SAG_MIN_PCT, defaultFallDepthPct(Math.hypot(b.e - a.e, b.n - a.n))) / 100,
+      }]
+    })
+  }, [allLines3d, foundNearby, terrainVersion])
+  const companions3d = [...companions, ...foundCompanions]
 
   /**
    * How many lines are on screen. Not out of how many: outside Brandenburg only the lines around the
@@ -1489,11 +1537,15 @@ export function App() {
               guideOpen={guide.open}
               rig={line.rig}
               onRig={setRig}
-              companions={companions}
+              companions={companions3d}
               onCompanion={(i) => {
-                const c = companions[i]
-                if (c) openSaved(c.spot, c.line)
+                const c = companions3d[i]
+                if (!c) return
+                if ('id' in c) select(c.id)
+                else openSaved(c.spot, c.line)
               }}
+              allLines={allLines3d || foundNearby.length > 0 || nearbyLines.some((c) => !c.working) ? allLines3d : null}
+              onAllLines={setAllLines3d}
               editable={spots.editable}
               holding={spots.holding}
               keep={placeButtons}

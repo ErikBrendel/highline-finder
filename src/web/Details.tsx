@@ -252,6 +252,8 @@ interface Props {
   /** The spot's other lines, for the 3D view, and asking for one of them. */
   companions: Companion[]
   onCompanion: (index: number) => void
+  allLines: boolean | null
+  onAllLines: (on: boolean) => void
 }
 
 /** The anchor class in terms of the two ends, rather than the one word the filter uses. */
@@ -281,7 +283,7 @@ const KEEP_VISIBLE = 40
 export function Details({
   c, profile, wings, cover, params, roadState, onRoof, planned, at, failed, fetching,
   canopy, assumedRoof, earthMoved, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
-  rig, onRig, onFlip, guideOpen, onClose, keep, editable, holding, companions, onCompanion,
+  rig, onRig, onFlip, guideOpen, onClose, keep, editable, holding, companions, onCompanion, allLines, onAllLines,
 }: Props) {
   /**
    * How much room the profile has, which is the only thing that decides how it is drawn.
@@ -678,6 +680,8 @@ export function Details({
             sagRatio={c ? (c.length > 0 ? c.sag / c.length : 0) : (sag?.pct ?? 0) / 100}
             others={companions}
             onOtherTapped={onCompanion}
+            allLines={allLines}
+            onAllLines={onAllLines}
             hoverAt={hoverAt}
             noFall={planned?.noFall ?? []}
             onMoveAnchor={editable && c ? onMoveAnchor : undefined}

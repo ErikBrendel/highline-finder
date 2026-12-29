@@ -21,6 +21,21 @@ export function spread(points: Pos[]): { centre: Pos; reach: number } {
  */
 export const wantedHalfSide = (length: number, reach: number) => Math.max(140, length * 0.85, reach + 60)
 
+/** How much larger or smaller than wanted a patch may be before it is read again. */
+const TOO_SMALL = 1.3
+const TOO_LARGE = 0.62
+
+/** Ground at least as wide as the patch a view of this line can have. */
+export function landAround(a: Pos, b: Pos, others: Pos[]): Pick<Ground, 'centre' | 'halfSide'> {
+  const { centre, reach } = spread([a, b, ...others])
+  return { centre, halfSide: wantedHalfSide(Math.hypot(b.e - a.e, b.n - a.n), reach) / TOO_LARGE }
+}
+
+/** Whether a line's own box shares any of that ground. */
+export const mayCross = ({ centre, halfSide }: Pick<Ground, 'centre' | 'halfSide'>, a: Pos, b: Pos) =>
+  Math.min(a.e, b.e) <= centre.e + halfSide && Math.max(a.e, b.e) >= centre.e - halfSide &&
+  Math.min(a.n, b.n) <= centre.n + halfSide && Math.max(a.n, b.n) >= centre.n - halfSide
+
 /** Share of the patch's half-width that must stay clear beyond each anchor. */
 const EDGE_ROOM = 0.25
 
@@ -40,7 +55,7 @@ const EDGE_ROOM = 0.25
 export function stale(held: Ground | null, a: Pos, b: Pos, others: Pos[] = []): boolean {
   if (!held) return true
   const want = wantedHalfSide(Math.hypot(b.e - a.e, b.n - a.n), spread([a, b, ...others]).reach)
-  if (want > held.halfSide * 1.3 || want < held.halfSide * 0.62) return true
+  if (want > held.halfSide * TOO_SMALL || want < held.halfSide * TOO_LARGE) return true
   const room = held.halfSide * (1 - EDGE_ROOM)
   return [a, b, ...others].some(
     (p) => Math.max(Math.abs(p.e - held.centre.e), Math.abs(p.n - held.centre.n)) > room,

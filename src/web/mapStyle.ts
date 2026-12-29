@@ -130,13 +130,28 @@ export function basemapVisible(index: number, at: number, count: number): boolea
   return true
 }
 
-export const SCORE_COLOR: maplibregl.ExpressionSpecification = [
-  'interpolate', ['linear'], ['get', 'score'],
-  35, '#64748b',
-  50, '#f59e0b',
-  60, '#a3e635',
-  70, '#22c55e',
+export const SCORE_STOPS: [score: number, color: string][] = [
+  [35, '#64748b'],
+  [50, '#f59e0b'],
+  [60, '#a3e635'],
+  [70, '#22c55e'],
 ]
+export const SCORE_COLOR = [
+  'interpolate', ['linear'], ['get', 'score'], ...SCORE_STOPS.flat(),
+] as unknown as maplibregl.ExpressionSpecification
+
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+
+/** What SCORE_COLOR makes of one score, for drawing outside the map. */
+export function scoreColor(score: number): string {
+  const above = SCORE_STOPS.findIndex(([at]) => at >= score)
+  if (above === -1) return SCORE_STOPS.at(-1)![1]
+  if (above === 0) return SCORE_STOPS[0]![1]
+  const [[from, low], [to, high]] = [SCORE_STOPS[above - 1]!, SCORE_STOPS[above]!]
+  const top = channels(high)
+  const mixed = channels(low).map((c, i) => Math.round(c + ((top[i]! - c) * (score - from)) / (to - from)))
+  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
 
 /** Whatever is the reader's own, on the map. The same colour as --mine in styles.css. */
 export const MINE_COLOR = '#3b3be0'
