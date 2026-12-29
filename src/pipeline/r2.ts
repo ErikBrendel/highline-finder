@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { AwsClient } from 'aws4fetch'
+import { persistently } from './persistently.js'
 
 /**
  * The R2 bucket the proxy serves, with the token GitHub Actions deploys with.
  *
- * Written and listed through Cloudflare's own API, which allows 1,200 calls in five minutes. Read
+ * Listed through Cloudflare's own API, which allows 1,200 calls in five minutes. Read and written
  * through R2's S3 one, which has no such limit. Never through the proxy: its 100,000 requests a day
  * are for the site.
  */
@@ -17,10 +18,10 @@ const BUCKET = `${API}/accounts/${ACCOUNT}/r2/buckets/${NAME}/objects`
 const ATTEMPTS = 20
 const PAUSE_MS = 20_000
 
-async function ask(url: string, init: RequestInit = {}): Promise<Response> {
-  const headers = { ...init.headers, Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }
+async function ask(url: string): Promise<Response> {
+  const headers = { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { ...init, headers }).catch((e: unknown) => {
+    const res = await fetch(url, { headers }).catch((e: unknown) => {
       if (attempt === ATTEMPTS) throw e
       return null
     })
@@ -56,20 +57,23 @@ function clientOnce(): Promise<AwsClient> {
   return client
 }
 
+const objectAt = (key: string) => `https://${ACCOUNT}.r2.cloudflarestorage.com/${NAME}/${key}`
+
 /** Null where there is no such object. */
 export async function get(key: string): Promise<Buffer | null> {
   const s3 = await clientOnce()
-  const res = await s3.fetch(`https://${ACCOUNT}.r2.cloudflarestorage.com/${NAME}/${key}`)
+  const res = await s3.fetch(objectAt(key))
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`${key}: HTTP ${res.status}`)
   return Buffer.from(await res.arrayBuffer())
 }
 
 export async function put(key: string, body: string | Buffer<ArrayBuffer>, type: string, cacheControl: string): Promise<void> {
-  await ask(`${BUCKET}/${key}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': type, 'Cache-Control': cacheControl },
-    body,
+  await persistently(async () => {
+    const s3 = await clientOnce()
+    const headers = { 'Content-Type': type, 'Cache-Control': cacheControl }
+    const res = await s3.fetch(objectAt(key), { method: 'PUT', headers, body })
+    if (!res.ok) throw new Error(`${key}: HTTP ${res.status} ${await res.text()}`)
   })
 }
 

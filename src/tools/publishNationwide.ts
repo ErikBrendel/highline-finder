@@ -14,6 +14,7 @@ import type { Candidate } from '../shared/types.js'
  * for the same reason as in osmUpload.ts.
  */
 
+const LANES = 32
 const FOREVER = 'public, max-age=31536000, immutable'
 
 const highest = (lines: Candidate[], pick: (l: Candidate) => number) =>
@@ -24,7 +25,7 @@ async function main(): Promise<void> {
   const searched = [...stored.keys()].sort()
   const outdated = searched.filter((chunk) => stored.get(chunk)! < SEARCH_VERSION)
   const best: Candidate[][] = []
-  await inLanes(searched, 8, async (chunk) => {
+  await inLanes(searched, LANES, async (chunk) => {
     best.push(bestOfChunk(await readStored(chunk, stored.get(chunk))))
   })
   const lines = mergeBest(best)
@@ -41,7 +42,7 @@ async function main(): Promise<void> {
   const publish = (path: string, value: unknown, cacheControl: string) =>
     put(`lines/${path}`, JSON.stringify(value), 'application/json', cacheControl)
 
-  await inLanes([...squares], 8, ([key, held]) => publish(`${version}/${key}.json`, held.map(toRow), FOREVER))
+  await inLanes([...squares], LANES, ([key, held]) => publish(`${version}/${key}.json`, held.map(toRow), FOREVER))
   const overview: SquareOverviews = Object.fromEntries(
     [...squares].map(([key, held]) => [key, toColumns(held.map(overviewOf), chunkBounds(parseChunk(key)))]),
   )
