@@ -1,6 +1,6 @@
 import maplibregl from 'maplibre-gl'
 import { fetchCached } from './tileCache.js'
-import { makeOpaque, normaliseShade, SHADE_BASELINE } from './shadeMath.js'
+import { clearWhiteEdges, makeOpaque, normaliseShade, SHADE_BASELINE } from './shadeMath.js'
 import { report } from './report.js'
 
 /**
@@ -62,6 +62,10 @@ export interface StackLayer {
    * renders whatever box it is handed.
    */
   maxzoom?: number
+  /** The zoom from which this layer is asked at all. Below it, what lies underneath is shown. */
+  minzoom?: number
+  /** Whether this survey paints the ground outside its state white. See `clearWhiteEdges`. */
+  whiteOutside?: boolean
 }
 
 export interface Stack {
@@ -160,7 +164,7 @@ async function paint(url: string, signal: AbortSignal): Promise<OffscreenCanvas>
   const bbox = rest.join('/')
   const [zn, xn, yn] = [Number(z), Number(x), Number(y)]
   const wanted = stack.layers
-    .filter((l) => touches(l, bbox))
+    .filter((l) => zn >= (l.minzoom ?? 0) && touches(l, bbox))
     .map((layer) => {
       const { z: az, x: ax, y: ay, crop } = ancestor(layer, zn, xn, yn)
       return { layer, crop, url: fill(layer.url, String(az), String(ax), String(ay), bbox) }
@@ -188,7 +192,7 @@ async function paint(url: string, signal: AbortSignal): Promise<OffscreenCanvas>
     const rebase =
       (layer.baseline !== undefined && layer.baseline !== SHADE_BASELINE) ||
       (layer.contrast !== undefined && layer.contrast !== 1)
-    if (!rebase && !layer.opaque) {
+    if (!rebase && !layer.opaque && !layer.whiteOutside) {
       ctx.drawImage(tile, ...crop, 0, 0, size, size)
       return
     }
@@ -201,6 +205,7 @@ async function paint(url: string, signal: AbortSignal): Promise<OffscreenCanvas>
     const pixels = octx.getImageData(0, 0, size, size)
     if (rebase) normaliseShade(pixels.data, layer.baseline ?? SHADE_BASELINE, SHADE_BASELINE, layer.contrast)
     if (layer.opaque) makeOpaque(pixels.data)
+    if (layer.whiteOutside) clearWhiteEdges(pixels.data, size)
     octx.putImageData(pixels, 0, 0)
     ctx.drawImage(own, 0, 0)
   })

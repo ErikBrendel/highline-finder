@@ -95,3 +95,36 @@ export function applyShading(base: Uint8ClampedArray, shade: Uint8ClampedArray):
     base[i + 2] = base[i + 2]! * factor
   }
 }
+
+/**
+ * Makes the pure white that reaches in from a tile's edge transparent.
+ *
+ * Thüringen's photos come with everything past the state border painted white, over whatever the
+ * neighbour has there. Only white connected to the edge goes, because an overexposed roof is the
+ * same white and belongs to the picture.
+ */
+export function clearWhiteEdges(data: Uint8ClampedArray, size: number): void {
+  const last = size - 1
+  const open: number[] = []
+  const visit = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x > last || y > last) return
+    const i = (y * size + x) * 4
+    if (data[i + 3] === 0 || data[i]! + data[i + 1]! + data[i + 2]! < 765) return
+    data[i + 3] = 0
+    open.push(x, y)
+  }
+  for (let k = 0; k < size; k++) {
+    visit(k, 0)
+    visit(k, last)
+    visit(0, k)
+    visit(last, k)
+  }
+  while (open.length) {
+    const y = open.pop()!
+    const x = open.pop()!
+    visit(x - 1, y)
+    visit(x + 1, y)
+    visit(x, y - 1)
+    visit(x, y + 1)
+  }
+}

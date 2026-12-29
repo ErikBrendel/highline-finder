@@ -49,6 +49,8 @@ export interface SurveyLayer {
   /** How far its relief is scaled to match Brandenburg's. See shadeMath. */
   contrast?: number
   opaque?: boolean
+  /** Whether it paints the ground outside its state white. See shadeMath. */
+  whiteOutside?: boolean
 }
 
 const bbWms = (path: string, layer: string) =>
@@ -107,6 +109,7 @@ export const ORTHO_SURVEYS: SurveyLayer[] = [
     states: ['Thüringen'],
     url: anyWms('https://www.geoproxy.geoportal-th.de/geoproxy/services/DOP', 'th_dop'),
     attr: '&copy; GDI-Th (dl-de/by-2.0)',
+    whiteOutside: true,
   },
   {
     states: ['Rheinland-Pfalz'],

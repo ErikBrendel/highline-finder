@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { clearWhiteEdges } from './shadeMath.js'
 import { ancestor, touches, type StackLayer } from './stacked.js'
 
 /**
@@ -71,5 +72,17 @@ describe('ancestor', () => {
 
   it('leaves a layer with no ceiling alone, however deep', () => {
     expect(ancestor(everywhere, 22, 7, 9)).toEqual({ z: 22, x: 7, y: 9, crop: [0, 0, 1] })
+  })
+})
+
+describe('clearWhiteEdges', () => {
+  it('clears the white outside the state and keeps a white roof inside it', () => {
+    const picture = ['##..', '#...', '..#.', '....']
+    const data = new Uint8ClampedArray(
+      picture.flatMap((row) => [...row].flatMap((p) => (p === '#' ? [255, 255, 255, 255] : [90, 120, 60, 255]))),
+    )
+    clearWhiteEdges(data, 4)
+    const alpha = picture.map((row, y) => [...row].map((_, x) => (data[(y * 4 + x) * 4 + 3] ? '.' : ' ')).join(''))
+    expect(alpha).toEqual(['  ..', ' ...', '....', '....'])
   })
 })

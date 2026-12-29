@@ -34,8 +34,20 @@ export function boxFor(states: string[]): [number, number, number, number] {
   ]
 }
 
+/**
+ * The zoom from which the state surveys are asked.
+ *
+ * Further out a pixel is wider than Sentinel-2's ten metres, so they add no detail, only a
+ * patchwork of flights, and several of their servers answer such a view with nothing or an error.
+ */
+const SURVEYS_FROM = 13
+
 /** One survey's layer, clipped to the ground it answers for. See surveys.ts. */
-export const clipped = (l: SurveyLayer): StackLayer => ({ ...l, bbox: boxFor(l.states) })
+export const clipped = (l: SurveyLayer): StackLayer => ({
+  ...l,
+  bbox: boxFor(l.states),
+  minzoom: SURVEYS_FROM,
+})
 
 /**
  * Bottom to top, broadest first: what covers the whole country, then every state survey over it.
