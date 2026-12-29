@@ -207,7 +207,7 @@ const Switch = ({ on, onToggle, title, children }: {
 )
 
 export function Terrain3D({
-  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, onMoveAnchor, onOtherTapped, noFall, allLines, onAllLines,
+  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, onMoveAnchor, onOtherTapped, noFall, lineSwitches,
 }: {
   a: Pos
   b: Pos
@@ -225,9 +225,8 @@ export function Terrain3D({
   onMoveAnchor?: (which: 'a' | 'b', at: LatLon) => void
   /** In metres from A, as the planner measures them. */
   noFall: Stretch[]
-  /** Whether `others` has more than the same spot's lines, or null where there are none to add. */
-  allLines: boolean | null
-  onAllLines: (on: boolean) => void
+  /** Which kinds of other lines are shown, or nothing where there are none to choose. */
+  lineSwitches: ReactNode
 }) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene3D | null>(null)
@@ -892,15 +891,6 @@ export function Terrain3D({
       {textured && <span className="scenecredit">{IMAGERY_SHORT}</span>}
       {drawn && (
         <div className="switches3d">
-          {allLines !== null && (
-            <Switch
-              on={allLines}
-              onToggle={onAllLines}
-              title={allLines ? 'Show only the lines of this spot' : 'Show every line around here'}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5q9 5 18 0M3 11q9 5 18 0M3 17q9 5 18 0" /></svg>
-            </Switch>
-          )}
           <Switch on={trees} onToggle={setTrees} title={trees ? 'Hide the trees' : 'Show the trees'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 16h14zM12 16v5" /></svg>
           </Switch>
@@ -922,6 +912,7 @@ export function Terrain3D({
           </Switch>
         </div>
       )}
+      {drawn && lineSwitches && <div className="layers">{lineSwitches}</div>}
       {drawn && picked && (
         <div className="nudge" role="group" aria-label={`Anchor ${picked.toUpperCase()}`}>
           <div className="which">

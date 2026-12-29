@@ -925,6 +925,8 @@ header[data-measuring] .spacer { flex: none; }
    of the scene. Off by default in appearance rather than in position: the glyph stays put and only
    its colour says which way the switch is set. */
 .switches3d { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+/* Under the switches, and as on the map: they are the same ones. */
+.scene3d .layers { position: absolute; top: 40px; right: 8px; }
 .switches3d button {
   display: grid;
   place-items: center;

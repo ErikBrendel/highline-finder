@@ -352,8 +352,6 @@ export function App() {
   const [emphasiseLines, setEmphasiseLines] = useState(false)
   /** Whether the open line fills the window. In the URL, so a link can be sent from that view. */
   const [full, setFull] = useState(initial.full ?? false)
-  /** Whether the 3D view shows every line in it rather than only the open spot's. */
-  const [allLines3d, setAllLines3d] = useRemembered('highline-finder.all-lines3d', true)
   // Which guide this reader gets: the one for the view they are actually in. `full` can be set
   // without a line to be full of, so both have to hold.
   const guide = useGuide(full && open ? 'line' : 'map')
@@ -578,7 +576,7 @@ export function App() {
 
   /**
    * The kept lines that can share the 3D view with this one, each measured like it: the spot's own,
-   * which the view is widened to take in, and on request any other that may cross its ground.
+   * which the view is widened to take in, and any other that may cross its ground.
    *
    * Keyed on those lines alone, so dragging the active one does not measure them all again.
    */
@@ -592,7 +590,10 @@ export function App() {
     return { nearbyLines: [...ofSpot, ...all.filter((c) => !c.working && !land.rough && mayCross(land, c.a, c.b))], land }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companionKey, customUtm && Math.round(customUtm.a.e / 50), customUtm && Math.round(customUtm.a.n / 50)])
-  const companionLines = useMemo(() => nearbyLines.filter((c) => c.working || allLines3d), [nearbyLines, allLines3d])
+  const companionLines = useMemo(
+    () => nearbyLines.filter((c) => showMine || c.spot === 'shared' || c.working),
+    [nearbyLines, showMine],
+  )
   useEffect(() => {
     if (!params) return
     for (const c of companionLines) {
@@ -770,7 +771,7 @@ export function App() {
 
   /** The found lines that may cross the ground of the 3D view, without the open one. */
   const foundNearby = useMemo(() => {
-    if (!full || !customUtm || !land || land.rough) return []
+    if (!showFound || !full || !customUtm || !land || land.rough) return []
     const { centre: { e, n }, halfSide } = land
     const box = boxOf([-halfSide, halfSide].flatMap((x) => [-halfSide, halfSide].map((y) => toWgs84(e + x, n + y))))
     const near = (p: Pos, q: Pos) => Math.hypot(p.e - q.e, p.n - q.n) < 1
@@ -779,16 +780,14 @@ export function App() {
       const isOpen = (near(a, customUtm.a) && near(b, customUtm.b)) || (near(a, customUtm.b) && near(b, customUtm.a))
       return isOpen || !mayCross(land, a, b) ? [] : [{ id: c.id, a, b, rigA: c.a.aFrame || 0, rigB: c.b.aFrame || 0, score: c.score }]
     })
-  }, [full, customUtm, land, visible])
+  }, [showFound, full, customUtm, land, visible])
   useEffect(() => {
-    if (!allLines3d) return
     for (const p of foundNearby.flatMap((c) => [c.a, c.b])) {
       ensureTerrain(p, p, 1).catch((e: unknown) => report('fetching elevation for the found lines near this one', e))
     }
-  }, [allLines3d, foundNearby])
+  }, [foundNearby])
   /** Not measured, only hung over the ground: there can be two hundred of them. */
   const foundCompanions = useMemo(() => {
-    if (!allLines3d) return []
     void terrainVersion
     return foundNearby.flatMap(({ id, a, b, rigA, rigB, score }) => {
       const anchorA = groundSampler.sample(a.e, a.n) + rigA
@@ -799,7 +798,7 @@ export function App() {
         sagRatio: Math.max(SAG_MIN_PCT, defaultFallDepthPct(Math.hypot(b.e - a.e, b.n - a.n))) / 100,
       }]
     })
-  }, [allLines3d, foundNearby, terrainVersion])
+  }, [foundNearby, terrainVersion])
   const companions3d = [...companions, ...foundCompanions]
 
   /**
@@ -1549,8 +1548,27 @@ export function App() {
                 if ('id' in c) select(c.id)
                 else openSaved(c.spot, c.line)
               }}
-              allLines={allLines3d || foundNearby.length > 0 || nearbyLines.some((c) => !c.working) ? allLines3d : null}
-              onAllLines={setAllLines3d}
+              lineSwitches={land && !land.rough && (mineCount > 0 || DEV_MODE) && (
+                <>
+                  {mineCount > 0 && (
+                    <Layer
+                      name="My lines"
+                      note={showMine && `${nearbyLines.filter((c) => !c.working && c.spot !== 'shared').length} more here`}
+                      on={showMine}
+                      onToggle={setShowMine}
+                      data-mine
+                    />
+                  )}
+                  {DEV_MODE && (
+                    <Layer
+                      name="Found lines"
+                      note={showFound && (nationwide.loading ? <Spinner label="loading" /> : `${foundNearby.length.toLocaleString()} here`)}
+                      on={showFound}
+                      onToggle={setShowFound}
+                    />
+                  )}
+                </>
+              )}
               editable={spots.editable}
               holding={spots.holding}
               keep={placeButtons}
