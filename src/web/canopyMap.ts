@@ -89,7 +89,10 @@ export async function estimateCanopy(ground: Grid, surface: Grid): Promise<void>
       const right = Math.min(image.getWidth(), Math.ceil((maxX - ox) / res) + 1)
       const bottom = Math.min(image.getHeight(), Math.ceil((oy - minY) / res) + 1)
       if (right <= left || bottom <= top) return
-      const [data] = (await image.readRasters({ window: [left, top, right, bottom] })) as unknown as Uint8Array[]
+      const reading = image.readRasters({ window: [left, top, right, bottom] })
+      // The library remembers a lookup that failed, so another try needs the file opened again.
+      reading.catch(() => images.delete(key))
+      const [data] = (await reading) as unknown as Uint8Array[]
       blocks.set(key, { x0: ox! + left * res, y0: oy! - top * res, res, w: right - left, h: bottom - top, data: data! })
     }),
   )
