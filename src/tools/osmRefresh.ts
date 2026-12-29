@@ -7,6 +7,7 @@ import { BLOCK, blockKeysFor, encodeBlock, type OsmFeature, type OsmKind } from 
 import { MEMBER_WAY, readNodes, readWaysAndRelations, type PbfWay } from './osmPbf.js'
 import { ensureExtract, extractPath } from './extract.js'
 import { IdList, indexOf, stitch } from './osmGeometry.js'
+import { addSea } from './sea.js'
 
 /**
  * Rebuilds the roads and water this project ships with itself, from an OpenStreetMap extract.
@@ -100,6 +101,7 @@ async function main(): Promise<void> {
   const kept: (Kept & { id: number })[] = []
   /** Geometry of relation members, which are outlines rather than features in their own right. */
   const memberRefs = new Map<number, number[]>()
+  const coast: number[][] = []
   let ways = 0
   readWaysAndRelations(
     PBF,
@@ -108,6 +110,7 @@ async function main(): Promise<void> {
       const k = keep(w)
       if (k) kept.push({ ...k, id: w.id })
       if (memberOf.has(w.id)) memberRefs.set(w.id, w.refs)
+      if (w.tags.natural === 'coastline') coast.push(w.refs)
     },
     () => {},
   )
@@ -119,6 +122,7 @@ async function main(): Promise<void> {
   const gathered = new IdList()
   for (const k of kept) for (const ref of k.refs) gathered.push(ref)
   for (const refs of memberRefs.values()) for (const ref of refs) gathered.push(ref)
+  for (const refs of coast) for (const ref of refs) gathered.push(ref)
   const wanted = gathered.sortedUnique()
   console.log(`  ${wanted.length.toLocaleString()} node positions needed`)
 
@@ -230,6 +234,10 @@ async function main(): Promise<void> {
       add({ id: --ringId, kind: 'island', name: 'island', half: 0, bridge: false, pts: ring })
     }
   }
+
+  const shores = coast.map(geometryOf).filter((g): g is number[] => !!g)
+  if (shores.length < coast.length) throw new Error(`${coast.length - shores.length} coastlines with missing nodes`)
+  console.log(`  sea in ${addSea(blocks, shores, () => --ringId)} blocks, from ${coast.length.toLocaleString()} coastlines`)
 
   // The version names the directory the blocks are published under, so a browser holding blocks of
   // one build in its cache can never mix them with another's index.
