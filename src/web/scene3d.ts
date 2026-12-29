@@ -63,7 +63,9 @@ export interface SceneInput {
   anchors: [number, number, number][]
   /** Tapping one asks for it. */
   others: Other[]
-  onOtherTapped?: (index: number) => void
+  onOtherTapped: (index: number) => void
+  /** Whether tapping one is possible now: not while a saved line is being edited. */
+  switchable: () => boolean
   /** Half the patch's width in metres, which sets how far back the camera stands. */
   radius: number
   /** Height to look at, so the camera frames the line rather than the middle of the sky. */
@@ -205,6 +207,18 @@ const FOCUS_NEAREST = 2
 
 /** How near an anchor a press takes it, in screen pixels: a fingertip, not the few the ball covers. */
 const GRAB_PX = 28
+
+/** The same for another line, which has to leave the ground beside it free to turn the view by. */
+const LINE_GRAB_PX = { mouse: 8, touch: 16 }
+
+/** How often the line under the mouse is looked for, in milliseconds: it takes a ray through the ground. */
+const LINE_HOVER_MS = 60
+
+/** What an anchor or a line under the mouse is drawn in. */
+const HOVER_COLOR = '#fb923c'
+
+/** How much thicker a line is drawn under the mouse. */
+const LINE_HOVER_GROWTH = 2
 
 /** How far a press may wander and still be a tap rather than a drag, in screen pixels. */
 const TAP_SLOP_PX = 5
@@ -503,20 +517,39 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   }
   const otherRoot = new Group()
   scene.add(otherRoot)
+  /** The other line under the mouse, by the caller's index. */
+  let hoveredOther: number | null = null
+  const hoveredRoot = new Group()
+  scene.add(hoveredRoot)
+  const hoveredMat = new MeshBasicMaterial({ color: HOVER_COLOR })
+  /** Drawn over the line it marks, which it is thick enough to cover. */
+  const drawHoveredOther = (k: number) => {
+    for (const m of hoveredRoot.children as Mesh[]) if (m.geometry !== ballGeom) m.geometry.dispose()
+    hoveredRoot.clear()
+    const o = others.find(({ index }) => index === hoveredOther)
+    if (!o) return
+    const radius = tubeRadius * o.weight * LINE_HOVER_GROWTH
+    hoveredRoot.add(new Mesh(tubeAlong(points(o.line, k), radius, 6), hoveredMat))
+    for (const [x, y, z] of o.anchors) {
+      const ball = new Mesh(ballGeom, hoveredMat)
+      ball.position.set(x, y * k, z)
+      ball.scale.setScalar(radius * 2.2)
+      hoveredRoot.add(ball)
+    }
+  }
   const drawOthers = (k: number) => {
+    drawHoveredOther(k)
     for (const m of otherRoot.children as Mesh[]) if (m.geometry !== ballGeom) m.geometry.dispose()
     otherRoot.clear()
     others.forEach((o) => {
       const tube = splitTube(tubeAlong(points(o.line, k), tubeRadius * o.weight, 6), o.line, o.overLand)
       const span = new Mesh(paintSpan(tube, o.line, o.noFall, otherMatOf(o.color).color), [otherSpanMat, beyondSpanMat])
-      span.userData.other = o.index
       otherRoot.add(span)
       for (const [end, [x, y, z]] of o.anchors.entries()) {
         const beyond = end === 0 ? o.overLand[0] > 0 : o.overLand[1] < 1
         const ball = new Mesh(ballGeom, otherMatOf(o.color, beyond ? BEYOND_OPACITY : OTHER_OPACITY))
         ball.position.set(x, y * k, z)
         ball.scale.setScalar(tubeRadius * o.weight * 2.75)
-        ball.userData.other = o.index
         otherRoot.add(ball)
       }
     })
@@ -640,7 +673,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   // Unit spheres, sized by `scale` rather than by geometry: a sphere is the one thing here that can
   // follow the zoom every frame for nothing, since scaling it uniformly is exactly right.
   const ballGeom = new SphereGeometry(1, 14, 10)
-  const ballColor = { plain: new Color('#fca5a5'), focused: new Color('#f43f5e'), hovered: new Color('#fb923c') }
+  const ballColor = { plain: new Color('#fca5a5'), focused: new Color('#f43f5e'), hovered: new Color(HOVER_COLOR) }
   const balls: Mesh<SphereGeometry, MeshBasicMaterial>[] = []
   for (const [x, , z] of anchors) {
     const ball = new Mesh(ballGeom, new MeshBasicMaterial({ color: ballColor.plain }))
@@ -855,6 +888,40 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     return best
   }
 
+  /** The other line drawn within reach of a point on the screen and not behind the ground there. */
+  const otherAt = (x: number, y: number, reach: number): number | null => {
+    if (!others.length || !input.switchable()) return null
+    const r = canvas.getBoundingClientRect()
+    const near: { index: number; pixels: number; distance: number }[] = []
+    const [view, p, q] = [new Vector3(), new Vector3(), new Vector3()]
+    /** Where a point of a line is on the screen, and how deep behind it. */
+    const project = (o: Other, i: number, into: Vector3) => {
+      into.set(o.line[i * 3]!, o.line[i * 3 + 1]! * exaggeration, o.line[i * 3 + 2]!)
+      const depth = -view.copy(into).applyMatrix4(camera.matrixWorldInverse).z
+      into.project(camera)
+      return into.set(((into.x + 1) / 2) * r.width + r.left - x, ((1 - into.y) / 2) * r.height + r.top - y, depth)
+    }
+    for (const o of others) {
+      let best = { index: o.index, pixels: Infinity, distance: 0 }
+      project(o, 0, p)
+      for (let i = 1; i < o.line.length / 3; i++, p.copy(q)) {
+        project(o, i, q)
+        if (p.z < camera.near || q.z < camera.near) continue
+        const [dx, dy] = [q.x - p.x, q.y - p.y]
+        const t = Math.min(1, Math.max(0, -(p.x * dx + p.y * dy) / (dx * dx + dy * dy || 1)))
+        const pixels = Math.hypot(p.x + dx * t, p.y + dy * t)
+        // Depth runs evenly along the screen only as its inverse.
+        if (pixels < best.pixels) best = { ...best, pixels, distance: 1 / ((1 - t) / p.z + t / q.z) }
+      }
+      if (best.pixels <= reach) near.push(best)
+    }
+    if (!near.length) return null
+    aimAt(x, y)
+    const hit = raycaster.intersectObjects([ground, buildings, sketch], false)[0]
+    const ends = hit ? -view.copy(hit.point).applyMatrix4(camera.matrixWorldInverse).z * 1.005 + 1 : Infinity
+    return near.filter((n) => n.distance <= ends).sort((m, n) => m.pixels - n.pixels)[0]?.index ?? null
+  }
+
   /** The line as it would hang from the anchors where they are drawn, while one is carried. */
   const preview = () => {
     const [p, q] = [balls[0]!.position, balls[1]!.position]
@@ -916,9 +983,8 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     if (!pressed) {
       const still = elsewhere && Math.hypot(ev.clientX - elsewhere.x, ev.clientY - elsewhere.y) < TAP_SLOP_PX
       if (!still || ev.type !== 'pointerup') return
-      aimAt(ev.clientX, ev.clientY)
-      const other = raycaster.intersectObjects(otherRoot.children, false)[0]
-      if (other) return input.onOtherTapped?.(other.object.userData.other as number)
+      const other = otherAt(ev.clientX, ev.clientY, LINE_GRAB_PX[ev.pointerType === 'mouse' ? 'mouse' : 'touch'])
+      if (other !== null) return input.onOtherTapped(other)
       if (focused !== null) input.onElsewhereTapped?.()
       return
     }
@@ -938,6 +1004,11 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     if (ev.type === 'pointerup') balls[which]!.position.copy(at)
   }
 
+  const onLeave = () => {
+    hover = null
+  }
+
+  canvas.addEventListener('pointerleave', onLeave)
   canvas.addEventListener('pointerdown', onDown, { capture: true })
   canvas.addEventListener('pointermove', onMove, { capture: true })
   canvas.addEventListener('pointerup', onUp, { capture: true })
@@ -1019,7 +1090,21 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     rescale(exaggeration)
   }
 
-  let raf = requestAnimationFrame(function frame() {
+  let lookedForLineAt = 0
+  /** Marks the other line under the mouse, unless an anchor is there or the view is being turned. */
+  const followHoveredOther = (now: number) => {
+    const free = hover && hovered === null && !pressedElsewhere
+    if (free && now - lookedForLineAt < LINE_HOVER_MS) return
+    lookedForLineAt = now
+    const under = free ? otherAt(hover!.x, hover!.y, LINE_GRAB_PX.mouse) : null
+    if (under === hoveredOther) return
+    hoveredOther = under
+    drawHoveredOther(exaggeration)
+    if (under !== null) pause()
+    else if (hovered === null) resumeLater()
+  }
+
+  let raf = requestAnimationFrame(function frame(now) {
     raf = requestAnimationFrame(frame)
     steer()
     followZoom()
@@ -1032,7 +1117,8 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
         if (under === null) resumeLater()
         else pause()
       }
-      canvas.style.cursor = under === null ? '' : under === focused && input.movable() ? 'grab' : 'pointer'
+      followHoveredOther(now)
+      canvas.style.cursor = under === null ? (hoveredOther === null ? '' : 'pointer') : under === focused && input.movable() ? 'grab' : 'pointer'
     }
     styleBalls(HOVER_EASE)
     controls.update()
@@ -1135,6 +1221,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       overTrack = nextOver
       anchors = nextAnchors
       others = nextOthers
+      hoveredOther = null
       noFall = nextNoFall
       rescale(exaggeration)
     },
@@ -1150,6 +1237,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       ] as const) {
         canvas.removeEventListener(type, fn, { capture: true })
       }
+      canvas.removeEventListener('pointerleave', onLeave)
       controls.dispose()
       disposeProps(propsRoot)
       others = []
@@ -1167,7 +1255,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       }
       orthoMap.value?.dispose()
       for (const m of [
-        groundMat, buildingMat, canopyMat, sketchMat, spanMat, trackMat, overMat, ...otherMats.values(), otherSpanMat, beyondSpanMat,
+        groundMat, buildingMat, canopyMat, sketchMat, spanMat, trackMat, overMat, ...otherMats.values(), otherSpanMat, beyondSpanMat, hoveredMat,
         ...balls.map((b) => b.material), stemMat.wood, stemMat.metal, hoverBall.material as MeshBasicMaterial,
         hoverDrop.material as LineDashedMaterial,
       ]) {

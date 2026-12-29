@@ -233,6 +233,8 @@ export function Terrain3D({
   const sagRef = useRef(sagRatio)
   sagRef.current = sagRatio
   const ground = useRef<Ground | null>(null)
+  /** The square to change to, kept apart until the scene drawn on the old one is gone. */
+  const nextGround = useRef<Ground | null>(null)
   /** The heights as read, kept so a lake arriving later repaints them without reading them again. */
   const patch = useRef<Patch | null>(null)
   /** The buildings as solids of their own, where drawn so; the ground is then bare earth under them. */
@@ -405,9 +407,12 @@ export function Terrain3D({
   const otherEnds = others.filter((o) => o.kind === 'spot').flatMap((o) => [o.a, o.b])
   const othersKey = otherEnds.map((p) => `${Math.round(p.e)},${Math.round(p.n)}`).join(';')
   useEffect(() => {
-    if (!stale(ground.current, a, b, otherEnds)) return
+    if (!stale(ground.current, a, b, otherEnds)) {
+      nextGround.current = null
+      return
+    }
     const { centre, reach } = spread([a, b, ...otherEnds])
-    ground.current = {
+    nextGround.current = {
       // On a cell centre, so the square's vertices are the survey's own: see `latticeOf`.
       centre: { e: Math.floor(centre.e) + 0.5, n: Math.floor(centre.n) + 0.5 },
       halfSide: wantedHalfSide(Math.hypot(b.e - a.e, b.n - a.n), reach),
@@ -577,6 +582,8 @@ export function Terrain3D({
   // Building the ground: the expensive half, and the one that must not run while an anchor is being
   // nudged a few metres. Keyed on the epoch, which only `stale` above advances.
   useEffect(() => {
+    if (nextGround.current) ground.current = nextGround.current
+    nextGround.current = null
     if (!ground.current) return
     let dropped = false
     setState('loading')
@@ -686,6 +693,7 @@ export function Terrain3D({
         },
         onAnchorMoved: (which, x, z) => moveRef.current?.(which === 0 ? 'a' : 'b', toWgs84(g.centre.e + x, g.centre.n - z)),
         onElsewhereTapped: () => setPicked(null),
+        switchable: () => !!otherTappedRef.current,
         onOtherTapped: (i) => otherTappedRef.current?.(i),
         sagRatio: () => sagRef.current,
       })
@@ -821,7 +829,7 @@ export function Terrain3D({
     .map((v) => Math.round(v * 100))
     .join('_')
   useEffect(() => {
-    if (scene.current && ground.current) redrapeRef.current(ground.current)
+    if (scene.current && ground.current && !nextGround.current) redrapeRef.current(ground.current)
   }, [lineKey])
 
   return (

@@ -352,7 +352,7 @@ export function App() {
   /** Whether the open line fills the window. In the URL, so a link can be sent from that view. */
   const [full, setFull] = useState(initial.full ?? false)
   /** Whether the 3D view shows every line in it rather than only the open spot's. */
-  const [allLines3d, setAllLines3d] = useRemembered('highline-finder.all-lines3d', false)
+  const [allLines3d, setAllLines3d] = useRemembered('highline-finder.all-lines3d', true)
   // Which guide this reader gets: the one for the view they are actually in. `full` can be set
   // without a line to be full of, so both have to hold.
   const guide = useGuide(full && open ? 'line' : 'map')

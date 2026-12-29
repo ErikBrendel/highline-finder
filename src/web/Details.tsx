@@ -679,7 +679,7 @@ export function Details({
             // span in the picture has to be the span in the figures beside it.
             sagRatio={c ? (c.length > 0 ? c.sag / c.length : 0) : (sag?.pct ?? 0) / 100}
             others={companions}
-            onOtherTapped={onCompanion}
+            onOtherTapped={holding ? undefined : onCompanion}
             allLines={allLines}
             onAllLines={onAllLines}
             hoverAt={hoverAt}
