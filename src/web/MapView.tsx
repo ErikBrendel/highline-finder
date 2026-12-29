@@ -377,8 +377,8 @@ export function MapView({
    * plain MouseEvent in others, and only the first is reliably labelled.
    */
   const touching = useRef(false)
-  /** Whether this run of following the device has already moved the camera once. */
-  const flownTo = useRef(false)
+  /** Whether the next position moves the camera: set by the button, spent on the first fix. */
+  const flyToFix = useRef(false)
   // The control is built once with the map, so it reads the toggle through refs rather than closing
   // over the value it was born with.
   const locateCtrl = useRef<LocateControl | null>(null)
@@ -466,6 +466,7 @@ export function MapView({
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left')
     locateCtrl.current = new LocateControl(() => {
       const { locating: on, onLocate: set } = locateState.current
+      flyToFix.current = !on
       set(!on)
     })
     m.addControl(locateCtrl.current, 'top-left')
@@ -926,7 +927,8 @@ export function MapView({
   /**
    * The location dot, and the one camera move it is allowed.
    *
-   * Flown to on the first fix of each time the toggle is switched on, and not again -- a watch
+   * Flown to on the first fix after the button is pressed, and not again -- a page that opens with
+   * the location already on stays on the view it was opened for, and a watch
    * delivers a new position every few seconds and a map that recentres on each of them cannot be
    * panned away from. Counts as the user taking the camera, so a dataset arriving afterwards does
    * not fit itself over the top.
@@ -940,7 +942,6 @@ export function MapView({
     if (!m || !ready) return
     const src = m.getSource('here') as maplibregl.GeoJSONSource | undefined
     if (!fix) {
-      flownTo.current = false
       src?.setData(emptyCollection)
       return
     }
@@ -949,8 +950,8 @@ export function MapView({
       properties: {},
       geometry: { type: 'Point', coordinates: [fix.lon, fix.lat] },
     })
-    if (flownTo.current) return
-    flownTo.current = true
+    if (!flyToFix.current) return
+    flyToFix.current = false
     userMoved.current = true
     m.easeTo({ center: [fix.lon, fix.lat], zoom: Math.max(m.getZoom(), LINES_FROM + 2) })
   }, [fix, ready])
