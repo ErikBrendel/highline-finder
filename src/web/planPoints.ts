@@ -35,9 +35,12 @@ export const NO_LINE: LineSpec = { a: null, b: null, rig: null, sag: null }
  * exists because a planned line fetches an elevation window for every 256 m it crosses: a stray
  * click on the far side of the map would start pulling down a corridor hundreds of windows long
  * before anyone could stop it. Past this the far end is dropped instead, leaving a single placed
- * point, which fetches nothing at all.
+ * point, which fetches nothing at all. A link can still hold a longer line, which is drawn but not
+ * measured.
  */
 export const PLANNED_MAX_SPAN = 4000
+
+export const tooLong = ({ a, b }: CustomPoints): boolean => !!a && !!b && spanMetres(a, b) > PLANNED_MAX_SPAN
 
 /**
  * Ground distance and bearing between two placed points -- the part of a planned line that needs no

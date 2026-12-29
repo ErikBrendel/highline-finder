@@ -919,7 +919,8 @@ header[data-measuring] .spacer { flex: none; }
   animation: sweep 1.4s ease-in-out infinite;
 }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-.scenenote[data-bad='true'] { top: 8px; left: 8px; transform: none; padding: 6px 9px; color: var(--bad-text); background: var(--overlay); }
+.scenenote[data-corner='true'] { top: 8px; left: 8px; transform: none; padding: 6px 9px; background: var(--overlay); }
+.scenenote[data-bad='true'] { color: var(--bad-text); }
 /* Top right, opposite the legend, and out of the way of a drag that starts anywhere in the middle
    of the scene. Off by default in appearance rather than in position: the glyph stays put and only
    its colour says which way the switch is set. */

@@ -17,7 +17,7 @@ import {
   PLANNED_REFINE_RINGS,
   PLANNED_REFINE_START,
 } from './optimize.js'
-import { spanGeometry, type LatLon } from './planPoints.js'
+import { PLANNED_MAX_SPAN, spanGeometry, type LatLon } from './planPoints.js'
 import { toUtm33 } from '../shared/geo.js'
 import type { Pos } from '../shared/grid.js'
 import { Terrain3D, type Companion } from './Terrain3D.js'
@@ -208,6 +208,8 @@ interface Props {
   planned: PlannedLine | null
   /** Endpoints to fall back on before there is a measurement to read them from. */
   at: { a: LatLon; b: LatLon } | null
+  /** Whether the line is drawn without ever being measured. */
+  tooLong: boolean
   /** Why there is no chart, or null while one may still arrive. */
   failed: string | null
   /** Whether elevation is still arriving, which is what makes a gap in the chart temporary. */
@@ -281,7 +283,7 @@ const MIN_WIDTH = 360
 const KEEP_VISIBLE = 40
 
 export function Details({
-  c, profile, wings, cover, params, roadState, onRoof, planned, at, failed, fetching,
+  c, profile, wings, cover, params, roadState, onRoof, planned, at, tooLong, failed, fetching,
   canopy, assumedRoof, earthMoved, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
   rig, onRig, onFlip, guideOpen, onClose, keep, editable, holding, companions, onCompanion, allLines, onAllLines,
 }: Props) {
@@ -606,9 +608,11 @@ export function Details({
             ? `${c.length.toFixed(0)} m`
             : c
               ? 'not measured yet'
-              : failed
-                ? 'could not measure'
-                : 'measuring…'}
+              : tooLong
+                ? 'too long to measure'
+                : failed
+                  ? 'could not measure'
+                  : 'measuring…'}
         </strong>
         {c && editable && (
           <button
@@ -726,7 +730,12 @@ export function Details({
             </>
           ) : (
             <div className="chartwait">
-              {failed ? (
+              {tooLong ? (
+                <span className="chartfail">
+                  <strong>No profile for this line</strong>
+                  Lines over {PLANNED_MAX_SPAN / 1000} km are only drawn, not measured.
+                </span>
+              ) : failed ? (
                 <span className="chartfail">
                   <strong>No profile for this line</strong>
                   {failed}

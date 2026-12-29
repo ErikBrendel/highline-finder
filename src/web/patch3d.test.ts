@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stale, type Ground } from './patch3d.js'
+import { landAround, stale, type Ground } from './patch3d.js'
 
 /**
  * When the ground under the 3D view has to be read again.
@@ -78,5 +78,12 @@ describe('stale', () => {
       }
       expect(stale(chosen, a, b)).toBe(false)
     }
+  })
+})
+
+describe('landAround', () => {
+  it('is rough only round a line far longer than the usual ones', () => {
+    expect(landAround(...line(-250, 250), []).rough).toBe(false)
+    expect(landAround(...line(-1000, 1000), []).rough).toBe(true)
   })
 })

@@ -21,14 +21,21 @@ export function spread(points: Pos[]): { centre: Pos; reach: number } {
  */
 export const wantedHalfSide = (length: number, reach: number) => Math.max(140, length * 0.85, reach + 60)
 
+/**
+ * Whether a patch is too wide for exact ground, which costs a set of requests for every 256 m square
+ * of it: 60 to 80 squares at this limit, over a thousand for a line of 6 km.
+ */
+export const onlyRough = (halfSide: number) => halfSide > 1000
+
 /** How much larger or smaller than wanted a patch may be before it is read again. */
 const TOO_SMALL = 1.3
 const TOO_LARGE = 0.62
 
 /** Ground at least as wide as the patch a view of this line can have. */
-export function landAround(a: Pos, b: Pos, others: Pos[]): Pick<Ground, 'centre' | 'halfSide'> {
+export function landAround(a: Pos, b: Pos, others: Pos[]): Pick<Ground, 'centre' | 'halfSide'> & { rough: boolean } {
   const { centre, reach } = spread([a, b, ...others])
-  return { centre, halfSide: wantedHalfSide(Math.hypot(b.e - a.e, b.n - a.n), reach) / TOO_LARGE }
+  const wanted = wantedHalfSide(Math.hypot(b.e - a.e, b.n - a.n), reach)
+  return { centre, halfSide: wanted / TOO_LARGE, rough: onlyRough(wanted) }
 }
 
 /** Whether a line's own box shares any of that ground. */

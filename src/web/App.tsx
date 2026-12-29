@@ -19,7 +19,7 @@ import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
 import { BASEMAPS, LINES_FROM, MINE_COLOR, MIX_MAX, scoreColor } from './mapStyle.js'
 import { defaultFallDepthPct } from './rig.js'
-import { NO_LINE, place, spanGeometry, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
+import { NO_LINE, place, spanGeometry, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
 import { loadLibrary, spotFromHash, type Spot, type SpotLine } from './spots.js'
 import { SpotsPanel, type Lit } from './SpotsPanel.js'
@@ -439,7 +439,7 @@ export function App() {
   )
   const hiddenSquares = brandenburg === 'survey' ? surveyed : NO_SQUARES
   /** The full view shows the ground round the line, wherever the map behind it was left. */
-  const aroundLine = full && line.a && line.b ? boxOf([line.a, line.b]) : null
+  const aroundLine = full && line.a && line.b && !tooLong(line) ? boxOf([line.a, line.b]) : null
   const nationwide = useNationwide(DEV_MODE, aroundLine ?? bbox, aroundLine ? LINES_FROM : zoom, hiddenSquares)
   const searchedGround = useMemo(
     () => meta && [
@@ -480,8 +480,9 @@ export function App() {
     [showFound, overview, kinds, filters],
   )
 
+  /** Null for a line too long to measure as well, so that nothing is fetched for it. */
   const customUtm = useMemo(() => {
-    if (!line.a || !line.b) return null
+    if (!line.a || !line.b || tooLong(line)) return null
     const [ae, an] = toUtm33(line.a.lat, line.a.lon)
     const [be, bn] = toUtm33(line.b.lat, line.b.lon)
     return { a: { e: ae, n: an }, b: { e: be, n: bn } }
@@ -585,10 +586,10 @@ export function App() {
   const { nearbyLines, land } = useMemo(() => {
     if (!customUtm) return { nearbyLines: [], land: null }
     const mid = { e: (customUtm.a.e + customUtm.b.e) / 2, n: (customUtm.a.n + customUtm.b.n) / 2 }
-    const all = kept.map(({ spot, line, l, working }) => ({ spot, line, a: utmOf(l.a), b: utmOf(l.b), rig: l.rig, sag: l.sag, working }))
+    const all = kept.filter(({ l }) => !tooLong(l)).map(({ spot, line, l, working }) => ({ spot, line, a: utmOf(l.a), b: utmOf(l.b), rig: l.rig, sag: l.sag, working }))
     const ofSpot = all.filter((c) => c.working && [c.a, c.b].every((p) => Math.hypot(p.e - mid.e, p.n - mid.n) <= COMPANION_REACH))
     const land = landAround(customUtm.a, customUtm.b, ofSpot.flatMap((c) => [c.a, c.b]))
-    return { nearbyLines: [...ofSpot, ...all.filter((c) => !c.working && mayCross(land, c.a, c.b))], land }
+    return { nearbyLines: [...ofSpot, ...all.filter((c) => !c.working && !land.rough && mayCross(land, c.a, c.b))], land }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companionKey, customUtm && Math.round(customUtm.a.e / 50), customUtm && Math.round(customUtm.a.n / 50)])
   const companionLines = useMemo(() => nearbyLines.filter((c) => c.working || allLines3d), [nearbyLines, allLines3d])
@@ -769,7 +770,7 @@ export function App() {
 
   /** The found lines that may cross the ground of the 3D view, without the open one. */
   const foundNearby = useMemo(() => {
-    if (!full || !customUtm || !land) return []
+    if (!full || !customUtm || !land || land.rough) return []
     const { centre: { e, n }, halfSide } = land
     const box = boxOf([-halfSide, halfSide].flatMap((x) => [-halfSide, halfSide].map((y) => toWgs84(e + x, n + y))))
     const near = (p: Pos, q: Pos) => Math.hypot(p.e - q.e, p.n - q.n) < 1
@@ -1526,6 +1527,7 @@ export function App() {
               }}
               planned={planned}
               at={line.a && line.b ? { a: line.a, b: line.b } : null}
+              tooLong={tooLong(line)}
               failed={terrainFailed}
               fetching={fetchingElevation}
               canopy={canopy}

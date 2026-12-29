@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PLANNED_MAX_SPAN, place, spanGeometry } from './planPoints.js'
+import { PLANNED_MAX_SPAN, place, spanGeometry, tooLong } from './planPoints.js'
 import { Grid } from '../shared/grid.js'
 import { planLine } from '../shared/plan.js'
 import { toWgs84 } from '../shared/geo.js'
@@ -22,6 +22,14 @@ describe('place', () => {
 
   it('clears one end without disturbing the other', () => {
     expect(place({ a, b: near }, 'b', null)).toEqual({ a, b: null })
+  })
+})
+
+describe('tooLong', () => {
+  it('is only a line with both ends further apart than the cap', () => {
+    expect(tooLong({ a, b: far })).toBe(true)
+    expect(tooLong({ a, b: near })).toBe(false)
+    expect(tooLong({ a, b: null })).toBe(false)
   })
 })
 

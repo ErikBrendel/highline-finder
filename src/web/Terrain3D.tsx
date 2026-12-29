@@ -9,7 +9,7 @@ import {
 import { roughGround } from './ground.js'
 import { ensureCover, onCoverChange, water } from './landcover.js'
 import { useRemembered } from './remembered.js'
-import { spread, stale, wantedHalfSide, type Ground } from './patch3d.js'
+import { onlyRough, spread, stale, wantedHalfSide, type Ground } from './patch3d.js'
 import {
   COVER, EMPTY_MESH, coverOf, drape, extentOf, fillGaps, fineSquaresAround, groundAround, latticeOf, meshOf, samplePatch, withFineGround, type CoverClass, type MeshData, standingHeight, type Patch, type Readers,
 } from './terrainMesh.js'
@@ -258,7 +258,7 @@ export function Terrain3D({
   const lastView = useRef<{ offset: [number, number, number]; radius: number }>(undefined)
   /** Whether there is a scene on screen, which is long before its ground is `ready`. */
   const [drawn, setDrawn] = useState(false)
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [state, setState] = useState<'loading' | 'ready' | 'rough' | 'failed'>('loading')
   const [failed, setFailed] = useState<string | null>(null)
   const [measured, setMeasured] = useState(1)
   /** Windows arrived and asked for, so the wait has a length, and whether the rough ground is in. */
@@ -626,11 +626,12 @@ export function Terrain3D({
       }
 
       const asked = performance.now()
+      const tooWide = onlyRough(g.halfSide)
       const roughly = latticeOf(g.halfSide, ROUGH_SIDE)
       const finely = latticeOf(g.halfSide, MAX_SIDE)
       /** Reads what has arrived, with the rough ground, or failing that a level one, for the rest. */
       const readSoFar = () => {
-        const lattice = performance.now() - asked < DETAIL_AFTER_MS ? roughly : finely
+        const lattice = !tooWide && performance.now() - asked < DETAIL_AFTER_MS ? roughly : finely
         const read = samplePatch(g.centre, lattice.halfSide, lattice.side, readers)
         measuredAny = read.measured > 0
         const level = measuredAny ? read.low : 0
@@ -649,7 +650,9 @@ export function Terrain3D({
         const { e0, n0, size } = windowBounds(tx, ty)
         return Math.hypot(e0 + size / 2 - g.centre.e, n0 + size / 2 - g.centre.n)
       }
-      const missing = missingWindows(g.centre, g.centre, g.halfSide).sort((p, q) => fromCentre(p) - fromCentre(q))
+      const missing = tooWide
+        ? []
+        : missingWindows(g.centre, g.centre, g.halfSide).sort((p, q) => fromCentre(p) - fromCentre(q))
       const total = missing.length
       let done = 0
       let refreshing: ReturnType<typeof setTimeout> | undefined
@@ -691,6 +694,10 @@ export function Terrain3D({
       fittedRoofs.current = null
       fineRead.current = false
 
+      if (tooWide) {
+        coarse = await roughGround(g.centre, finely.halfSide)
+        if (dropped) return
+      }
       const { createScene } = await import('./scene3d.js')
       if (dropped || !host.current) return
       readSoFar()
@@ -722,6 +729,10 @@ export function Terrain3D({
       })
       if (pickedRef.current) scene.current.focus(pickedRef.current === 'a' ? 0 : 1)
       setDrawn(true)
+      if (tooWide) {
+        setFetching(null)
+        return setState('rough')
+      }
 
       const refused = (await windows).filter((r) => r.status === 'rejected')
       // After a turn of the event loop, so the last picture paints before the main thread disappears
@@ -868,8 +879,13 @@ export function Terrain3D({
           <i className="bar" style={{ '--done': fetching ? fetching.done / (fetching.total || 1) : 0 } as CSSProperties} />
         </div>
       )}
+      {state === 'rough' && (
+        <div className="scenenote" data-corner="true">
+          <span>Rough ground only: this line is too long for the exact one</span>
+        </div>
+      )}
       {state === 'failed' && (
-        <div className="scenenote" data-bad="true">
+        <div className="scenenote" data-corner="true" data-bad="true">
           <span>No measured ground for the 3D view &mdash; {failed}</span>
         </div>
       )}
@@ -943,7 +959,7 @@ export function Terrain3D({
       {drawn && (
         <div className="scenelegend">
           <span className="ref">
-            {state === 'ready' ? 'for scale: a person, and a 7 m camper' : 'for scale: 10 m squares'}
+            for scale: {state === 'ready' ? 'a person, and a 7 m camper' : state === 'rough' ? '50 m squares' : '10 m squares'}
           </span>
           <span className="heights">
             heights
