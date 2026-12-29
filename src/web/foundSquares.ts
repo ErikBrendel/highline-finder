@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { CHUNK_M, chunkBounds, chunkName, chunksOver, parseChunk } from '../pipeline/chunks.js'
 import { fromRow, type FoundLine, type LinesIndex } from '../shared/foundLines.js'
 import { utmBounds } from '../shared/geo.js'
-import { fromColumns, type OverviewLine, type SquareOverviews } from '../shared/overview.js'
+import { allLinesFile, FEW_LINES, fromColumns, type OverviewLine, type SquareOverviews } from '../shared/overview.js'
 import { linesUrl } from './hosts.js'
 import type { Bbox } from './inView.js'
-import { LINES_FROM } from './mapStyle.js'
+import { ALL_HEAT_FROM, HEAT_UNTIL, LINES_FROM } from './mapStyle.js'
 import { report } from './report.js'
 
 /** Metres loaded around the view: a line reaches 500 m out of its square, and a short pan costs nothing. */
@@ -17,16 +17,24 @@ async function load<T>(path: string): Promise<T> {
   return (await res.json()) as T
 }
 
-const squares = new Map<string, Promise<FoundLine[]>>()
-
-function square(path: string): Promise<FoundLine[]> {
-  const known = squares.get(path)
-  if (known) return known
-  const loading = load<number[][]>(path).then((rows) => rows.map(fromRow))
-  squares.set(path, loading)
-  loading.catch(() => squares.delete(path))
-  return loading
+/** Loads each path once, and again only if it failed. */
+function loadedOnce<Raw, T>(read: (raw: Raw) => T): (path: string) => Promise<T> {
+  const known = new Map<string, Promise<T>>()
+  return (path) => {
+    const loading = known.get(path) ?? load<Raw>(path).then(read)
+    if (!known.has(path)) loading.catch(() => known.delete(path))
+    known.set(path, loading)
+    return loading
+  }
 }
+
+type Overview = Map<string, OverviewLine[]>
+
+const square = loadedOnce((rows: number[][]) => rows.map(fromRow))
+const overviewFile = loadedOnce(
+  (held: SquareOverviews): Overview =>
+    new Map(Object.entries(held).map(([name, c]) => [name, fromColumns(c, chunkBounds(parseChunk(name)))])),
+)
 
 /** The 8 km squares a view shows something of. */
 export function squaresInView([south, west, north, east]: Bbox, margin = 0): string[] {
@@ -36,8 +44,8 @@ export function squaresInView([south, west, north, east]: Bbox, margin = 0): str
 
 export interface Nationwide {
   index: LinesIndex | null
-  /** Every line there is, roughly, by square. */
-  overview: Map<string, OverviewLine[]> | null
+  /** The lines there are, roughly, by square: every one around a view close enough, elsewhere a few. */
+  overview: Overview | null
   /** The lines around the view, none while it is too far out to draw any. */
   lines: FoundLine[]
   loading: boolean
@@ -52,7 +60,8 @@ export function useNationwide(
   hidden: ReadonlySet<string> | null,
 ): Nationwide {
   const [index, setIndex] = useState<LinesIndex | null>(null)
-  const [overview, setOverview] = useState<Nationwide['overview']>(null)
+  const [few, setFew] = useState<Overview | null>(null)
+  const [all, setAll] = useState<Overview | null>(null)
   const [held, setHeld] = useState<{ key: string; lines: FoundLine[] }>({ key: '', lines: [] })
   const [error, setError] = useState<unknown>(null)
 
@@ -65,11 +74,32 @@ export function useNationwide(
     load<LinesIndex>('index.json')
       .then(async (found) => {
         setIndex(found)
-        const columns = await load<SquareOverviews>(`${found.version}/overview.json`)
-        setOverview(new Map(Object.entries(columns).map(([name, c]) => [name, fromColumns(c, chunkBounds(parseChunk(name)))])))
+        setFew(await overviewFile(`${found.version}/${FEW_LINES}`))
       })
       .catch(failed)
   }, [enabled])
+
+  const heatKey = useMemo(() => {
+    if (!index || !view || zoom < ALL_HEAT_FROM || zoom >= HEAT_UNTIL) return ''
+    const files = squaresInView(view, MARGIN).filter((name) => index.squares[name]).map(allLinesFile)
+    return [...new Set(files)].map((file) => `${index.version}/${file}`).join()
+  }, [index, view, zoom])
+
+  useEffect(() => {
+    if (!heatKey) return setAll(null)
+    let stale = false
+    void Promise.allSettled(heatKey.split(',').map(overviewFile)).then((results) => {
+      if (stale) return
+      const failure = results.find((r) => r.status === 'rejected')
+      if (failure) report('loading the heat around the view', failure.reason)
+      setAll(new Map(results.flatMap((r) => (r.status === 'fulfilled' ? [...r.value] : []))))
+    })
+    return () => {
+      stale = true
+    }
+  }, [heatKey])
+
+  const overview = useMemo(() => few && new Map([...few, ...(all ?? [])]), [few, all])
 
   const key = useMemo(() => {
     if (!index || !hidden || !view || zoom < LINES_FROM) return ''

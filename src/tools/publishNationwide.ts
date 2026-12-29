@@ -4,13 +4,13 @@ import { chunkBounds, chunkOf, parseChunk } from '../pipeline/chunks.js'
 import { inLanes } from '../pipeline/mapterhorn.js'
 import { put } from '../pipeline/r2.js'
 import { toRow, type LinesIndex } from '../shared/foundLines.js'
-import { overviewOf, toColumns, type SquareOverviews } from '../shared/overview.js'
+import { allLinesFile, FEW_LINES, fewOf, overviewOf, toColumns, type OverviewLine, type SquareOverviews } from '../shared/overview.js'
 import type { Candidate } from '../shared/types.js'
 
 /**
  * Merges every chunk the nationwide search has stored and publishes the lines for the app.
  *
- * One file per 8 km square and one overview of every line under a new version, then the index naming it,
+ * One file per 8 km square and the overviews of them under a new version, then the index naming it,
  * for the same reason as in osmUpload.ts.
  */
 
@@ -43,10 +43,17 @@ async function main(): Promise<void> {
     put(`lines/${path}`, JSON.stringify(value), 'application/json', cacheControl)
 
   await inLanes([...squares], LANES, ([key, held]) => publish(`${version}/${key}.json`, held.map(toRow), FOREVER))
-  const overview: SquareOverviews = Object.fromEntries(
-    [...squares].map(([key, held]) => [key, toColumns(held.map(overviewOf), chunkBounds(parseChunk(key)))]),
-  )
-  await publish(`${version}/overview.json`, overview, FOREVER)
+  const few: SquareOverviews = {}
+  const all = new Map<string, SquareOverviews>()
+  for (const [key, held] of squares) {
+    const lines = held.map(overviewOf)
+    const columns = (of: OverviewLine[]) => toColumns(of, chunkBounds(parseChunk(key)))
+    few[key] = columns(fewOf(lines))
+    const file = allLinesFile(key)
+    all.set(file, { ...all.get(file), [key]: columns(lines) })
+  }
+  await publish(`${version}/${FEW_LINES}`, few, FOREVER)
+  await inLanes([...all], LANES, ([file, held]) => publish(`${version}/${file}`, held, FOREVER))
   const index: LinesIndex = {
     version,
     searched,

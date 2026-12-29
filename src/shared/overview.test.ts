@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { fromColumns, OVERVIEW_CELL, toColumns, type OverviewLine } from './overview.js'
+import { allLinesFile, fewOf, fromColumns, OVERVIEW_CELL, toColumns, type OverviewLine } from './overview.js'
 
 const CORNER = { minE: 416_000, minN: 5_832_000 }
 
 const line = (over: Partial<OverviewLine> = {}): OverviewLine => ({
   kind: 'natural', e: 417_130, n: 5_833_900, score: 63.4, length: 212.3, exposure: 24.6,
-  canopyBlockedFraction: 0.234, offLevelRatio: 0.0123, maxSagRatio: 0.0593, ...over,
+  canopyBlockedFraction: 0.234, offLevelRatio: 0.0123, maxSagRatio: 0.0593, lines: 1, ...over,
 })
 
 describe('overview columns', () => {
@@ -20,4 +20,29 @@ describe('overview columns', () => {
     const [back] = fromColumns(toColumns([line({ e: CORNER.minE - 100 })], CORNER), CORNER)
     expect(Math.abs(back!.e - (CORNER.minE - 100))).toBeLessThanOrEqual(OVERVIEW_CELL / 2)
   })
+})
+
+describe('the few lines standing for a square', () => {
+  const many = Array.from({ length: 200 }, (_, i) => line({ score: 40 + (i % 50), length: 100 + i }))
+  const longest = line({ score: 41, length: 480 })
+  const few = fewOf([...many, longest])
+
+  it('are few, and stand for all of them', () => {
+    expect(few.length).toBeLessThanOrEqual(9)
+    expect(few.reduce((sum, l) => sum + l.lines, 0)).toBeCloseTo(201)
+  })
+
+  it('keep the one line only a filter would find', () => {
+    expect(few).toContainEqual(longest)
+  })
+
+  it('leave a lonely line as it is', () => {
+    const lonely = line({ e: 423_000 })
+    expect(fewOf([...many, lonely])).toContainEqual(lonely)
+  })
+})
+
+it('puts the squares of 64 km into one file, also west of zero', () => {
+  expect(allLinesFile('52_729')).toBe('heat/6_91.json')
+  expect(allLinesFile('-1_696')).toBe('heat/-1_87.json')
 })

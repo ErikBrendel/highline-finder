@@ -9,7 +9,7 @@ import type { FoundLine } from '../shared/foundLines.js'
 import { utmBounds } from '../shared/geo.js'
 import { report } from './report.js'
 import {
-  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, LINES_FROM, MINE_COLOR, SCORE_COLOR, SPAN_CAPS,
+  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, SCORE_COLOR, SPAN_CAPS,
   basemapOpacity, basemapVisible, boxRing, lineOpacity, lineWidth, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
@@ -83,9 +83,9 @@ const SEARCHED_STATE: [[number, number], [number, number]] = [
  */
 const heatGeoJson = (spots: HeatSpot[]): GeoJSON.FeatureCollection => ({
   type: 'FeatureCollection',
-  features: spots.map(({ lat, lon, heat }) => ({
+  features: spots.map(({ lat, lon, weight }) => ({
     type: 'Feature',
-    properties: { heat },
+    properties: { weight },
     geometry: { type: 'Point', coordinates: [lon, lat] },
   })),
 })
@@ -483,23 +483,13 @@ export function MapView({
         type: 'heatmap',
         source: 'heat',
         paint: {
-          // Flattening off, because the heat is long-tailed: a linear ramp leaves everything but the
-          // busiest spot invisible. The stops sit on what the published lines come to: a median
-          // of 1 per spot, a ninetieth percentile of 6, a ninety-ninth of 14, a ceiling of 30.
-          'heatmap-weight': [
-            'interpolate', ['linear'], ['get', 'heat'],
-            0, 0.07,
-            1, 0.16,
-            6, 0.45,
-            14, 0.75,
-            30, 1,
-          ],
+          'heatmap-weight': ['get', 'weight'],
           'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 11, 1.2, 16, 2.5],
           'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 6, 6, 11, 16, 16, 60],
           // Faded out by the time individual lines are legible: past here the candidates
           // themselves are the better answer, and a red wash over them only obscures them. Zoom
           // rather than a scale in metres, so the exact hand-over shifts a little with window size.
-          'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 12, 1, 14, 0],
+          'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 12, 1, HEAT_UNTIL, 0],
           'heatmap-color': [
             'interpolate', ['linear'], ['heatmap-density'],
             0, 'rgba(0,0,0,0)',

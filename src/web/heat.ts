@@ -17,11 +17,28 @@ export const passes = (l: Filterable, kinds: ReadonlySet<LineKind>, f: Filters):
 export interface HeatSpot {
   lat: number
   lon: number
-  /** The summed worth of the lines here: a poor one counts a tenth of a good one. */
-  heat: number
+  weight: number
 }
 
-/** Over the scores the lines themselves are coloured by, see SCORE_COLOR. */
+/**
+ * How much the summed worth of the lines in one cell weighs on the map. Flattening off, because it is
+ * long-tailed: a linear ramp leaves everything but the busiest spot invisible. The stops sit on what
+ * the published lines come to: a median of 1 per cell, a ninetieth percentile of 6, a ninety-ninth
+ * of 14, a ceiling of 30.
+ */
+const RAMP = [[0, 0.07], [1, 0.16], [6, 0.45], [14, 0.75], [30, 1]] as const
+
+function weightOf(heat: number): number {
+  const i = RAMP.findIndex(([at]) => heat < at)
+  if (i < 0) return 1
+  const [[fromHeat, from], [toHeat, to]] = [RAMP[i - 1]!, RAMP[i]!]
+  return from + ((heat - fromHeat) / (toHeat - fromHeat)) * (to - from)
+}
+
+/** Lines to a cell that has any, roughly: what a line standing for others spreads them out by. */
+const PER_CELL = 4
+
+/** A poor line counts a tenth of a good one, over the scores the lines themselves are coloured by, see SCORE_COLOR. */
 const worth = (score: number) => Math.min(1, Math.max(0.1, (score - 35) / 35))
 
 /** Kept, because projecting is nearly all the work and every filter change asks for the same cells. */
@@ -39,9 +56,12 @@ function centreOf(cell: string) {
 /** The lines summed up on a grid, so the map gets thousands of points rather than all of them. */
 export function heatOf(lines: OverviewLine[]): HeatSpot[] {
   const cells = new Map<string, number>()
-  for (const { e, n, score } of lines) {
+  const spots: HeatSpot[] = []
+  for (const { e, n, score, lines: count } of lines) {
     const cell = `${Math.floor(e / OVERVIEW_CELL)}_${Math.floor(n / OVERVIEW_CELL)}`
-    cells.set(cell, (cells.get(cell) ?? 0) + worth(score))
+    if (count === 1) cells.set(cell, (cells.get(cell) ?? 0) + worth(score))
+    else spots.push({ ...centreOf(cell), weight: (count / PER_CELL) * weightOf(PER_CELL * worth(score)) })
   }
-  return [...cells].map(([cell, heat]) => ({ ...centreOf(cell), heat }))
+  for (const [cell, heat] of cells) spots.push({ ...centreOf(cell), weight: weightOf(heat) })
+  return spots
 }

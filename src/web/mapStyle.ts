@@ -212,6 +212,10 @@ export const lineOpacity = (emphasis: number): number =>
  */
 export const LINES_FROM = 11
 
+/** The zooms at which the heat is drawn from every line in view rather than from a few of each square. */
+export const ALL_HEAT_FROM = 8
+export const HEAT_UNTIL = 14
+
 /** A projected box as a ring of its four true corners. The only correct way to draw one. */
 export function boxRing(b: Box25833): [number, number][] {
   return (
