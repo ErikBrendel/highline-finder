@@ -15,7 +15,7 @@ import { locate, pairsOf } from './lines.js'
 import { persistently } from './persistently.js'
 import { inLanes, loadMapterhorn } from './mapterhorn.js'
 import { TERRAIN_ZOOM } from '../shared/mapterhorn.js'
-import { packAnchors, scanAnchors } from './openness.js'
+import { packAnchors, scanAnchors, thinDense } from './openness.js'
 import { ensureRoads, raiseOntoFootprints } from './osmDisk.js'
 import { pairInParallel, refineInParallel, scoreInParallel } from './parallel.js'
 import { DEFAULT_PARAMS } from './params.js'
@@ -99,7 +99,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
 
   const ground = await timed('terrain', () => loadMapterhorn(bbox, 1, zoom, tiles))
   const roofs = await timed('buildings', () => raiseOntoFootprints(ground, bbox))
-  const anchors = await timed('scan', () => scanAnchors(ground, p, roofs, NO_ROOF).anchors)
+  const anchors = await timed('scan', () => thinDense(scanAnchors(ground, p, roofs, NO_ROOF).anchors))
   counts.anchors = anchors.length
   if (!anchors.length) return result([])
 

@@ -29,6 +29,8 @@ export interface ChunkResult {
  *   3  trees are read west of 9° E too
  *   4  forest the canopy map leaves out is filled in, only the most promising pairs are measured, and
  *      only publishable lines are refined
+ *
+ * Not raised for the thinning of crowded anchors: the chunks searched before it are the more thorough.
  */
 export const SEARCH_VERSION = 4
 

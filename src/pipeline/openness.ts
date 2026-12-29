@@ -214,6 +214,51 @@ export function scanAnchors(
   return { anchors, scanned, skippedRoof, passedDropTest }
 }
 
+/** Anchors in a km² above which it is thinned. Flat country has a few dozen, a gorge thousands. */
+const DENSE = 1500
+/** Side of the blocks it is thinned in, in metres. */
+const BLOCK = 10
+
+function inSquares(anchors: Anchor[], side: number): Anchor[][] {
+  const squares = new Map<string, Anchor[]>()
+  for (const a of anchors) {
+    const key = `${Math.floor(a.e / side)}_${Math.floor(a.n / side)}`
+    const held = squares.get(key)
+    if (held) held.push(a)
+    else squares.set(key, [a])
+  }
+  return [...squares.values()]
+}
+
+/** The most open anchors of a block, each opening a direction that none before it does. */
+function coveringAll(block: Anchor[]): Anchor[] {
+  const opened = new Set<number>()
+  return block
+    .sort((x, y) => y.openCount - x.openCount)
+    .filter((a) => {
+      const before = opened.size
+      a.open.forEach((open, sector) => open && opened.add(sector))
+      return opened.size > before
+    })
+}
+
+/**
+ * Drops anchors beside a more open one, wherever a km² is crowded with them.
+ *
+ * Pairs grow with the square of the anchors, so a gorge costs a hundred times what a plain does and
+ * finds the same spots over and over. On 18_710 a seventh of the pairs is left, with 126 of 136
+ * spots found again; keeping every other row and column instead finds 110.
+ */
+export function thinDense(anchors: Anchor[]): Anchor[] {
+  const kept = new Set<Anchor>()
+  for (const inKm of inSquares(anchors, 1000)) {
+    const blocks = inKm.length > DENSE ? inSquares(inKm, BLOCK).map(coveringAll) : [inKm]
+    for (const a of blocks.flat()) kept.add(a)
+  }
+  // In the order they were scanned, which the pairing relies on.
+  return anchors.filter((a) => kept.has(a))
+}
+
 /**
  * The anchors as flat numbers rather than objects.
  *

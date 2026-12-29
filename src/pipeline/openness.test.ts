@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scanAnchors } from './openness.js'
+import { scanAnchors, thinDense } from './openness.js'
 import { gridFrom } from './testing.js'
 import { Grid } from '../shared/grid.js'
 import { DEFAULT_PARAMS } from './params.js'
@@ -184,5 +184,33 @@ describe('urban areas', () => {
     const roofs = roofAt(150, 199)
     const nowhere = scanAnchors(g, p, roofs, { covers: () => false })
     for (const a of nowhere.anchors) expect(a.e < 150 || a.e > 199).toBe(true)
+  })
+})
+
+describe('thinDense', () => {
+  /** Four anchors to a 10 m block, of which two together open every direction any of them does. */
+  const block = (e: number) =>
+    [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]].map((open, i) => ({
+      e: e + 2.5 + 5 * (i % 2),
+      n: 2.5 + 5 * Math.floor(i / 2),
+      ground: 0,
+      anchorMin: 0,
+      anchorMax: 1.5,
+      open: Uint8Array.from(open),
+      openCount: open.filter(Boolean).length,
+      dropDepth: 20,
+    }))
+  const rowsOf = (blocks: number) =>
+    Array.from({ length: blocks }, (_, i) => block((i % 100) * 10).map((a) => ({ ...a, n: a.n + 10 * Math.floor(i / 100) }))).flat()
+
+  it('keeps only the anchors that open a new direction where a km² is crowded', () => {
+    const anchors = rowsOf(400)
+    const kept = thinDense(anchors)
+    expect(kept).toEqual(anchors.filter((_, i) => i % 4 === 0 || i % 4 === 2))
+  })
+
+  it('leaves every anchor where there are few', () => {
+    const anchors = rowsOf(100)
+    expect(thinDense(anchors)).toEqual(anchors)
   })
 })
