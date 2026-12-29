@@ -145,32 +145,63 @@ export function groundProfile(
   p: Params,
   scene: Scene = {},
 ): Pick<StoredProfile, 'ground' | 'groundMax' | 'needed'> {
-  const { de, dn, pe, pn, steps } = stationsAlong(a, b, length, p)
-  const water = scene.water
+  const stations = stationsAlong(a, b, length, p)
   const centre: number[] = []
   const band: number[] = []
   const needed: number[] = []
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps
-    const e = a.e + de * t * length
-    const n = a.n + dn * t * length
-    const half = sideHalfWidthAt(t, length, p)
-    const g = ground.sample(e, n)
-    /**
-     * Water only buys the lower requirement where the *whole* band is over it. If the walker can
-     * swing onto a bank, they need what a bank demands -- and since the clearance is measured to
-     * the worst obstruction anywhere across the band, the requirement has to be the worst one too
-     * or the two halves of the test would be talking about different places.
-     */
-    let allWater = !!water
-    const gMax = worstAcross(ground, e, n, pe, pn, half, p, (we, wn) => {
-      if (allWater && !water!.covers(we, wn)) allWater = false
-    })
-    centre.push(r2(g))
-    band.push(r2(Math.max(g, gMax)))
-    needed.push(clearanceNeeded(allWater, p))
+  for (let i = 0; i <= stations.steps; i++) {
+    const at = groundAt(a, length, stations, i, ground, p, scene)
+    centre.push(at.ground)
+    band.push(at.groundMax)
+    needed.push(at.needed)
   }
   return { ground: centre, groundMax: band, needed }
+}
+
+function groundAt(
+  a: Pos,
+  length: number,
+  { de, dn, pe, pn, steps }: ReturnType<typeof stationsAlong>,
+  i: number,
+  ground: Sampler,
+  p: Params,
+  { water }: Scene,
+) {
+  const t = i / steps
+  const e = a.e + de * t * length
+  const n = a.n + dn * t * length
+  const half = sideHalfWidthAt(t, length, p)
+  const g = ground.sample(e, n)
+  /**
+   * Water only buys the lower requirement where the *whole* band is over it. If the walker can
+   * swing onto a bank, they need what a bank demands -- and since the clearance is measured to
+   * the worst obstruction anywhere across the band, the requirement has to be the worst one too
+   * or the two halves of the test would be talking about different places.
+   */
+  let allWater = !!water
+  const gMax = worstAcross(ground, e, n, pe, pn, half, p, (we, wn) => {
+    if (allWater && !water!.covers(we, wn)) allWater = false
+  })
+  return { ground: r2(g), groundMax: r2(Math.max(g, gMax)), needed: clearanceNeeded(allWater, p) }
+}
+
+/** Whether the band clears the ground halfway and a quarter from each end: a line that does not is no line. */
+export function clearsHalfway(
+  a: Pos,
+  b: Pos,
+  hA: number,
+  hB: number,
+  length: number,
+  ground: Sampler,
+  p: Params,
+  scene: Scene = {},
+): boolean {
+  const stations = stationsAlong(a, b, length, p)
+  return [0.5, 0.25, 0.75].every((share) => {
+    const i = Math.round(share * stations.steps)
+    const { groundMax, needed } = groundAt(a, length, stations, i, ground, p, scene)
+    return r2(lineHeightAt(hA, hB, p.sagRatio * length, i / stations.steps)) - groundMax >= needed
+  })
 }
 
 /**

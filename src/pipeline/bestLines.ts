@@ -55,8 +55,11 @@ const inGermany = ({ a, b }: Candidate): boolean =>
   [a, b].every(({ e, n }) => STATE_NAMES.some((name) => inState(name, e, n)))
 
 /** The lines of one chunk that can still be published once its neighbours are known. */
+export const publishable = (lines: Candidate[]): Candidate[] =>
+  bestPerKm2(lines, KEEP_PER_KM2, KEEP_APART, inGermany)
+
 export const bestOfChunk = (result: ChunkResult): Candidate[] =>
-  bestPerKm2(result.lines.map((l) => ({ ...l, kind: 'natural' })), KEEP_PER_KM2, KEEP_APART, inGermany)
+  publishable(result.lines.map((l) => ({ ...l, kind: 'natural' })))
 
 /** The lines worth publishing, out of each chunk's best. */
 export const mergeBest = (chunks: Candidate[][]): Candidate[] => bestPerKm2(chunks.flat(), KEEP_PER_KM2, KEEP_APART)

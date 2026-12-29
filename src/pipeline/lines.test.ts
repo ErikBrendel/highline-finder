@@ -5,6 +5,8 @@ import {
   evaluateLine,
   findLines,
   refine,
+  scoreDistinct,
+  scorePairs,
   terrainPairs,
   thinCrossings,
 } from './lines.js'
@@ -493,6 +495,24 @@ describe('dedupe indexing', () => {
     for (const radius of [5, 25, 60]) {
       expect(dedupe(cs, radius).map((c) => c.id)).toEqual(bruteForce(cs, radius).map((c) => c.id))
     }
+  })
+})
+
+describe('scoreDistinct', () => {
+  it('finds the best line between two rims without measuring every pair', () => {
+    const g = canyon(20)
+    // Trees reach further across the canyon the lower the northing.
+    const surface = gridFrom(400, 400, (e, n) => (e > 100 && e < 100 + 2 * (225 - n) ? 50 : 0))
+    const anchors = [27, 32, 37, 42, 257, 262, 267, 272].flatMap((e) =>
+      [202, 207, 212, 217, 222].map((n) => anchor(e, n, g)))
+    const { pairs: at } = terrainPairs(packAnchors(anchors, p.sectorCount), g, p)
+    const pairs = Array.from({ length: at.length / 2 }, (_, i): [Pos, Pos] => [anchors[at[2 * i]!]!, anchors[at[2 * i + 1]!]!])
+
+    const all = scorePairs(pairs, g, surface, p)
+    const some = scoreDistinct(pairs, g, surface, p)
+    expect(all.found).toBe(100)
+    expect(some.found).toBe(2)
+    expect(some.feasible[0]!.score).toBe(Math.max(...all.feasible.map((line) => line.score)))
   })
 })
 

@@ -17,14 +17,16 @@ import {
   maxFeasibleSag,
   rawMetricsAt,
   rejectionOf,
+  scoreOf,
   withMetrics,
+  type HeightChoice,
   type Reject,
 } from '../shared/scoring.js'
 import { lineKind, rigRange } from '../shared/anchoring.js'
 import type { Scene } from '../shared/scene.js'
 import { owns, type Box } from './regions.js'
 import { clearanceNeeded, type WaterCover } from '../shared/water.js'
-import { canopyProfile, groundProfile } from '../shared/profile.js'
+import { canopyProfile, clearsHalfway, groundProfile } from '../shared/profile.js'
 import { phaseAt, phaseDone } from '../shared/phases.js'
 
 /**
@@ -194,6 +196,14 @@ export function evaluateLine(...asked: Parameters<typeof measureLine>): Evaluate
   return evaluated
 }
 
+function heightsOf(a: Pos, b: Pos, length: number, ground: Grid, p: Params, scene: Scene): HeightChoice | null {
+  const gA = ground.nearest(a.e, a.n)
+  const gB = ground.nearest(b.e, b.n)
+  const rangeA = rigRange(scene.roofs?.covers(a.e, a.n) ?? false, p)
+  const rangeB = rigRange(scene.roofs?.covers(b.e, b.n) ?? false, p)
+  return chooseHeights(gA + rangeA.min, gA + rangeA.max, gB + rangeB.min, gB + rangeB.max, p.maxOffLevelRatio * length)
+}
+
 function addMaxSag(line: Candidate, profile: StoredProfile, p: Params): void {
   line.maxSagRatio = maxFeasibleSag(profile, line.length, line.a.anchor, line.b.anchor, p, line.crossings)
 }
@@ -234,15 +244,7 @@ function measureLine(
 
   const onRoofA = scene.roofs?.covers(a.e, a.n) ?? false
   const onRoofB = scene.roofs?.covers(b.e, b.n) ?? false
-  const rangeA = rigRange(onRoofA, p)
-  const rangeB = rigRange(onRoofB, p)
-  const h = chooseHeights(
-    gA + rangeA.min,
-    gA + rangeA.max,
-    gB + rangeB.min,
-    gB + rangeB.max,
-    p.maxOffLevelRatio * length,
-  )
+  const h = heightsOf(a, b, length, ground, p, scene)
   phaseDone('anchor geometry', tGeometry)
   if (!h) return failed('offlevel')
 
@@ -307,8 +309,22 @@ function measureLine(
   if (!early) return failed('geometry')
   if (earlyReject) return failed(earlyReject)
 
+  // The canopy band is drawn rather than scored, so the search never pays for it. A profile that is
+  // going to be stored, or one the browser builds for a line being looked at, gets the full thing.
+  const tCanopy = phaseAt()
+  // No band series: it is only wanted for drawing, and nothing the pipeline emits is drawn.
+  const canopy = canopyProfile(a, b, roundedLength, surface, terrain, p, false)
+  provisional.profile = { ...terrain, ...canopy }
+  phaseDone('canopy profile', tCanopy)
+
+  const tTrees = phaseAt()
+  const treed = rawMetricsAt(provisional.profile, roundedLength, hA, hB, p.sagRatio, p)!
+  const treedReject = rejectionOf(treed, p)
+  phaseDone('canopy metrics', tTrees)
+  if (treedReject) return failed(treedReject)
+
   /**
-   * Roads last among the terrain tests, because they are the most expensive and the least selective.
+   * Roads last of all, because they are the most expensive and the least selective.
    *
    * Measured on the big region: this is called once per pair that clears the terrain gate and again
    * on every refinement step, and it was 58% of the whole run -- while rejecting about one line in
@@ -318,27 +334,21 @@ function measureLine(
    * change the verdict, since a rejection is a disjunction and the order the terms are tested in is
    * free.
    *
-   * The visible cost is in the reject histogram: a line failing both clearance and a crossing is
-   * now counted under clearance. That is the more fundamental of the two anyway.
+   * The visible cost is in the reject histogram: a line failing both clearance or canopy and a
+   * crossing is now counted under the former.
    */
   const tRoads = phaseAt()
   const crossings = scene.roads?.crossings(a, b, p, { ground, surface })
   phaseDone('road crossings', tRoads)
   provisional.crossings = crossings
 
-  // The canopy band is drawn rather than scored, so the search never pays for it. A profile that is
-  // going to be stored, or one the browser builds for a line being looked at, gets the full thing.
-  const tCanopy = phaseAt()
-  // No band series: it is only wanted for drawing, and nothing the pipeline emits is drawn.
-  const canopy = canopyProfile(a, b, roundedLength, surface, terrain, p, false)
-  provisional.profile = { ...terrain, ...canopy }
-  phaseDone('canopy profile', tCanopy)
-
   // One phase covering both the measurement and the scoring, with the rejection folded in rather
   // than returned early: a line that fails here has still paid for the metrics pass, and charging
   // that to the phase is what makes the reported figure the real cost of measuring.
   const tScore = phaseAt()
-  const m = rawMetricsAt(provisional.profile, roundedLength, hA, hB, p.sagRatio, p, crossings)
+  const m = crossings?.length
+    ? rawMetricsAt(provisional.profile, roundedLength, hA, hB, p.sagRatio, p, crossings)
+    : treed
   const reject = m ? rejectionOf(m, p) : 'geometry'
   // Every measured field is filled in by the same function the web app uses, so the two cannot
   // disagree.
@@ -477,6 +487,7 @@ export function terrainPairs(
   // eight times the cost of the multiply-and-compare that answers the same question here.
   const minLength2 = p.minLength * p.minLength
   const maxLength2 = p.maxLength * p.maxLength
+  const maxOffLevel2 = p.maxOffLevelRatio * p.maxOffLevelRatio
 
   for (let i = from; i < to; i++) {
     const ai = i * ANCHOR_FIELDS
@@ -502,13 +513,17 @@ export function terrainPairs(
           if (d2 < minLength2 || d2 > maxLength2) continue
           pairsInRange++
 
+          const aboveB = fields[ai + AT_MIN]! - fields[bi + AT_MAX]!
+          const belowB = fields[bi + AT_MIN]! - fields[ai + AT_MAX]!
+          const offLevel = aboveB > belowB ? aboveB : belowB
+          if (offLevel > 0 && offLevel * offLevel > maxOffLevel2 * d2) continue
+          pairsLevelEnough++
+
           const bearing = bearingOf(dE, dN)
           if (!open[i * sectorCount + sectorOf(bearing, sectorCount)]) continue
           if (!open[j * sectorCount + sectorOf(oppositeBearing(bearing), sectorCount)]) continue
           pairsSectorPassed++
 
-          // Cheap pre-check on the same rule evaluateLine will apply, so the offlevel funnel stays
-          // observable in the logs instead of hiding inside the profile rejection count.
           const length = Math.sqrt(d2)
           const h = chooseHeights(
             fields[ai + AT_MIN]!,
@@ -518,7 +533,6 @@ export function terrainPairs(
             p.maxOffLevelRatio * length,
           )
           if (!h) continue
-          pairsLevelEnough++
 
           const tGate = phaseAt()
           const clears = clearsTerrain(ae, an, be, bn, h.hA, h.hB, length, ground, p, scene.water)
@@ -557,37 +571,61 @@ export function scorePairs(
   p: Params,
   scene: Scene = {},
 ): Scored {
-  const { kept, rejects } = eachFeasible(pairs, (a, b) => evaluateLine(a, b, ground, surface, p, scene, true), (line) => line)
-  return { feasible: kept, found: kept.length, rejects }
-}
-
-/** What `keep` makes of every feasible line, and why the others were none. */
-function eachFeasible<T>(
-  pairs: Iterable<[Pos, Pos]>,
-  evaluate: (a: Pos, b: Pos) => Evaluated,
-  keep: (line: Candidate, a: Pos, b: Pos) => T,
-): { kept: T[]; rejects: Record<string, number> } {
-  const kept: T[] = []
+  const feasible: Candidate[] = []
   const rejects: Record<string, number> = {}
   for (const [a, b] of pairs) {
-    const { line, reject } = evaluate(a, b)
-    if (line) kept.push(keep(line, a, b))
+    const { line, reject } = evaluateLine(a, b, ground, surface, p, scene, true)
+    if (line) feasible.push(line)
     else if (reject) rejects[reject] = (rejects[reject] ?? 0) + 1
   }
-  return { kept, rejects }
+  return { feasible, found: feasible.length, rejects }
+}
+
+/** Metres between two looks at a line when guessing how good it is. */
+const GLANCE = 10
+
+/** What a pair would score going by a few looks along its centreline, or -Infinity where it is all trees. */
+function promiseOf(a: Pos, b: Pos, { hA, hB, offLevel }: HeightChoice, length: number, ground: Grid, surface: Grid, p: Params): number {
+  const inner = length - 2 * p.anchorZone
+  const looks = Math.max(4, Math.round(inner / GLANCE))
+  let exposure = 0
+  let blocked = 0
+  for (let i = 0; i <= looks; i++) {
+    const t = (p.anchorZone + (inner * i) / looks) / length
+    const e = a.e + (b.e - a.e) * t
+    const n = a.n + (b.n - a.n) * t
+    const line = lineHeightAt(hA, hB, p.sagRatio * length, t)
+    exposure = Math.max(exposure, line - ground.nearest(e, n))
+    if (surface.nearest(e, n) > line) blocked++
+  }
+  const canopyBlockedFraction = blocked / (looks + 1)
+  // Some slack, for how little was looked at.
+  if (canopyBlockedFraction > p.maxCanopyBlocked + 0.1) return -Infinity
+  const unknown = { clearanceMargin: 0, clearanceDeficit: 0, crossingDeficit: 0, anchorZoneDeficit: 0 }
+  return scoreOf(length, offLevel, { ...unknown, exposure, canopyBlockedFraction }, p).score
+}
+
+/** Of the pairs between the same two cells, how many are measured at most, and how many lines are enough. */
+const TRIES = 8
+const ENOUGH = 2
+
+interface Promising {
+  a: Pos
+  b: Pos
+  heights: HeightChoice
+  length: number
+  promise: number
 }
 
 /**
- * Scores a run of pairs and returns it without its near-duplicates, for searches too big to pool whole:
- * a quarry has 7 million feasible lines in one 8 km chunk, and 35,000 distinct ones.
+ * Scores the most promising of a run of pairs, and returns the distinct lines among them.
  *
- * Only what the dedup reads is held of every line, and the survivors are evaluated again: the whole
- * records of a steep chunk do not fit the memory of a GitHub runner.
+ * A quarry has 7 million feasible pairs in one 8 km chunk, for 35,000 distinct lines and a few
+ * hundred published ones. So the pairs between the same two cells of `dedupRadius` are ranked by a
+ * guess, and measured from the best until there are `ENOUGH` lines.
  *
- * Not exactly what deduping the union gives: a line dropped here for a better one can have been the
- * survivor, had a third line from another chunk removed that better one first.
- * Measured on 52_729: 1,555 distinct lines instead of 1,832, but of the 140 worth publishing 99 % are
- * within 100 m of one found the exact way, and the best 50 within 25 m.
+ * Measured on -9_690, 53_731, -9_704, -5_697 and 24_657, against measuring every pair: 94 % or more of
+ * the published lines found again within 100 m, 96 % or more of the best 50, at the same mean score.
  */
 export function scoreDistinct(
   pairs: Iterable<[Pos, Pos]>,
@@ -596,11 +634,39 @@ export function scoreDistinct(
   p: Params,
   scene: Scene = {},
 ): Scored {
-  const { kept, rejects } = eachFeasible(
-    pairs,
-    (a, b) => measureLine(a, b, ground, surface, p, scene, true),
-    ({ id, score }, a, b): Scoring => ({ id, score, a, b }),
-  )
+  const tRank = phaseAt()
+  const between = new Map<string, Promising[]>()
+  const cellOf = ({ e, n }: Pos) => `${Math.floor(e / p.dedupRadius)}_${Math.floor(n / p.dedupRadius)}`
+  for (const [a, b] of pairs) {
+    const length = Math.hypot(b.e - a.e, b.n - a.n)
+    const heights = heightsOf(a, b, length, ground, p, scene)
+    if (!heights) continue
+    const promise = promiseOf(a, b, heights, length, ground, surface, p)
+    if (promise === -Infinity) continue
+    const key = `${cellOf(a)}_${cellOf(b)}`
+    const held = between.get(key)
+    if (held) held.push({ a, b, heights, length, promise })
+    else between.set(key, [{ a, b, heights, length, promise }])
+  }
+  phaseDone('ranking pairs', tRank)
+
+  const kept: Scoring[] = []
+  const rejects: Record<string, number> = {}
+  for (const group of between.values()) {
+    group.sort((x, y) => y.promise - x.promise)
+    let tries = 0
+    let lines = 0
+    for (const { a, b, heights: { hA, hB }, length } of group) {
+      if (tries === TRIES || lines === ENOUGH) break
+      if (!clearsHalfway(a, b, hA, hB, length, ground, p, scene)) continue
+      tries++
+      const { line, reject } = measureLine(a, b, ground, surface, p, scene, true)
+      if (line) {
+        kept.push({ id: line.id, score: line.score, a, b })
+        lines++
+      } else if (reject) rejects[reject] = (rejects[reject] ?? 0) + 1
+    }
+  }
   const feasible = dedupe(kept, p.dedupRadius)
     .map(({ a, b }) => evaluateLine(a, b, ground, surface, p, scene, true).line!)
   return { feasible, found: kept.length, rejects }

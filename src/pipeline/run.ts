@@ -299,8 +299,8 @@ async function searchArea(area: WorkArea, p: Params, label: string): Promise<Are
         to: [r.count, 'pairs'],
         steps: [
           ['within length range', r.pairsInRange],
-          ['both ends open that way', r.pairsSectorPassed],
           ['level enough to rig', r.pairsLevelEnough],
+          ['both ends open that way', r.pairsSectorPassed],
           ['clears the terrain', r.count],
         ],
       }),

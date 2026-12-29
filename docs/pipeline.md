@@ -64,6 +64,9 @@ Zoomed out, the app draws the same lines as **heat**, summed up on a 250 m grid 
 The same stages on data that exists for all of Germany: Mapterhorn's terrain, the canopy height map, and
 OpenStreetMap's buildings as obstacles. Natural lines only, and trees are an estimate.
 
+It measures only the most promising pairs between the same two 25 m cells, and refines only the lines that can
+be published, so it holds fewer alternatives per spot than the survey search does.
+
 Two names keep the searches apart: **survey** is the exact one above, on Brandenburg's own survey data,
 **nationwide** is this one. In developer mode the map shows the survey lines in Brandenburg and the nationwide
 ones elsewhere; the switch at the end of the filters puts the nationwide ones into Brandenburg too, to compare.

@@ -554,6 +554,12 @@ const PENALTY = {
   crossing: 40,
 } as const
 
+/** What the score is made of. */
+export type ScoredMetrics = Pick<
+  Metrics,
+  'clearanceMargin' | 'clearanceDeficit' | 'crossingDeficit' | 'anchorZoneDeficit' | 'exposure' | 'canopyBlockedFraction'
+>
+
 /**
  * How many score points a line's hard-constraint failures cost it. Zero for a valid candidate,
  * which is why adding this changed nothing about the pipeline's output.
@@ -568,7 +574,7 @@ const PENALTY = {
  * Allocation-free and on the pipeline's hot path -- roughly two million calls a run, all of them
  * returning zero.
  */
-export function penaltyOf(m: Metrics, length: number, offLevel: number, p: Params): number {
+export function penaltyOf(m: ScoredMetrics, length: number, offLevel: number, p: Params): number {
   const over = (excess: number, limit: number, weight: number) =>
     excess > 0 && limit > 0 ? (weight * excess) / limit : 0
 
@@ -598,7 +604,7 @@ export function penaltyOf(m: Metrics, length: number, offLevel: number, p: Param
 export function scoreOf(
   length: number,
   offLevel: number,
-  m: Metrics,
+  m: ScoredMetrics,
   p: Params,
 ): { score: number; parts: ScoreParts } {
   const clamp01 = (v: number) => Math.min(1, Math.max(0, v))

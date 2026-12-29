@@ -6,6 +6,7 @@ import { Grid } from '../shared/grid.js'
 import type { Candidate, Params } from '../shared/types.js'
 import { WaterMask } from '../shared/water.js'
 import { estimateCanopy } from '../web/canopyMap.js'
+import { publishable } from './bestLines.js'
 import { RESULTS_DIR, SEARCH_VERSION, storedChunks, storeResult, type ChunkResult } from './chunkResult.js'
 import { fillCanopyGaps } from './canopyGaps.js'
 import { chunkArea, parseChunk } from './chunks.js'
@@ -37,9 +38,9 @@ import { chunksOfState } from './stateGround.js'
  *   npm run nationwide -- --zoom 14 52_729         on the 3 m tiles instead of the 0.75 m ones
  *   npm run nationwide -- --store --states Sachsen   into R2, and only the chunks not in there at SEARCH_VERSION
  *
- * One file per chunk, in data/nationwide/ without --store, holding every distinct line. Which of
- * them are worth showing is decided when the chunks are merged, so that rule can change without a new
- * search.
+ * One file per chunk, in data/nationwide/ without --store, holding the distinct lines among the most
+ * promising pairs. Which of them are worth showing is decided when the chunks are merged. Only those
+ * that rule would show are refined, so a looser one shows some lines at their unrefined place.
  */
 
 const COARSE_ZOOM = 12
@@ -135,7 +136,10 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
     const scored = await timed('score', () => scoreInParallel(pool, table, found, p, true))
     counts.feasible = scored.pairsFeasible
     counts.distinct = scored.candidates.length
-    return result((await timed('refine', () => refineInParallel(pool, scored.candidates))).candidates)
+    const best = publishable(scored.candidates)
+    const refined = await timed('refine', () => refineInParallel(pool, best))
+    const chosen = new Set(best)
+    return result([...refined.candidates, ...scored.candidates.filter((line) => !chosen.has(line))])
   } finally {
     await pool.close()
   }

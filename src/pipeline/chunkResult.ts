@@ -6,7 +6,7 @@ import { keysUnder, put } from './r2.js'
 
 export const RESULTS_DIR = new URL('../../data/nationwide/', import.meta.url).pathname
 
-/** What the nationwide search found in one chunk: every distinct line. */
+/** What the nationwide search found in one chunk. */
 export interface ChunkResult {
   searchVersion: number
   chunk: string
@@ -26,8 +26,10 @@ export interface ChunkResult {
  *   1  everything before results were numbered
  *   2  a road is measured along its own slope instead of at its highest point
  *   3  trees are read west of 9° E too
+ *   4  forest the canopy map leaves out is filled in, only the most promising pairs are measured, and
+ *      only publishable lines are refined
  */
-export const SEARCH_VERSION = 3
+export const SEARCH_VERSION = 4
 
 /** Where the results are kept between runs, so states can be searched one after the other. */
 const stored = (version: number, chunk: string) => `found/${version}/${chunk}.json.gz`
