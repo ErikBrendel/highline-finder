@@ -8,13 +8,16 @@ import proj4 from 'proj4'
 export const UTM33 =
   '+proj=utm +zone=33 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs'
 
+// Set up once: naming the two systems in every call has proj4 parse them every time.
+const zone33 = proj4('EPSG:4326', UTM33)
+
 export function toUtm33(lat: number, lon: number): [number, number] {
-  const [e, n] = proj4('EPSG:4326', UTM33, [lon, lat])
+  const [e, n] = zone33.forward([lon, lat])
   return [e, n]
 }
 
 export function toWgs84(e: number, n: number): { lat: number; lon: number } {
-  const [lon, lat] = proj4(UTM33, 'EPSG:4326', [e, n])
+  const [lon, lat] = zone33.inverse([e, n])
   return { lat, lon }
 }
 
@@ -29,14 +32,15 @@ export function toWgs84(e: number, n: number): { lat: number; lon: number } {
  */
 export const UTM32 =
   '+proj=utm +zone=32 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs'
+const zone32 = proj4('EPSG:4326', UTM32)
 
 export function toUtm32(lat: number, lon: number): [number, number] {
-  const [e, n] = proj4('EPSG:4326', UTM32, [lon, lat])
+  const [e, n] = zone32.forward([lon, lat])
   return [e, n]
 }
 
 export function utm32ToWgs84(e: number, n: number): { lat: number; lon: number } {
-  const [lon, lat] = proj4(UTM32, 'EPSG:4326', [e, n])
+  const [lon, lat] = zone32.inverse([e, n])
   return { lat, lon }
 }
 

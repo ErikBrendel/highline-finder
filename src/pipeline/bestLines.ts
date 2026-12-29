@@ -1,7 +1,7 @@
 import type { Candidate } from '../shared/types.js'
 import type { ChunkResult } from './chunkResult.js'
 import { KEEP_APART, KEEP_PER_KM2 } from './params.js'
-import { inState, STATE_NAMES } from './stateGround.js'
+import { inAnyState } from './stateGround.js'
 
 const KM = 1000
 
@@ -28,6 +28,9 @@ export function bestPerKm2(
   gap: number,
   allowed: (line: Candidate) => boolean = () => true,
 ): Candidate[] {
+  const heldIn = new Map<string, number>()
+  // By their middles, which are never further apart than the lines are.
+  const cell = Math.max(gap, 1)
   const kept = new Map<string, Candidate[]>()
   const isNew = (line: Candidate, col: number, row: number): boolean => {
     for (let c = col - 1; c <= col + 1; c++) {
@@ -40,19 +43,22 @@ export function bestPerKm2(
   return [...lines]
     .sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1))
     .filter((line) => {
-      const col = Math.floor((line.a.e + line.b.e) / 2 / KM)
-      const row = Math.floor((line.a.n + line.b.n) / 2 / KM)
-      const cell = `${col}_${row}`
-      const held = kept.get(cell) ?? []
-      if (held.length >= keep || !isNew(line, col, row) || !allowed(line)) return false
-      kept.set(cell, [...held, line])
+      const e = (line.a.e + line.b.e) / 2
+      const n = (line.a.n + line.b.n) / 2
+      const square = `${Math.floor(e / KM)}_${Math.floor(n / KM)}`
+      const held = heldIn.get(square) ?? 0
+      const [col, row] = [Math.floor(e / cell), Math.floor(n / cell)]
+      if (held >= keep || !isNew(line, col, row) || !allowed(line)) return false
+      heldIn.set(square, held + 1)
+      const near = kept.get(`${col}_${row}`)
+      if (near) near.push(line)
+      else kept.set(`${col}_${row}`, [line])
       return true
     })
 }
 
 /** Both ends in Germany: the terrain and the canopy go on across the border. */
-const inGermany = ({ a, b }: Candidate): boolean =>
-  [a, b].every(({ e, n }) => STATE_NAMES.some((name) => inState(name, e, n)))
+const inGermany = ({ a, b }: Candidate): boolean => [a, b].every(({ e, n }) => inAnyState(e, n))
 
 /** The lines of one chunk that can still be published once its neighbours are known. */
 export const publishable = (lines: Candidate[]): Candidate[] =>

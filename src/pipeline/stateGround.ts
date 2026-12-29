@@ -19,9 +19,7 @@ const rings = new Map(
 export const STATE_NAMES = [...rings.keys()]
 const boxes = new Map(STATE_NAMES.map((name) => [name, stateBox(name)]))
 
-/** Whether a point in EPSG:25833 is on a state's ground, to the 100 m or so its outline is good for. */
-export function inState(name: string, e: number, n: number): boolean {
-  const { lat, lon } = toWgs84(e, n)
+function covers(name: string, { lat, lon }: ReturnType<typeof toWgs84>): boolean {
   const [west, south, east, north] = boxes.get(name)!
   if (lat < south || lat > north || lon < west || lon > east) return false
   let inside = false
@@ -33,6 +31,14 @@ export function inState(name: string, e: number, n: number): boolean {
     }
   }
   return inside
+}
+
+/** Whether a point in EPSG:25833 is on a state's ground, to the 100 m or so its outline is good for. */
+export const inState = (name: string, e: number, n: number): boolean => covers(name, toWgs84(e, n))
+
+export function inAnyState(e: number, n: number): boolean {
+  const at = toWgs84(e, n)
+  return STATE_NAMES.some((name) => covers(name, at))
 }
 
 const SAMPLES = 24
