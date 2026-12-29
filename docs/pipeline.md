@@ -121,7 +121,7 @@ npm run osm:upload              # upload both under a new version, then switch t
 npm run osm:upload -- --prune   # next time: drop all but the newest two versions
 ```
 
-The blocks live in the `highline-finder-osm` R2 bucket, served by the proxy as `/osm/`. A block missing
+The blocks live in the `highline-finder-osm` R2 bucket, served to the site by the proxy as `/osm/`; the pipeline reads the bucket directly. A block missing
 from the index means there is nothing in that square; a listed block that does not load is a broken
 deployment. Format: [`osmBlocks.ts`](../src/shared/osmBlocks.ts).
 

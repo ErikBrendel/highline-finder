@@ -1,9 +1,8 @@
 import { promisify } from 'node:util'
 import { gunzip, gzip } from 'node:zlib'
 import type { Candidate } from '../shared/types.js'
-import { linesUrl } from '../web/hosts.js'
 import { persistently } from './persistently.js'
-import { keysUnder, put } from './r2.js'
+import { get, keysUnder, put } from './r2.js'
 
 export const RESULTS_DIR = new URL('../../data/nationwide/', import.meta.url).pathname
 
@@ -57,8 +56,8 @@ export const readStored = (chunk: string, version = SEARCH_VERSION): Promise<Chu
   persistently(() => readNewest(chunk, version))
 
 async function readNewest(chunk: string, version: number): Promise<ChunkResult> {
-  const res = await fetch(linesUrl(stored(version, chunk)))
-  if (res.status === 404 && version > 1) return readNewest(chunk, version - 1)
-  if (!res.ok) throw new Error(`stored result of ${chunk}: HTTP ${res.status}`)
-  return JSON.parse((await promisify(gunzip)(await res.arrayBuffer())).toString('utf8')) as ChunkResult
+  const packed = await get(`lines/${stored(version, chunk)}`)
+  if (!packed && version > 1) return readNewest(chunk, version - 1)
+  if (!packed) throw new Error(`no stored result of ${chunk}`)
+  return JSON.parse((await promisify(gunzip)(packed)).toString('utf8')) as ChunkResult
 }

@@ -5,8 +5,9 @@ import { fillPolygon, type Grid } from '../shared/grid.js'
 import { blockKeysFor } from '../shared/osmBlocks.js'
 import { BUILDING_BLOCK, decodeBuildings } from '../shared/osmBuildings.js'
 import { ASSUMED_HEIGHT } from '../web/footprints.js'
-import { osmUrl } from '../web/hosts.js'
 import { inLanes } from './mapterhorn.js'
+import { persistently } from './persistently.js'
+import { get } from './r2.js'
 import type { Box } from './regions.js'
 
 /**
@@ -23,9 +24,9 @@ const BUILDINGS = {
 }
 
 async function download(path: string): Promise<Buffer> {
-  const res = await fetch(osmUrl(path))
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`)
-  return Buffer.from(await res.arrayBuffer())
+  const bytes = await persistently(() => get(`osm/${path}`))
+  if (!bytes) throw new Error(`${path} is not in the bucket`)
+  return bytes
 }
 
 /** The blocks of one product that `bbox` touches and that hold anything, by key. */
