@@ -687,7 +687,7 @@ export function maxFeasibleSag(
  * the metrics cannot be recomputed and are left at the values they were generated with. The browser
  * fetches a profile for whichever line is opened and rescores that one properly.
  */
-function withMetrics(c: Candidate, m: Metrics, sagRatio: number, p: Params): Candidate {
+export function withMetrics(c: Candidate, m: Metrics, sagRatio: number, p: Params): Candidate {
   const { score, parts } = scoreOf(c.length, c.offLevel, m, p)
   return {
     ...c,

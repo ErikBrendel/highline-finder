@@ -54,7 +54,7 @@ export type Job =
       anchors: AnchorTable
       from: number
       to: number
-      /** Whether to send back distinct lines only. See `distinctOnly`. */
+      /** Whether to send back distinct lines only. See `scoreDistinct`. */
       distinct: boolean
     }
   | { kind: 'refine'; candidates: Candidate[] }

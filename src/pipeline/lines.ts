@@ -10,14 +10,14 @@ import {
   type Anchor,
   type AnchorTable,
 } from './openness.js'
-import type { AnchorOut, Candidate, Params, StoredProfile } from '../shared/types.js'
+import type { Candidate, Params, StoredProfile } from '../shared/types.js'
 import {
   chooseHeights,
   lineHeightAt,
   maxFeasibleSag,
   rawMetricsAt,
   rejectionOf,
-  rescoreAtSag,
+  withMetrics,
   type Reject,
 } from '../shared/scoring.js'
 import { lineKind, rigRange } from '../shared/anchoring.js'
@@ -188,7 +188,21 @@ export interface FindResult {
  * the anchor metres below where it really is. The profile between them does interpolate, since
  * there the point is a smooth section rather than one specific spot.
  */
-export function evaluateLine(
+export function evaluateLine(...asked: Parameters<typeof measureLine>): Evaluated {
+  const evaluated = measureLine(...asked)
+  if (evaluated.line) addMaxSag(evaluated.line, evaluated.profile!, asked[4])
+  return evaluated
+}
+
+function addMaxSag(line: Candidate, profile: StoredProfile, p: Params): void {
+  line.maxSagRatio = maxFeasibleSag(profile, line.length, line.a.anchor, line.b.anchor, p, line.crossings)
+}
+
+/**
+ * All of evaluateLine but `maxSagRatio`, which is left at 0: finding it measures the line another
+ * dozen times, and neither the score nor the dedup reads it.
+ */
+function measureLine(
   a: Pos,
   b: Pos,
   ground: Grid,
@@ -326,15 +340,9 @@ export function evaluateLine(
   const tScore = phaseAt()
   const m = rawMetricsAt(provisional.profile, roundedLength, hA, hB, p.sagRatio, p, crossings)
   const reject = m ? rejectionOf(m, p) : 'geometry'
-  let scored: Candidate | null = null
-  if (!reject) {
-    provisional.maxSagRatio = maxFeasibleSag(
-      provisional.profile!, roundedLength, hA, hB, p, provisional.crossings,
-    )
-    // Every measured field is filled in by the same function the web app uses, so the two cannot
-    // disagree. It re-measures, which is one pass over the profile for a line already known to keep.
-    scored = rescoreAtSag(provisional, p.sagRatio, p)
-  }
+  // Every measured field is filled in by the same function the web app uses, so the two cannot
+  // disagree.
+  const scored = m && !reject ? withMetrics(provisional, m, p.sagRatio, p) : null
   phaseDone('canopy metrics and score', tScore)
   if (reject) return failed(reject)
 
@@ -532,7 +540,7 @@ export function terrainPairs(
 /** Everything one chunk of the profile pass produced, before dedup pools them. */
 export interface Scored {
   feasible: Candidate[]
-  /** How many were feasible, which is more than `feasible` holds after `distinctOnly`. */
+  /** How many were feasible, which is more than `feasible` holds after `scoreDistinct`. */
   found: number
   rejects: Record<string, number>
 }
@@ -549,30 +557,53 @@ export function scorePairs(
   p: Params,
   scene: Scene = {},
 ): Scored {
-  const feasible: Candidate[] = []
+  const { kept, rejects } = eachFeasible(pairs, (a, b) => evaluateLine(a, b, ground, surface, p, scene, true), (line) => line)
+  return { feasible: kept, found: kept.length, rejects }
+}
+
+/** What `keep` makes of every feasible line, and why the others were none. */
+function eachFeasible<T>(
+  pairs: Iterable<[Pos, Pos]>,
+  evaluate: (a: Pos, b: Pos) => Evaluated,
+  keep: (line: Candidate, a: Pos, b: Pos) => T,
+): { kept: T[]; rejects: Record<string, number> } {
+  const kept: T[] = []
   const rejects: Record<string, number> = {}
   for (const [a, b] of pairs) {
-    const { line: c, reject } = evaluateLine(a, b, ground, surface, p, scene, true)
-    if (!c) {
-      if (reject) rejects[reject] = (rejects[reject] ?? 0) + 1
-      continue
-    }
-    feasible.push(c)
+    const { line, reject } = evaluate(a, b)
+    if (line) kept.push(keep(line, a, b))
+    else if (reject) rejects[reject] = (rejects[reject] ?? 0) + 1
   }
-  return { feasible, found: feasible.length, rejects }
+  return { kept, rejects }
 }
 
 /**
- * A chunk's result without its near-duplicates, for searches too big to pool whole:
+ * Scores a run of pairs and returns it without its near-duplicates, for searches too big to pool whole:
  * a quarry has 7 million feasible lines in one 8 km chunk, and 35,000 distinct ones.
+ *
+ * Only what the dedup reads is held of every line, and the survivors are evaluated again: the whole
+ * records of a steep chunk do not fit the memory of a GitHub runner.
  *
  * Not exactly what deduping the union gives: a line dropped here for a better one can have been the
  * survivor, had a third line from another chunk removed that better one first.
  * Measured on 52_729: 1,555 distinct lines instead of 1,832, but of the 140 worth publishing 99 % are
  * within 100 m of one found the exact way, and the best 50 within 25 m.
  */
-export function distinctOnly(scored: Scored, radius: number): Scored {
-  return { ...scored, feasible: dedupe(scored.feasible, radius) }
+export function scoreDistinct(
+  pairs: Iterable<[Pos, Pos]>,
+  ground: Grid,
+  surface: Grid,
+  p: Params,
+  scene: Scene = {},
+): Scored {
+  const { kept, rejects } = eachFeasible(
+    pairs,
+    (a, b) => measureLine(a, b, ground, surface, p, scene, true),
+    ({ id, score }, a, b): Scoring => ({ id, score, a, b }),
+  )
+  const feasible = dedupe(kept, p.dedupRadius)
+    .map(({ a, b }) => evaluateLine(a, b, ground, surface, p, scene, true).line!)
+  return { feasible, found: kept.length, rejects }
 }
 
 /**
@@ -602,6 +633,9 @@ export function bucketAnchors(table: AnchorTable, cell: number): AnchorIndex {
   return new Map([...growing].map(([key, ids]) => [key, Int32Array.from(ids)]))
 }
 
+/** What the dedup needs of a line. */
+type Scoring = Pick<Candidate, 'id' | 'score'> & Record<'a' | 'b', Pos>
+
 /** Fills in the WGS84 coordinates a candidate carries for display. */
 /**
  * The order dedup walks the candidates in: best score first, and where two tie, by id.
@@ -616,7 +650,7 @@ export function bucketAnchors(table: AnchorTable, cell: number): AnchorIndex {
  * candidates from anywhere. Dedup over a union is therefore the same answer however that union was
  * put together, which is what lets separately computed pieces compose into one dataset.
  */
-export const bestFirst = (x: Candidate, y: Candidate): number =>
+export const bestFirst = (x: Scoring, y: Scoring): number =>
   y.score - x.score || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
 
 export function locate(c: Candidate): Candidate {
@@ -744,6 +778,7 @@ export function refine(
       { e: start.b.e, n: start.b.n },
     ] as const
     let best = start
+    let bestProfile: StoredProfile | null = null
 
     for (let pass = 0; pass < p.refineIterations; pass++) {
       const before = best.score
@@ -752,18 +787,22 @@ export function refine(
         const fixed = end === 0 ? { e: best.b.e, n: best.b.n } : { e: best.a.e, n: best.a.n }
         for (const off of offsets) {
           const moved = { e: origin[end].e + off.e, n: origin[end].n + off.n }
-          const { line: c } = end === 0
-            ? evaluateLine(moved, fixed, ground, surface, p, scene)
-            : evaluateLine(fixed, moved, ground, surface, p, scene)
+          const { line: c, profile } = end === 0
+            ? measureLine(moved, fixed, ground, surface, p, scene)
+            : measureLine(fixed, moved, ground, surface, p, scene)
           evaluations++
-          if (c && c.score > best.score) best = c
+          if (c && c.score > best.score) {
+            best = c
+            bestProfile = profile
+          }
         }
       }
 
       if (best.score <= before) break
     }
 
-    if (best !== start) {
+    if (bestProfile) {
+      addMaxSag(best, bestProfile, p)
       improved++
       totalGain += best.score - start.score
     }
@@ -911,10 +950,10 @@ function segmentsCross(p: Candidate, q: Candidate): boolean {
   return d1 > 0 !== d2 > 0 && d3 > 0 !== d4 > 0
 }
 
-export function dedupe(candidates: Candidate[], radius: number): Candidate[] {
+export function dedupe<T extends Scoring>(candidates: T[], radius: number): T[] {
   const r2 = radius * radius
-  const near = (p: AnchorOut, q: AnchorOut) => (p.e - q.e) ** 2 + (p.n - q.n) ** 2 <= r2
-  const duplicates = (c: Candidate, k: Candidate) =>
+  const near = (p: Pos, q: Pos) => (p.e - q.e) ** 2 + (p.n - q.n) ** 2 <= r2
+  const duplicates = (c: T, k: T) =>
     (near(c.a, k.a) && near(c.b, k.b)) || (near(c.a, k.b) && near(c.b, k.a))
 
   /**
@@ -930,15 +969,15 @@ export function dedupe(candidates: Candidate[], radius: number): Candidate[] {
    */
   const cell = radius > 0 ? radius : 1
   const buckets = new Map<string, number[]>()
-  const keyOf = (p: AnchorOut) => `${Math.floor(p.e / cell)}_${Math.floor(p.n / cell)}`
-  const register = (index: number, p: AnchorOut) => {
+  const keyOf = (p: Pos) => `${Math.floor(p.e / cell)}_${Math.floor(p.n / cell)}`
+  const register = (index: number, p: Pos) => {
     const key = keyOf(p)
     const bucket = buckets.get(key)
     if (bucket) bucket.push(index)
     else buckets.set(key, [index])
   }
 
-  const kept: Candidate[] = []
+  const kept: T[] = []
   for (const c of [...candidates].sort(bestFirst)) {
     const cx = Math.floor(c.a.e / cell)
     const cy = Math.floor(c.a.n / cell)
