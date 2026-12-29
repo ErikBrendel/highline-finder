@@ -9,3 +9,7 @@ preview_urls = false
 [[r2_buckets]]
 binding = "OSM"
 bucket_name = "highline-finder-osm"
+
+# Which addresses are requested, kept for a few days in Cloudflare's dashboard.
+[observability]
+enabled = true
