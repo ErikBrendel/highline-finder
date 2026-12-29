@@ -28,10 +28,9 @@ export interface ChunkResult {
  *   3  trees are read west of 9° E too
  *   4  forest the canopy map leaves out is filled in, only the most promising pairs are measured, and
  *      only publishable lines are refined
- *
- * Not raised for the thinning of crowded anchors: the chunks searched before it are the more thorough.
+ *   5  anchors are thinned out the richer the ground is, and the sea is water
  */
-export const SEARCH_VERSION = 4
+export const SEARCH_VERSION = 5
 
 /** Where the results are kept between runs, so states can be searched one after the other. */
 const stored = (version: number, chunk: string) => `found/${version}/${chunk}.json.gz`
