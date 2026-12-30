@@ -17,7 +17,7 @@ import { TERRAIN_ATTRIBUTION } from './ground.js'
  * {bbox-epsg-3857} raster template works without a reprojecting proxy. Attribution is not
  * decoration here: dl-de/by-2.0 requires naming GeoBasis-DE/LGB wherever the data is shown.
  */
-const OSM_ATTR = '&copy; OpenStreetMap contributors (ODbL)'
+export const OSM_ATTR = '&copy; OpenStreetMap contributors (ODbL)'
 /** Every survey whose imagery can appear in a stacked basemap, since any of them may be on screen. */
 const BASEMAP_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS, FEDERAL_SHADE, ...SHADE_SURVEYS])
 

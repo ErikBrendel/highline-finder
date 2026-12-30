@@ -4,7 +4,7 @@ import type { Params } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
 import { report } from './report.js'
 import {
-  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, SCORE_COLOR, SPAN_CAPS,
+  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, OSM_ATTR, SCORE_COLOR, SPAN_CAPS,
   basemapOpacity, basemapVisible, lineOpacity, lineWidth, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
@@ -268,6 +268,14 @@ interface Props {
   onViewport: (bbox: [number, number, number, number], zoom: number) => void
 }
 
+/** OpenStreetMap wants its credit readable without a click, so it stays out of the collapsed box. */
+function osmCredit(): maplibregl.IControl {
+  const credit = document.createElement('div')
+  credit.className = 'maplibregl-ctrl osm-credit'
+  credit.innerHTML = OSM_ATTR
+  return { onAdd: () => credit, onRemove: () => credit.remove() }
+}
+
 export function MapView({
   params,
   visible,
@@ -418,6 +426,8 @@ export function MapView({
       maxZoom: 19,
     })
     map.current = m
+    // MapLibre opens the compact credits on load and has no option against it.
+    el.current.querySelector('.maplibregl-ctrl-attrib')!.classList.remove('maplibregl-compact-show')
     /**
      * MapLibre swallows nothing but announces everything here: a tile that 404s, a source that
      * fails to load, a custom protocol handler that throws. Without a listener it writes to the
@@ -433,6 +443,7 @@ export function MapView({
     })
     m.addControl(locateCtrl.current, 'top-left')
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
+    m.addControl(osmCredit(), 'bottom-right')
 
     m.on('load', () => {
       // First, so every other overlay draws above it.

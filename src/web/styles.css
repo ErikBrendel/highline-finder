@@ -195,6 +195,20 @@ header[data-measuring] .spacer { flex: none; }
   .maplibregl-ctrl button.locate[data-state='busy'] { animation: none; opacity: 0.6; }
 }
 
+/* On the credits button's own line. The opened credits cover it, and name OpenStreetMap too. */
+.maplibregl-ctrl.osm-credit {
+  position: absolute;
+  right: 40px;
+  bottom: 12px;
+  margin: 0;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.75);
+  color: #333;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 /* A count that is still being fetched, in place of the count. */
 .layer .spin {
   display: inline-block;
