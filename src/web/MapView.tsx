@@ -123,7 +123,7 @@ const KIND_COLOUR: maplibregl.ExpressionSpecification = ['match', ['get', 'kind'
 const OPEN_COLOURS = {
   other: ['#22c55e', '#052e16'],
   mine: [MINE_COLOR, '#14124a'],
-  public: [PUBLIC_COLOR, '#431407'],
+  public: [PUBLIC_COLOR, '#083344'],
 } as const
 
 /** Metres of ground round a spot's outermost anchors, so they sit inside its circle rather than on it. */

@@ -41,7 +41,7 @@
      them in the same colour, see MINE_COLOR in mapStyle.ts. */
   --mine: #3b3be0;
   /* The public spots, see PUBLIC_COLOR in mapStyle.ts. */
-  --public: #ea580c;
+  --public: #0891b2;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
