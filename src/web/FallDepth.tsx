@@ -98,9 +98,10 @@ function RigCalculator({ pct, lengthM, onPlan, onClose }: {
             it should be.
           </p>
           <p>
-            A line starts at the leash fall of {REFERENCE_WEBBING.name} at the pretension its span is
-            usually rigged at, which is where this opens: about 2 kN for 50 m lines, 6 kN at 250 m
-            and 12 kN from 600 m. Only the short end is measured; the rest is pieced together from
+            Every line starts at 5 %, the depth the program searched at. <b>Lines under about 200 m
+            usually go deeper than that</b>, so plan yours here before you trust its clearance. The
+            calculator opens with {REFERENCE_WEBBING.name} at the pretension your span is usually
+            rigged at: about 2 kN for 50 m lines, 6 kN at 250 m and 12 kN from 600 m. Only the short end is measured; the rest is pieced together from
             grip ratings, record reports and LineGrip's figures for lines over 500 m.
           </p>
 
@@ -133,8 +134,8 @@ function RigCalculator({ pct, lengthM, onPlan, onClose }: {
           <h3>What sets it</h3>
           <ul>
             <li>
-              <b>Pretension and span</b> do most of it. Longer lines are rigged tighter, so the
-              default falls from about 8 % at 50 m to about 3 % from 600 m.
+              <b>Pretension and span</b> do most of it. Longer lines are rigged tighter, so a
+              leash fall goes from about 8 % at 50 m to about 3 % from 600 m.
             </li>
             <li>
               <b>Material</b> barely does once the pretension is set. Makers give Dyneema, hybrid,

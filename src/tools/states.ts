@@ -5,8 +5,7 @@ import { simplify } from './simplify.js'
  * The coarse outline of every German state, and of the country, for deciding who to ask.
  *
  * Run by hand and about never: `npm run states`. The output is committed and bundled rather than
- * fetched, because both things that read it need an answer before anything has loaded and need it
- * synchronously -- which survey holds a point, and which square of the info map is being hovered.
+ * fetched, because which survey holds a point has to be known synchronously, before anything has loaded.
  *
  * A hint and never an authority. A source asked about ground it does not hold declines and the next
  * one is asked, so a shortcut across a bend costs one wasted request; what it buys is not offering
@@ -47,7 +46,7 @@ const TOLERANCE_M = 2500
 
 const DEGREE_M = 111_320
 
-/** Two-letter codes, in the order the info map should read them. Also the licence plate order. */
+/** Two-letter codes, as on licence plates. */
 const CODES: Record<string, string> = {
   'Baden-Württemberg': 'BW',
   Bayern: 'BY',
@@ -78,8 +77,7 @@ const coarsen = (ring: number[][]): number[][] =>
  *
  * Holes are dropped deliberately, and Brandenburg is why: Berlin is a hole in it, and both are
  * ground the same survey answers for. A registry that honoured the hole would decline every window
- * over Berlin from the service that holds it. What the hole is actually needed for -- colouring
- * Berlin as itself on the info map -- Berlin's own ring already provides, drawn over its neighbour.
+ * over Berlin from the service that holds it.
  *
  * A ring that simplification has reduced to a triangle is an island a couple of kilometres across,
  * which at this tolerance is a shape invented rather than measured.

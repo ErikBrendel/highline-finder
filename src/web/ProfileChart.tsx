@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import type { Candidate, Params, ProfileSample, RoadTier } from '../shared/types.js'
-import type { Stretch } from '../shared/scoring.js'
+import { waivedAt, type Stretch } from '../shared/scoring.js'
 import { roadHeightAt } from '../shared/roads.js'
 import { COVER_BUILDING, type Cover, coverRuns } from './landcover.js'
 import { emitHoverPoint } from './hoverMarker.js'
@@ -364,7 +364,7 @@ export function ProfileChart({
   const deepest = seen.length
     ? seen.reduce((a, s) => (s.line - s.ground > a.line - a.ground ? s : a), seen[0]!)
     : null
-  const inner = seen.filter((s) => s.d >= 10 && s.d <= c.length - 10)
+  const inner = seen.filter((s) => !waivedAt(noFall, s.d, s.line - s.groundMax, p[p.length - 1]!.d))
   const tightest = inner.length
     ? inner.reduce((a, s) => (s.line - s.groundMax < a.line - a.groundMax ? s : a), inner[0]!)
     : deepest

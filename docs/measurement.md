@@ -36,7 +36,8 @@ One number, the fall depth, says how far the line drops at midspan as a percent 
 behind its "?" derives it from webbing, pretension, walker and backup slack; see
 [`rig.ts`](../src/web/rig.ts).
 
-The dataset was searched at 5 %, the tight end of what people rig. A found line stores the largest sag it
+The dataset was searched at 5 %, and every line opens at that. It is the tight end of what people rig: the
+calculator gives lines under about 200 m more. A found line stores the largest sag it
 still clears, so the slider filters all of them exactly. Going below 5 % would not add lines: those were
 never searched.
 

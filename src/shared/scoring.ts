@@ -234,6 +234,13 @@ export function noFallZones(
   return zones
 }
 
+/**
+ * Whether a station `d` metres along needs no clearance. A zone that touches neither end still counts
+ * where the line is below the ground: midspan that is a line resting on it, not a no-fall zone.
+ */
+export const waivedAt = (zones: Stretch[], d: number, clear: number, end: number): boolean =>
+  zones.some((z) => d >= z.from && d <= z.to && (clear >= 0 || z.from === 0 || z.to === end))
+
 /** Whether clearance is waived at a fixed distance from each anchor, or where the line measures it is no-fall. */
 export type Zoning = 'fixed' | 'measured'
 
@@ -313,7 +320,7 @@ export function rawMetricsAt(
     const central = Math.min(d, length - d) / (length / 2)
     const clear = line - band[i]!
     const exempt = zones
-      ? zones.some((z) => d >= z.from && d <= z.to && (clear >= 0 || z.from === 0 || z.to === end))
+      ? waivedAt(zones, d, clear, end)
       : d < inner0 || d > inner1
     if (exempt) {
       // Inside the anchor zone nothing is required, but being buried is still worth knowing about.
@@ -472,7 +479,9 @@ export function violationsOf(
   crossings: Crossing[] = [],
 ): string[] {
   const out: string[] = []
-  if (length < p.minLength) out.push(`${length.toFixed(0)} m is under the ${p.minLength} m minimum`)
+  /** Rounded down, so that what is just under a limit never reads as the limit itself. */
+  const under = (v: number) => (Math.floor(v * 10) / 10).toFixed(1)
+  if (length < p.minLength) out.push(`${under(length)} m is under the ${p.minLength} m minimum`)
   if (m.clearanceMargin < 0) {
     /**
      * The shortfall, which is one place on the span, and not a clearance next to a requirement.
@@ -502,7 +511,7 @@ export function violationsOf(
   }
   if (m.exposure < p.minExposure) {
     out.push(
-      `never more than ${m.exposure.toFixed(1)} m off the ground, under the ` +
+      `never more than ${under(m.exposure)} m off the ground, under the ` +
         `${p.minExposure} m that makes it a highline`,
     )
   }
@@ -521,7 +530,7 @@ export function violationsOf(
         ? `a ${worst.kind.replace(/_/g, ' ')} running ${worst.offset.toFixed(1)} m to the side at`
         : `a ${worst.kind.replace(/_/g, ' ')} at`
     out.push(
-      `passes ${m.worstClearance.toFixed(1)} m over ${where} ` +
+      `passes ${under(m.worstClearance)} m over ${where} ` +
         `${worst.d.toFixed(0)} m, under the ${requiredOver(worst, p).toFixed(0)} m it needs`,
     )
   }

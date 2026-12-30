@@ -62,8 +62,7 @@ const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 /**
  * The states a survey answers for with a surface model, which is what a solid border means.
  *
- * Derived, not listed: the same reading of `SOURCES` the coverage map in the guide colours from, so
- * a state that gains or loses a service changes both at once. See integration.ts.
+ * Derived, not listed: so a state that gains or loses a service changes its border too. See integration.ts.
  */
 export const CANOPY_STATES = integration()
   .filter((f) => f.canopy === 'measured')

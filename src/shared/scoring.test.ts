@@ -243,6 +243,12 @@ describe('violationsOf', () => {
     for (const line of said) expect(line).not.toMatch(/\d\.\d{3,}/)
   })
 
+  it('never rounds a figure up to the limit it is under', () => {
+    const said = violationsOf({ ...at(5), exposure: p.minExposure - 0.01 }, p.minLength - 0.01, 0, p).join(' ')
+    expect(said).toMatch(/49\.9 m is under the 50 m/)
+    expect(said).toMatch(/more than 9\.9 m off the ground, under the 10 m/)
+  })
+
   it('quotes the shortfall when the line is merely too low', () => {
     // The shortfall, not a clearance beside a requirement: 1.4 m against the 3 m minimum is 1.6 m
     // short, and that figure belongs to one station rather than being the difference of two minima

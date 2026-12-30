@@ -78,7 +78,7 @@ describe('startingPoint', () => {
   })
 
   it('looks at a line nobody saved under its name, leaving the draft alone', () => {
-    expect(arrive(line(70), 'From a friend').open).toEqual({ kind: 'found', name: 'From a friend' })
+    expect(arrive(line(70), 'From a friend').open).toEqual({ kind: 'found', name: 'From a friend', linked: true })
   })
 
   it('opens the draft line when the link is to it', () => {

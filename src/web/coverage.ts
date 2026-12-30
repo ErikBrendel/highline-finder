@@ -13,9 +13,6 @@ import states from './states.json'
  * bundled with the app -- thirty kilobytes for all sixteen, no fetch, synchronous. It is a hint and
  * never an authority: a source that is asked about ground it does not hold still declines, and the
  * next one is asked. What it saves is asking a survey four hundred kilometres from its territory.
- *
- * The same outlines answer a second question, which is why every state is here and not only the
- * four with their own service: what the info map colours in, one square per state. See `STATES`.
  */
 
 export interface StateOutline {

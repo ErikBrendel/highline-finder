@@ -24,7 +24,7 @@ a program in public elevation data, and a planner that measures any span between
 - **The map:** a slider between aerial photo, hillshade and OSM; place search; a button for one's own location.
 - **My lines:** lines kept in this browser, optionally secret, with export and import.
 - **Sharing:** the address bar follows the view, and "share" sends it.
-- **The guide:** opens on a first visit, one version for the map and one for a single line.
+- **The guide:** opens on a first visit to the map, not over a line that came with a link.
 - **Developer mode**, at the bottom of the guide: urban lines near Berlin, and what a score is made of. Not part
   of what is handed out.
 

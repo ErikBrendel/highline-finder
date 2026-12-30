@@ -196,23 +196,3 @@ export function referencePretension(lengthM: number): number {
 
 export const REFERENCE_WEBBING = WEBBINGS[0]!
 export const REFERENCE_WALKER_KG = 80
-
-const defaults = new Map<number, number>()
-
-/**
- * The fall depth a line starts at, % of span: a leash fall on the reference webbing at the
- * pretension its span is commonly rigged at.
- */
-export function defaultFallDepthPct(lengthM: number): number {
-  const key = Math.max(10, Math.round(lengthM / 10) * 10)
-  let pct = defaults.get(key)
-  if (pct === undefined) {
-    const { leashFall } = depths({
-      webbing: REFERENCE_WEBBING, pretensionKn: referencePretension(key), walkerKg: REFERENCE_WALKER_KG,
-      lengthM: key, backupSlackM: 0,
-    })
-    pct = Math.round((200 * leashFall) / key) / 2
-    defaults.set(key, pct)
-  }
-  return pct
-}

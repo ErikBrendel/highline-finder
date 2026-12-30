@@ -28,7 +28,8 @@ import {
 export type Open =
   | { kind: 'none' }
   | { kind: 'draft' }
-  | { kind: 'found'; name: string | null }
+  /** `linked` came with the page's link: the program may have found it, or a person planned it. */
+  | { kind: 'found'; name: string | null; linked: boolean }
   | { kind: 'spot'; spot: string; line: number | null; editing: boolean }
   | { kind: 'shared'; line: number | null }
 
@@ -83,7 +84,7 @@ export function startingPoint(lib: Library, { line: { a, b }, name, spot: shared
     const saved = findLine(lib.spots, a, b)
     if (saved) return { open: { kind: 'spot', spot: saved.spot.id, line: saved.index, editing: false }, shared: null }
     if (lib.draft && sameAnchors(lib.draft, a, b)) return { open: { kind: 'draft' }, shared: null }
-    return { open: { kind: 'found', name }, shared: null }
+    return { open: { kind: 'found', name, linked: true }, shared: null }
   }
   return { open: lib.draft ? { kind: 'draft' } : { kind: 'none' }, shared: null }
 }
@@ -548,8 +549,8 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     openDraft: () => {
       if (libRef.current.draft && !held()) go({ kind: 'draft' })
     },
-    /** A found or linked line is being looked at; the planner already holds it. */
-    viewFound: (name: string | null = null) => show({ kind: 'found', name }),
+    /** A found line is being looked at; the planner already holds it. */
+    viewFound: () => show({ kind: 'found', name: null, linked: false }),
     openLine: (id: string, line: number) => {
       if (!held()) go({ kind: 'spot', spot: id, line, editing: false })
     },

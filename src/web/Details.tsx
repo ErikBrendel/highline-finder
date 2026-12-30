@@ -205,8 +205,8 @@ interface Props {
   roadState: 'ok' | 'loading' | 'failed'
   /** Which ends stand on a building rather than on terrain. */
   onRoof: { a: boolean; b: boolean } | null
-  /** Whether the search found this line, rather than anyone planning it. */
-  found: boolean
+  /** Set for a line nobody here planned or kept: one the search found, or one that came with the link. */
+  found: { name: string | null; linked: boolean } | null
   planned: PlannedLine | null
   /** Endpoints to fall back on before there is a measurement to read them from. */
   at: { a: LatLon; b: LatLon } | null
@@ -816,9 +816,12 @@ export function Details({
 
         {found && (
           <div className="violations" data-tone="wait">
-            <b>Computed, not checked</b>
+            <b>{found.linked ? `${found.name || 'A line from a link'}, not checked` : 'Computed, not checked'}</b>
             <div>
-              A program found this line in elevation data. Whether it can be rigged, whether you may go
+              {found.linked
+                ? 'Whoever sent the link may have planned this line, or picked one a program found in elevation data.'
+                : 'A program found this line in elevation data.'}{' '}
+              Whether it can be rigged, whether you may go
               there and whether the place is protected are yours to find out.
             </div>
           </div>
@@ -910,7 +913,10 @@ export function Details({
             </div>
           ) : unmeasured === 0 && roadState === 'ok' && (
             <div className="note" style={{ margin: '8px 0 0' }}>
-              Clears every hard limit this tool checks.
+              Clears every hard limit this tool checks
+              {planned.candidate.canopyBlockedFraction > 0
+                ? `, but ${Math.max(1, Math.round(planned.candidate.canopyBlockedFraction * 100))} % of it runs through trees.`
+                : '.'}
             </div>
           )
         )}

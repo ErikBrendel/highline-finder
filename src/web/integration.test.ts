@@ -4,13 +4,11 @@ import { STATES } from './coverage.js'
 import { integration } from './integration.js'
 import { ORTHO_SURVEYS, SHADE_SURVEYS, statesCovered } from './surveys.js'
 
-const byCode = (code: string) => integration().find((f) => f.code === code)!
-
 describe('integration', () => {
   it('describes all sixteen states and nothing else', () => {
     const all = integration()
     expect(all).toHaveLength(16)
-    expect(all.map((f) => f.code)).not.toContain('DE')
+    expect(all.map((f) => f.name)).not.toContain('Germany')
   })
 
   /**
@@ -26,19 +24,15 @@ describe('integration', () => {
     }
   })
 
+  /** The guide names these two. */
   it('reads canopy off the source that actually answers there', () => {
     const estimated = integration().filter((f) => f.canopy === 'estimated')
-    expect(estimated.map((f) => f.code).sort()).toEqual(['SH', 'TH'])
+    expect(estimated.map((f) => f.name).sort()).toEqual(['Schleswig-Holstein', 'Thüringen'])
   })
 
   /** Berlin is a hole in Brandenburg's outline, and the same survey holds both. */
   it('does not leave Berlin without a surface model', () => {
-    expect(byCode('BE').canopy).toBe('measured')
-  })
-
-  it('takes buildings from a city model only in the states it covers', () => {
-    expect(byCode('BB').buildings).toBe('survey')
-    expect(byCode('BE').buildings).toBe('osm')
+    expect(integration().find((f) => f.name === 'Berlin')!.canopy).toBe('measured')
   })
 })
 

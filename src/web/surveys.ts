@@ -3,11 +3,7 @@ import { reachable } from './hosts.js'
 /**
  * Which survey draws which state, as a list rather than as a stack.
  *
- * Two things read this and they must not be able to disagree. MapView builds the basemap stacks
- * from it, clipping each layer to its state's outline; the coverage map in the guide colours a
- * state by what is in it. A hand-kept table beside the stacks would be a promise the map makes on
- * the layers' behalf, and the first time a layer name changed it would be a lie -- one nobody sees,
- * because a wrong claim in a legend looks exactly like a right one.
+ * The basemap stacks are built from it, clipping each layer to its state's outline.
  *
  * Only the state-bounded layers are here. What covers the whole country -- Sentinel-2 under the
  * orthophotos, basemap.de under the reliefs -- is not a survey answering for its own ground and is

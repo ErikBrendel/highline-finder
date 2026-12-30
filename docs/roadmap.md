@@ -57,7 +57,8 @@ any of this:
 - **Measured no-fall zones and walk length.** The planner uses them, the search still waives a fixed 10 m
   at each end and ranks by span. `maxSagRatio` then has to be bisected against measured zones, and the
   score's margin term needs a new definition.
-- **Search at the planner's default fall depth**, about 3 % at its shallowest, instead of 5 %.
+- **Search at the depth a line of that length really falls.** Search and planner both use 5 %; the rig calculator gives
+  about 8 % at 50 m and 3 % from 600 m, so found lines under about 200 m can fall short once planned for real.
 - **A real sag model** in place of a fixed fraction of span. SEILAPLAN
   (<https://github.com/piMoll/SEILAPLAN>) has published, open maths for cable cranes.
 - **Attachment height from the terrain.** Every ground anchor gets 0 to 1.5 m. A clean edge needs nothing, a
@@ -94,7 +95,5 @@ any of this:
 - **The proxy's daily limit.** Cloudflare's free plan allows 100,000 requests a day, for all visitors together; past
   that, found lines, roads and water stop loading until the next day. The pipeline no longer uses the proxy.
   If visitors alone come close: longer browser caching first, then the paid plan.
-- **A privacy note.** The proxy has request logging switched on (`proxy/wrangler.toml`), and nothing tells visitors.
-  Say so in the guide, or switch it off.
 - **Cache headers.** GitHub Pages allows ten minutes for everything. Cloudflare could keep hashed assets
   forever, but that alone is not worth a move.

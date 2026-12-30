@@ -52,8 +52,7 @@ export const clipped = (l: SurveyLayer): StackLayer => ({
 /**
  * Bottom to top, broadest first: what covers the whole country, then every state survey over it.
  *
- * Which surveys those are is surveys.ts, so that the coverage map in the guide can colour a state
- * from the same list this stack is built from.
+ * Which surveys those are is in surveys.ts.
  */
 export const ORTHO = stackedUrl('ortho', {
   layers: [SENTINEL, ...ORTHO_SURVEYS.map(clipped)],

@@ -1,41 +1,14 @@
 import { STATES } from './coverage.js'
 import { SOURCES } from './sources.js'
-import { ORTHO_SURVEYS, SHADE_SURVEYS, statesCovered } from './surveys.js'
 import { toUtm33 } from '../shared/geo.js'
 
-/**
- * How far into this app each German state has got, worked out rather than written down.
- *
- * Every line of it is read off the thing that actually does the work: the surface sources decide
- * whether the canopy is measured, the basemap survey list decides whether the relief and the
- * imagery are the survey's own. A
- * table typed out beside them would be a claim about the code rather than a reading of it, and the
- * first time a service moved it would go on saying the old thing.
- *
- * What it is for is the map in the guide. "Past the border you can still place two anchors by hand"
- * was true and useless: it said nothing about what you would get, and what you get differs
- * across sixteen states.
- */
-
-export type Provenance = 'survey' | 'shared'
-
 export interface StateFacts {
-  code: string
   name: string
   /**
    * What is known about what stands on the ground: a survey's surface model, or the canopy map's
    * estimate, which covers every state.
    */
   canopy: 'measured' | 'estimated'
-  /**
-   * Where building outlines come from: the survey's city model (see `CityModel`), or OpenStreetMap.
-   * Their heights are the surface model's wherever the canopy is measured.
-   */
-  buildings: 'survey' | 'osm'
-  /** Relief: the state's own at a metre, or the federal one at five. */
-  shade: Provenance
-  /** Imagery: the state's own at twenty centimetres or better, or Sentinel-2 at ten metres. */
-  ortho: Provenance
 }
 
 /**
@@ -69,22 +42,11 @@ function enclosedBy(ring: number[][], lon: number, lat: number): boolean {
   return inside
 }
 
-const ORTHO_STATES = statesCovered(ORTHO_SURVEYS)
-const SHADE_STATES = statesCovered(SHADE_SURVEYS)
-
-/** Every state, in the order the map should read them. See {@link StateFacts}. */
+/** Read off the surface sources rather than listed, so it cannot go on saying the old thing when one moves. */
 export function integration(): StateFacts[] {
   return STATES.filter((s) => s.code !== 'DE').map((s) => {
     const [lon, lat] = inside(s.rings)
     const [e, n] = toUtm33(lat, lon)
-    const source = SOURCES.find((src) => src.covers(e, n))
-    return {
-      code: s.code,
-      name: s.name,
-      canopy: source ? 'measured' : 'estimated',
-      buildings: source?.cityModel?.states.includes(s.name) ? 'survey' : 'osm',
-      shade: SHADE_STATES.has(s.name) ? 'survey' : 'shared',
-      ortho: ORTHO_STATES.has(s.name) ? 'survey' : 'shared',
-    }
+    return { name: s.name, canopy: SOURCES.some((src) => src.covers(e, n)) ? 'measured' : 'estimated' }
   })
 }

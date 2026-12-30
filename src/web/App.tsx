@@ -7,8 +7,7 @@ import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
 import { BASEMAPS, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, scoreColor } from './mapStyle.js'
-import { defaultFallDepthPct } from './rig.js'
-import { NO_LINE, place, spanGeometry, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
+import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
 import { loadLibrary, spotFromHash, type Spot, type SpotLine } from './spots.js'
 import { SpotsPanel, type Lit } from './SpotsPanel.js'
@@ -54,12 +53,8 @@ import { emitProbes } from './probeOverlay.js'
  */
 const SAG_MIN_PCT = 1
 
-/**
- * The fall depth a line starts at until someone sets one: a leash fall of the rig its span is
- * commonly walked on, from the rig calculator. Without a span yet, a mid-length line's.
- */
-const fallDepthFor = (a: LatLon | null, b: LatLon | null) =>
-  defaultFallDepthPct(a && b ? spanGeometry(a, b).length : 150)
+/** The fall depth a line starts at until someone sets one: the search's, so a found line opens as it was found. */
+const SAG_DEFAULT_PCT = params.sagRatio * 100
 
 /** How far from the middle of the open line another line of its spot may be and still share its 3D view. */
 const COMPANION_REACH = 500
@@ -324,9 +319,7 @@ export function App() {
   const [emphasiseLines, setEmphasiseLines] = useState(false)
   /** Whether the open line fills the window. In the URL, so a link can be sent from that view. */
   const [full, setFull] = useState(initial.full ?? false)
-  // Which guide this reader gets: the one for the view they are actually in. `full` can be set
-  // without a line to be full of, so both have to hold.
-  const guide = useGuide(full && open ? 'line' : 'map')
+  const guide = useGuide(!open)
   /**
    * Following the device, and the last position it gave.
    *
@@ -354,9 +347,8 @@ export function App() {
       setLocating(false)
     })
   }, [locating])
-  const sagDefault = fallDepthFor(line.a, line.b)
-  const sagPct = Math.max(SAG_MIN_PCT, line.sag ?? sagDefault)
-  const setSagPct = (pct: number) => setLine((l) => ({ ...l, sag: changed(pct, sagDefault) }))
+  const sagPct = Math.max(SAG_MIN_PCT, line.sag ?? SAG_DEFAULT_PCT)
+  const setSagPct = (pct: number) => setLine((l) => ({ ...l, sag: changed(pct, SAG_DEFAULT_PCT) }))
   /**
    * Where a line's own fall depth starts: at the filter's. A found line stays tied to it, and either
    * slider moves both; a draft or kept line goes its own way from there.
@@ -517,8 +509,7 @@ export function App() {
   const companions = useMemo(() => {
     void terrainVersion
     return companionLines.flatMap((c) => {
-      const span = Math.hypot(c.b.e - c.a.e, c.b.n - c.a.n)
-      const sag = Math.max(SAG_MIN_PCT, c.sag ?? defaultFallDepthPct(span)) / 100
+      const sag = Math.max(SAG_MIN_PCT, c.sag ?? SAG_DEFAULT_PCT) / 100
       const measured = planLine(c.a, c.b, groundSampler, surfaceSampler, sag, params, c.rig, { roofs, water }, {
         tolerateGaps: true,
       })
@@ -701,7 +692,7 @@ export function App() {
       if (Number.isNaN(anchorA + anchorB)) return []
       return [{
         id, a, b, anchorA, anchorB, kind: 'found' as const, color: scoreColor(score), noFall: [],
-        sagRatio: Math.max(SAG_MIN_PCT, startSag(minSag) ?? defaultFallDepthPct(Math.hypot(b.e - a.e, b.n - a.n))) / 100,
+        sagRatio: Math.max(SAG_MIN_PCT, startSag(minSag) ?? SAG_DEFAULT_PCT) / 100,
       }]
     })
   }, [foundNearby, terrainVersion, minSag])
@@ -719,9 +710,7 @@ export function App() {
     [view, heat],
   )
   /**
-   * What the ground in view cannot give, said before a line is placed there rather than after it: the
-   * guide's coverage map answers the same question, and the guide is shut by the time anyone has
-   * panned this far.
+   * What the ground in view cannot give, said before a line is placed there rather than after it.
    */
   const offMap = useMemo(() => {
     if (!view) return null
@@ -1218,7 +1207,7 @@ export function App() {
                 }}
               />
               <Slider label="Min exposure (air below)" value={minExposure} min={0} max={bounds.maxExp} step={1} unit=" m" onChange={setMinExposure} />
-              <Slider label="Max canopy blocked" value={maxCanopy} min={0} max={100} step={1} unit=" %" onChange={setMaxCanopy} />
+              <Slider label="Max canopy blocked, estimated" value={maxCanopy} min={0} max={100} step={1} unit=" %" onChange={setMaxCanopy} />
               <Slider
                 label="Max offlevel"
                 value={Math.min(maxOffLevel, bounds.offLevelCap)}
@@ -1237,7 +1226,9 @@ export function App() {
               />
               <div className="note">
                 Terrain clearance is enforced; canopy is only scored. A line with a high
-                &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is.
+                &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is. The
+                filter only knows the search&rsquo;s estimate of the trees; an open line has them
+                measured in most states, and can turn out worse.
               </div>
             </div>
           )}
@@ -1339,7 +1330,7 @@ export function App() {
                 setOffer(null)
                 setOptimizing(true)
               }}
-              found={foundOpen}
+              found={spots.open.kind === 'found' ? spots.open : null}
               planned={planned}
               at={line.a && line.b ? { a: line.a, b: line.b } : null}
               tooLong={tooLong(line)}
@@ -1394,7 +1385,6 @@ export function App() {
 
       {guide.open && (
         <Guide
-          kind={full && open ? 'line' : 'map'}
           onClose={guide.close}
           onOpenMine={() => setSpotsOpen(true)}
         />

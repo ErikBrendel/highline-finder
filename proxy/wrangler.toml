@@ -10,6 +10,6 @@ preview_urls = false
 binding = "OSM"
 bucket_name = "highline-finder-osm"
 
-# Which addresses are requested, kept for a few days in Cloudflare's dashboard.
+# Off, because the guide promises visitors that requests are not logged.
 [observability]
-enabled = true
+enabled = false
