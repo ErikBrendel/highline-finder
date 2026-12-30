@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import maplibregl, { type Map as MlMap } from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
+import type { Map as MlMap } from 'maplibre-gl'
 import type { Params } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
 import { report } from './report.js'
@@ -623,7 +624,9 @@ export function MapView({
         },
       })
       m.on('resize', () => {
-        for (const [prop, value] of Object.entries(spotFading(mapScreen(m)))) m.setPaintProperty('saved-dot', prop, value)
+        const fading = spotFading(mapScreen(m))
+        m.setPaintProperty('saved-dot', 'circle-opacity', fading['circle-opacity'])
+        m.setPaintProperty('saved-dot', 'circle-stroke-opacity', fading['circle-stroke-opacity'])
       })
       for (const id of ['saved', 'draft', 'saved-dot']) {
         m.on('click', id, (e) => {

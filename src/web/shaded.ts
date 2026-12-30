@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl'
+import { addProtocol } from 'maplibre-gl'
 import { fetchCached } from './tileCache.js'
 import { applyShading } from './shadeMath.js'
 import { STACKED, stackedBitmap } from './stacked.js'
@@ -66,7 +66,7 @@ async function bitmap(url: string, signal: AbortSignal): Promise<ImageBitmap> {
 }
 
 export function installShadedTiles(): void {
-  maplibregl.addProtocol(SCHEME, async (params, abortController) => {
+  addProtocol(SCHEME, async (params, abortController) => {
     const [id, z, x, y, ...rest] = params.url.slice(SCHEME.length + 3).split('/')
     const pair = pairs.get(id ?? '')
     if (!pair) throw new Error(`no shaded basemap called ${id}`)

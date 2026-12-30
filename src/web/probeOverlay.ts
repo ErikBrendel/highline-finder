@@ -1,4 +1,4 @@
-import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl'
+import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl'
 import { toWgs84 } from '../shared/geo.js'
 
 /**
@@ -68,7 +68,7 @@ export function installProbeOverlay(m: MlMap): () => void {
   }
 
   /** Opacity as a function of each spark's own age, with the clock baked in as a literal. */
-  const fadeAt = (now: number) => [
+  const fadeAt = (now: number): ExpressionSpecification => [
     'max',
     0,
     ['*', PEAK_OPACITY, ['-', 1, ['/', ['-', now, ['get', 't']], LIFE_MS]]],

@@ -1,4 +1,4 @@
-import type maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 import { cachedUrl } from './tileCache.js'
 import { shadedUrl } from './shaded.js'
 import { stackedUrl } from './stacked.js'

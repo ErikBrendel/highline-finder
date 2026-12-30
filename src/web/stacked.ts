@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl'
+import { addProtocol } from 'maplibre-gl'
 import { fetchCached, readCached } from './tileCache.js'
 import { clearWhiteEdges, makeOpaque, normaliseShade, SHADE_BASELINE } from './shadeMath.js'
 import { Outages } from './outages.js'
@@ -228,7 +228,7 @@ export async function stackedBitmap(url: string, signal: AbortSignal): Promise<I
 }
 
 export function installStackedTiles(): void {
-  maplibregl.addProtocol(STACKED, async (params, abortController) => {
+  addProtocol(STACKED, async (params, abortController) => {
     const canvas = await paint(params.url, abortController.signal)
     return { data: await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer() }
   })

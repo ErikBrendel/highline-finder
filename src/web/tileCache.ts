@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl'
+import { addProtocol } from 'maplibre-gl'
 import { report } from './report.js'
 
 /**
@@ -173,7 +173,7 @@ export function cachedUrl(url: string): string {
 
 export function installTileCache(): void {
   void db()
-  maplibregl.addProtocol(SCHEME, async (params, abortController) => {
+  addProtocol(SCHEME, async (params, abortController) => {
     const url = `https://${params.url.slice(SCHEME.length + 3)}`
 
     const hit = await read(url).catch(cacheMiss)
