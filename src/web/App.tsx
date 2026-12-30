@@ -6,7 +6,7 @@ import { DEFAULT_PARAMS as params } from '../pipeline/params.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
-import { BASEMAPS, LINES_FROM, MINE_COLOR, MIX_MAX, scoreColor } from './mapStyle.js'
+import { BASEMAPS, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, scoreColor } from './mapStyle.js'
 import { defaultFallDepthPct } from './rig.js'
 import { NO_LINE, place, spanGeometry, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
@@ -151,7 +151,7 @@ export function App() {
   const [zoom, setZoom] = useState(0)
   // OSM by default: paths, roads and place names orient you before you know where you are looking.
   const [basemapMix, setBasemapMix] = useState(
-    Math.min(MIX_MAX, Math.max(0, initial.basemapMix ?? MIX_MAX)),
+    Math.min(MIX_MAX, Math.max(0, initial.basemapMix ?? MIX_DEFAULT)),
   )
   /** Off for someone sent a line or a spot: that is what they came for, not what else lies around it. */
   const [showFound, setShowFound] = useState(initial.showFound ?? !(sharedSpot || (initial.line.a && initial.line.b)))
@@ -979,7 +979,7 @@ export function App() {
         bbox,
         line,
         name: ownName,
-        basemapMix: changed(basemapMix, MIX_MAX),
+        basemapMix: changed(basemapMix, MIX_DEFAULT),
         full: changed(full, false),
         showFound: showFound || open ? null : false,
         filters: movedFilters(filters),

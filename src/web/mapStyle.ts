@@ -78,6 +78,8 @@ export const BASEMAPS = [
 
 /** Highest mix value, one per gap between adjacent basemaps. */
 export const MIX_MAX = BASEMAPS.length - 1
+/** Halfway between the hillshade and OSM: the relief and the names both. */
+export const MIX_DEFAULT = 1.5
 
 /**
  * What is actually stacked, bottom to top: the three maps with a shaded composite between each
