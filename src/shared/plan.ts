@@ -203,7 +203,8 @@ export function planLine(
   // A footpath or cycle path beside an anchor is walked round or taped off.
   const besideAnchors = [
     { from: 0, to: p.anchorZone },
-    { from: length - p.anchorZone, to: length },
+    // A crossing at B can be rounded to just past the end.
+    { from: length - p.anchorZone, to: Infinity },
     ...noFall.filter((z) => z.from === 0 || z.to > length - 0.5),
   ]
   const crossings = (scene.roads?.crossings(a, b, p, { ground, surface }) ?? []).filter(
