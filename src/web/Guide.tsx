@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { GuideKind } from './useGuide.js'
 import { CoverageMap } from './CoverageMap.js'
-import { DEV_MODE, setDevMode } from './devMode.js'
-import type { SearchedGround } from './integration.js'
 import { cacheStats, clearTileCache } from './tileCache.js'
 
 /**
  * The panel that says what this is, open until it is closed.
  *
  * There are two arrivals and they want different pages. Someone who opens the map is looking at
- * twenty-five thousand red lines over Brandenburg that explain none of themselves: not where the
- * measurements come from, not why there is nothing past the border, not that the anchors can be
- * dragged. Someone who follows a link into the full-screen view is looking at one line and wants to
- * know what it is -- and the map guide, laid over that, buries the thing they came for under a page
- * about filters they cannot see.
+ * hundreds of thousands of lines that explain none of themselves: not where the measurements come
+ * from, not that nobody has checked them, not that the anchors can be dragged. Someone who follows
+ * a link into the full-screen view is looking at one line and wants to know what it is -- and the
+ * map guide, laid over that, buries the thing they came for under a page about filters they cannot
+ * see.
  *
  * So: one guide per view, and whichever view you land in is the one you are told about. The other
  * is shown once, the first time you reach it.
@@ -26,8 +24,9 @@ import { cacheStats, clearTileCache } from './tileCache.js'
 /** The one paragraph both arrivals get, because it is the one neither may miss. */
 const Caveat = () => (
   <div className="warn">
-    <b>What it cannot tell you:</b> who owns the ground, whether it has changed since the survey,
-    whether the tree is sound, or whether anyone may walk in. Access, permission and the judgement to rig stay with you.
+    <b>What it cannot tell you:</b> who owns the ground, whether it is protected, whether it has
+    changed since the survey, whether the tree is sound, or whether anyone may walk in. Access,
+    permission and the judgement to rig stay with you.
   </div>
 )
 
@@ -35,12 +34,12 @@ const Caveat = () => (
  * For someone who followed a link into one line.
  *
  * Short, because there is a picture behind this panel that they are trying to get to, and every
- * sentence here is a sentence between them and it. Nothing about coverage, filters or the urban
- * half: that is the map's guide, and they will get it when they reach the map.
+ * sentence here is a sentence between them and it. Nothing about coverage or filters: that is the
+ * map's guide, and they will get it when they reach the map.
  *
  * Nothing here claims a resolution or a data source, because the line in front of them may be a
- * found one in Brandenburg or two anchors somebody dropped on the far side of the country, and
- * those are measured against different surveys. The panel itself says when the ground under this
+ * found one or two anchors somebody dropped on the far side of the country, and those are measured
+ * against different surveys. The panel itself says when the ground under this
  * line is thinner than it looks.
  */
 const LineGuide = () => (
@@ -49,7 +48,7 @@ const LineGuide = () => (
       One span, measured against the public survey of the ground it crosses.
     </p>
     <p className="lead quiet">
-      A planned line, not a logged spot. Nothing here records whether anyone has ever rigged it.
+      A possible line, not a logged spot. Nothing here records whether anyone has ever rigged it.
     </p>
 
     <h2><span className="ico">📐</span>What was measured</h2>
@@ -79,17 +78,34 @@ const LineGuide = () => (
 )
 
 /**
- * For someone who arrived at the map without the search: a planner, and nothing to browse.
+ * For someone who arrived at the map.
  *
- * Placing the two anchors comes first, because on this map it is the only thing there is to do and
- * nothing else on screen says how.
+ * What the lines on it are comes first, because they are what is on screen and explain nothing of
+ * themselves: least of all that no person has looked at them.
  */
-const PlannerGuide = () => (
+const MapGuide = () => (
   <>
     <p className="lead">
-      Plan a highline anywhere in Germany, measured against the public survey of the ground it
-      crosses, and send it to someone as a link.
+      Highlines all over Germany, found by a program in public elevation data, and a tool to plan
+      your own and send it to someone as a link.
     </p>
+
+    <h2><span className="ico">🔎</span>Found lines</h2>
+    <ul>
+      <li>
+        <b>Computed, not checked.</b> Nobody has looked at them. Many cannot be rigged, and
+        whether you may go there, or whether the place is protected, was not considered.
+      </li>
+      <li>
+        Zoomed out they are drawn as heat: the brighter, the more and better ones are there. Zoom
+        in for the lines, and click one for its profile.
+      </li>
+      <li>
+        <b>Filters</b> narrow them by length, exposure, trees in the way or fall depth. The
+        eye hides them all.
+      </li>
+      <li>Both ends are on the ground. Lines from a roof you have to plan yourself.</li>
+    </ul>
 
     <h2><span className="ico">✏️</span>Plan a line</h2>
     <ul>
@@ -135,71 +151,7 @@ const PlannerGuide = () => (
       </li>
       <li>How much there is to measure against differs by state:</li>
     </ul>
-    <CoverageMap searched={null} />
-
-    <Caveat />
-  </>
-)
-
-/** For someone who arrived at the map with the search on. The original guide. */
-const MapGuide = ({ searched }: { searched: SearchedGround[] | null }) => (
-  <>
-    <p className="lead">
-      Candidate highlines, found by a program that measures public elevation data.
-    </p>
-
-    <h2><span className="ico">🛰️</span>The data</h2>
-    <ul>
-      <li>
-        Terrain and canopy, published free and open by the state surveys, or estimated from Meta and
-        WRI&rsquo;s satellite canopy map where a state&rsquo;s cannot be read. Buildings from
-        the 3D city models of Brandenburg and Saxony, and from OpenStreetMap elsewhere.
-      </li>
-      <li>
-        Terrain is a laser scan that can be years old. Ground changes, in pits and quarries above all,
-        so check on site.
-      </li>
-      <li>
-        Anywhere in Germany you can place two anchors by hand and have the span measured against
-        the real ground. What differs is how much there is to measure it against:
-      </li>
-    </ul>
-    <CoverageMap searched={searched} />
-
-    <h2><span className="ico">🗺️</span>On the map</h2>
-    <ul>
-      <li>
-        <b>Lines</b> hang where they are drawn, from a town-wide zoom inward. Click one for its
-        ground profile.
-      </li>
-      <li>Zoomed out, the same lines are drawn as heat: the brighter, the more and better ones are there.</li>
-      <li>
-        <b>Background</b>: orthophoto (satellite), hillshade or OSM, with the option to mix them.
-      </li>
-    </ul>
-
-    <h2><span className="ico">🌲</span>Natural and urban</h2>
-    <ul>
-      <li><b>Natural</b> &mdash; both ends on the ground, in every state searched.</li>
-      <li>
-        <b>Urban</b> &mdash; one end on a roof. Unfinished: only inside a few rectangles in
-        Brandenburg, and off until you switch it on in the filters.
-      </li>
-    </ul>
-
-    <h2><span className="ico">🎚️</span>Filters</h2>
-    <ul>
-      <li><b>Fall depth</b> hides the lines that would no longer clear the terrain.</li>
-      <li>Use score, length, exposure, canopy and offlevel to narrow the results.</li>
-    </ul>
-
-    <h2><span className="ico">✏️</span>Lines of your own</h2>
-    <ul>
-      <li>Drag either anchor of a selected line; it re-measures as it moves.</li>
-      <li>Right-click the map for <b>Set point A</b> / <b>B</b> to plan a span anywhere.</li>
-      <li>The address bar follows the view, so a link is the map as you left it.</li>
-      <li>The crosshair beside the zoom buttons puts the map where you are.</li>
-    </ul>
+    <CoverageMap />
 
     <Caveat />
   </>
@@ -208,12 +160,10 @@ const MapGuide = ({ searched }: { searched: SearchedGround[] | null }) => (
 export function Guide({
   kind,
   onClose,
-  searched,
   onOpenMine,
 }: {
   kind: GuideKind
   onClose: () => void
-  searched: SearchedGround[] | null
   /** Opens the list of kept lines, which is where a file of them is imported. */
   onOpenMine: () => void
 }) {
@@ -271,17 +221,14 @@ export function Guide({
         <div className="body">
           {kind === 'line' ? (
             <LineGuide />
-          ) : DEV_MODE ? (
-            <MapGuide searched={searched} />
           ) : (
-            <PlannerGuide />
+            <MapGuide />
           )}
-          <div className="devswitch">
+          <div className="housekeeping">
             Lines exported from another browser?{' '}
             <button onClick={() => { onOpenMine(); leave() }}>Import them</button>
           </div>
           <TileCache />
-          <DevSwitch />
         </div>
       </div>
     </div>
@@ -300,46 +247,10 @@ function TileCache() {
     return () => clearInterval(t)
   }, [])
   return (
-    <div className="devswitch">
+    <div className="housekeeping">
       {stats.count} map tiles kept on this device, {(stats.bytes / 1048576).toFixed(0)} MB.{' '}
       <button onClick={() => void clearTileCache().then(() => setStats(cacheStats()))}>Clear</button>
     </div>
   )
 }
 
-/**
- * The way into the automated search, which is off by default.
- *
- * Findable rather than hidden: anyone curious enough to read to the bottom of the guide can switch
- * it on. The confirmation is there because what it switches on is unfinished and much heavier to
- * load, and that should be a decision rather than a stray click.
- */
-function DevSwitch() {
-  const [asking, setAsking] = useState(false)
-  if (DEV_MODE) {
-    return (
-      <div className="devswitch">
-        Developer mode is on: found lines and their filters are shown.{' '}
-        <button onClick={() => setDevMode(false)}>Turn off</button>
-      </div>
-    )
-  }
-  if (!asking) {
-    return (
-      <div className="devswitch">
-        <button onClick={() => setAsking(true)}>Developer mode (work in progress)</button>
-      </div>
-    )
-  }
-  return (
-    <div className="devswitch" data-asking>
-      <p>
-        <b>Switch on the automated search?</b> It shows tens of thousands of lines found by a
-        program, in some states so far. It is unfinished: many of them are not riggable,
-        and the data takes a while to load. The page reloads.
-      </p>
-      <button onClick={() => setDevMode(true)}>Switch on</button>
-      <button onClick={() => setAsking(false)}>Cancel</button>
-    </div>
-  )
-}

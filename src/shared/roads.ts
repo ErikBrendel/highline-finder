@@ -2,7 +2,6 @@ import type { Pos, Sampler } from './grid.js'
 import { sideHalfWidthAt } from './profile.js'
 import type { Roads } from './scene.js'
 import type { Crossing, Params, RoadTier } from './types.js'
-import { phaseCount } from './phases.js'
 
 /** Total clearance a crossing demands: the base every line owes, plus its class's surcharge. */
 export function requiredOver(x: Crossing, p: Params): number {
@@ -297,7 +296,6 @@ export function crossingsAlong(
   const spanMaxE = Math.max(a.e, b.e)
   const spanMinN = Math.min(a.n, b.n)
   const spanMaxN = Math.max(a.n, b.n)
-  let searched = 0
 
   for (const way of ways) {
     const { pts } = way
@@ -320,7 +318,6 @@ export function crossingsAlong(
         continue
       }
       if (segmentsApart2(a.e, a.n, b.e, b.n, x0, y0, x1, y1) > reach * reach) continue
-      searched++
       /** How far the near kerb is from the centreline at `t`, negative once the band reaches it. */
       const shortfall = (t: number) =>
         Math.sqrt(distToSegment2(a.e + se * t, a.n + sn * t, x0, y0, x1, y1)) -
@@ -370,8 +367,6 @@ export function crossingsAlong(
       })
     }
   }
-  phaseCount('close enough to search', searched)
-  phaseCount('actually under the band', out.length)
   return mergeOverlapping(out)
 }
 
@@ -592,10 +587,6 @@ export class RoadIndex implements Roads {
     // bucket could reach the line however the two are angled.
     const margin = sideHalfWidthAt(0.5, Math.hypot(b.e - a.e, b.n - a.n), p) + this.widest
     const ways = this.near(a, b, margin)
-    phaseCount('spans asked about roads')
-    // Pieces, not ways: the index splits every way into single segments, so this is the number of
-    // ternary searches the old code ran and the number the box test now has to throw out.
-    phaseCount('road pieces the index returns', ways.length)
     return ways.length ? crossingsAlong(a, b, ways, p, elevation) : []
   }
 

@@ -1,22 +1,8 @@
-import { toWgs84 } from '../shared/geo.js'
-import type { Box, WorkArea } from './regions.js'
-
 /**
- * The fixed grid a statewide search is cut into.
+ * The fixed grid the search is cut into.
  *
- * An area of interest says "look here". A superchunk says "this square is somebody's
- * responsibility", which is a different and more useful thing once the ground stops fitting in
- * memory. The two run side by side: an area of interest is rasterised as one grid and searched
- * whole, a chunk is one square of a lattice that tiles the state, and the run pools both.
- *
- * They cannot be spelled with each other, which is why this exists rather than a list of
- * chunk-shaped areas of interest. `workAreas` merges anything within `maxLength`, so four adjacent
- * chunk-shaped rectangles become one region of four times the area -- and a swathe of them becomes
- * one region of the whole swathe, which is the opposite of the point. Chunks never merge.
- *
- * Pinned to EPSG:25833 in multiples of 8 km, so a chunk is exactly 8x8 of the 1 km source tiles the
- * survey publishes. Tile edges are already the download, cache and downsample boundaries, so chunk
- * edges land on them for free, and the grid does not move when the area searched changes.
+ * Pinned to EPSG:25833 in multiples of 8 km, so a chunk is exactly 8x8 of the 1 km tiles the
+ * terrain and the canopy are loaded in, and the grid does not move when the area searched changes.
  *
  * A chunk *loads* one tile more in every direction than it owns:
  *
@@ -30,16 +16,33 @@ import type { Box, WorkArea } from './regions.js'
  * anchor after the ground is fixed. That is 100 tiles loaded for 64 owned, 1.56x, and it is the
  * price of not having to talk to the neighbours.
  *
- * Ownership is `owns` on the WorkArea and is enforced in `terrainPairs`: every pair belongs to the
- * chunk holding its first anchor, so neighbours agree about a line crossing between them without
- * either knowing the other exists. See PairSearchRange.
+ * Ownership is enforced in `terrainPairs`: every pair belongs to the chunk holding its first anchor,
+ * so neighbours agree about a line crossing between them without either knowing the other exists.
+ * See PairSearchRange.
  */
+
+/** A rectangle in EPSG:25833. */
+export interface Box {
+  minE: number
+  minN: number
+  maxE: number
+  maxN: number
+}
+
+/**
+ * Whether a point is in a box, with the upper edges excluded, which is what dividing ground between
+ * boxes needs: a point on the seam of two closed boxes would be owned twice, and the line through it
+ * reported twice. Adjacent half-open boxes tile the plane exactly once.
+ */
+export function owns(box: Box, e: number, n: number): boolean {
+  return e >= box.minE && e < box.maxE && n >= box.minN && n < box.maxN
+}
 
 /** Source tiles to a chunk side. */
 export const CHUNK_TILES = 8
 export const CHUNK_M = CHUNK_TILES * 1000
-/** Tiles loaded beyond the owned square, in every direction. */
-export const HALO_TILES = 1
+/** Metres loaded beyond the owned square, in every direction. */
+const HALO_M = 1000
 
 export interface ChunkId {
   /** Lattice indices, so the chunk covers E [e*CHUNK_M, (e+1)*CHUNK_M). */
@@ -79,6 +82,12 @@ export function chunkBounds(c: ChunkId): Box {
   }
 }
 
+/** The ground a chunk's search reads. Anchors are looked for on all of it, see PairSearchRange. */
+export function loadedBounds(c: ChunkId): Box {
+  const { minE, minN, maxE, maxN } = chunkBounds(c)
+  return { minE: minE - HALO_M, minN: minN - HALO_M, maxE: maxE + HALO_M, maxN: maxN + HALO_M }
+}
+
 /** Every chunk whose owned square meets `box`. */
 export function chunksOver(box: Box): ChunkId[] {
   const out: ChunkId[] = []
@@ -88,36 +97,4 @@ export function chunksOver(box: Box): ChunkId[] {
     }
   }
   return out
-}
-
-const grow = (b: Box, by: number): Box => ({
-  minE: b.minE - by,
-  minN: b.minN - by,
-  maxE: b.maxE + by,
-  maxN: b.maxN + by,
-})
-
-/**
- * One chunk as a unit of work.
- *
- * `boxes` is the loaded square rather than the owned one: an anchor in the halo is not a place this
- * chunk reports a line from, but it is a place a line can reach *to*, so it has to be scanned. What
- * keeps the halo from producing duplicate lines is `owns`, not the anchor filter.
- *
- * The `aois` are cosmetic -- the owned square in latitude and longitude, so the viewer can draw and
- * fit to a chunk the same way it does an area of interest. Nothing in the search reads them.
- */
-export function chunkArea(c: ChunkId): WorkArea {
-  const owns = chunkBounds(c)
-  const sw = toWgs84(owns.minE, owns.minN)
-  const ne = toWgs84(owns.maxE, owns.maxN)
-  const bbox = grow(owns, HALO_TILES * 1000)
-  return {
-    id: `chunk_${chunkName(c)}`,
-    kind: 'chunk',
-    aois: [{ south: sw.lat, west: sw.lon, north: ne.lat, east: ne.lon }],
-    boxes: [bbox],
-    bbox,
-    owns,
-  }
 }

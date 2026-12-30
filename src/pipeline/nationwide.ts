@@ -9,8 +9,7 @@ import { estimateCanopy } from '../web/canopyMap.js'
 import { publishable } from './bestLines.js'
 import { RESULTS_DIR, SEARCH_VERSION, storedChunks, storeResult, type ChunkResult } from './chunkResult.js'
 import { fillCanopyGaps } from './canopyGaps.js'
-import { chunkArea, parseChunk } from './chunks.js'
-import { dropField, tilesWorthLoading } from './coarse.js'
+import { chunkBounds, loadedBounds, parseChunk } from './chunks.js'
 import { locate, pairsOf } from './lines.js'
 import { persistently } from './persistently.js'
 import { inLanes, loadMapterhorn } from './mapterhorn.js'
@@ -20,18 +19,16 @@ import { ensureRoads, raiseOntoFootprints } from './osmDisk.js'
 import { pairInParallel, refineInParallel, scoreInParallel } from './parallel.js'
 import { DEFAULT_PARAMS } from './params.js'
 import { Pool } from './pool.js'
-import { corridorTiles } from './raster.js'
-import type { Box } from './regions.js'
 import { loadRoads } from './roads.js'
 import { shipped } from './shipped.js'
 import { chunksOfState } from './stateGround.js'
+import { corridorTiles, dropField, tilesWorthLoading } from './tiles.js'
 
 /**
  * The search on data every state has, one 8 km chunk at a time.
  *
- * Same stages as run.ts, on other rasters: Mapterhorn's terrain instead of a state's own, the
- * canopy height map instead of a surface model, OpenStreetMap's buildings instead of a city model.
- * Roofs are obstacles only, so every line is a natural one.
+ * Mapterhorn's terrain, the canopy height map's trees and OpenStreetMap's buildings, roads and
+ * water. Roofs are obstacles only, so every line is a natural one.
  *
  *   npm run nationwide -- 52_729 53_731            these chunks
  *   npm run nationwide -- --states Sachsen,Berlin   every chunk holding some of these states
@@ -45,7 +42,6 @@ import { chunksOfState } from './stateGround.js'
  */
 
 const COARSE_ZOOM = 12
-const NO_ROOF = { covers: () => false }
 const CROWDED: Crowded = { perKm2: 2000, inAll: 200_000, coarsest: 6 }
 
 /** The ground with the canopy map's trees on it, for these 1 km tiles. */
@@ -75,8 +71,7 @@ async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
 }
 
 async function searchChunk(chunk: string, zoom: number, p: Params): Promise<ChunkResult> {
-  const area = chunkArea(parseChunk(chunk))
-  const bbox: Box = area.bbox
+  const bbox = loadedBounds(parseChunk(chunk))
   const seconds: Record<string, number> = {}
   const timed = async <T>(name: string, run: () => T | Promise<T>): Promise<T> => {
     const from = performance.now()
@@ -100,7 +95,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
 
   const ground = await timed('terrain', () => loadMapterhorn(bbox, 1, zoom, tiles))
   const roofs = await timed('buildings', () => raiseOntoFootprints(ground, bbox))
-  const anchors = await timed('scan', () => scanAnchors(ground, p, roofs, NO_ROOF, CROWDED).anchors)
+  const anchors = await timed('scan', () => scanAnchors(ground, p, roofs, CROWDED).anchors)
   counts.anchors = anchors.length
   if (!anchors.length) return result([])
 
@@ -114,14 +109,14 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
   const pool = new Pool({ ground: ground.share(), roofs: roofs.share(), water: water.share(), bbox, params: p })
   try {
     const table = packAnchors(anchors, p.sectorCount)
-    const found = await timed('pairs', () => pairInParallel(pool, table, area.owns!))
+    const found = await timed('pairs', () => pairInParallel(pool, table, chunkBounds(parseChunk(chunk))))
     counts.pairs = found.count
     if (!found.count) return result([])
 
     const crossed = corridorTiles(pairsOf(table, found.pairs), p.refineRadius + p.profileStep)
     const surface = await timed('canopy', () => loadCanopy(ground, crossed))
     await pool.broadcast({ kind: 'surface', grid: surface.share() })
-    const scored = await timed('score', () => scoreInParallel(pool, table, found, p, true))
+    const scored = await timed('score', () => scoreInParallel(pool, table, found, p))
     counts.feasible = scored.pairsFeasible
     counts.distinct = scored.candidates.length
     const best = publishable(scored.candidates)

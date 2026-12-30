@@ -7,9 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "pipeline": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/pipeline/run.ts",
     "nationwide": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/pipeline/nationwide.ts",
-    "nationwide:compare": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/tools/compareNationwide.ts",
     "nationwide:publish": "NODE_OPTIONS=--max-old-space-size=12288 tsx src/tools/publishNationwide.ts",
     "dev": "vite",
     "build": "vite build",
@@ -17,15 +15,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "downsample": "tsx src/pipeline/downsample.ts",
     "osm": "NODE_OPTIONS=--max-old-space-size=24576 tsx src/tools/osmRefresh.ts",
     "osm:buildings": "NODE_OPTIONS=--max-old-space-size=16384 tsx src/tools/osmBuildings.ts",
     "osm:upload": "tsx src/tools/osmUpload.ts",
     "boundaries": "tsx src/tools/boundaries.ts",
     "slackmap": "tsx src/tools/slackmap.ts",
-    "states": "tsx src/tools/states.ts",
-    "shrink": "tsx src/tools/shrinkCache.ts",
-    "reshape": "tsx src/tools/reshapeDataset.ts"
+    "states": "tsx src/tools/states.ts"
   },
   "dependencies": {
     "@jsquash/webp": "^1.5.0",

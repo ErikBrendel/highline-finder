@@ -31,9 +31,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-      # The pipeline is not run here: it would download ~70 MB of rasters on every push. The
-      # committed candidates.json is the deployed dataset, regenerated locally when parameters
-      # change.
       - run: npm run build
 
       - uses: actions/upload-pages-artifact@v5

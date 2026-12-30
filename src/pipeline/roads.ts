@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { RoadIndex } from '../shared/roads.js'
+import type { Box } from './chunks.js'
 import { blockKeysFor, decodeBlock, splitFeatures, type Water } from '../shared/osmBlocks.js'
 
 /**
@@ -19,21 +20,11 @@ const DIR = new URL('../../data/osm/', import.meta.url).pathname
 
 export interface RoadsLoaded {
   index: RoadIndex
-  ways: number
   /** Water outlines in the same blocks, with the islands standing in them. */
   water: Water
-  /** Blocks that held something, against the number looked for. */
-  blocks: number
-  wanted: number
-  byTier: Record<string, number>
 }
 
-export async function loadRoads(bbox: {
-  minE: number
-  minN: number
-  maxE: number
-  maxN: number
-}): Promise<RoadsLoaded> {
+export async function loadRoads(bbox: Box): Promise<RoadsLoaded> {
   let built: { version: string; blocks: string[] }
   try {
     built = JSON.parse(await readFile(join(DIR, 'index.json'), 'utf8')) as typeof built
@@ -48,23 +39,15 @@ export async function loadRoads(bbox: {
   const index = new RoadIndex()
   const seen = new Set<number>()
   const water: Water = { rings: [], islands: [] }
-  const byTier: Record<string, number> = {}
-  let ways = 0
-  let blocks = 0
 
   for (const key of keys) {
     if (!present.has(key)) continue
     const bytes = await readFile(join(DIR, built.version, `${key}.bin`))
-    blocks++
     const split = splitFeatures(decodeBlock(key, bytes), seen)
-    for (const road of split.roads) {
-      index.add(road)
-      ways++
-      byTier[road.tier] = (byTier[road.tier] ?? 0) + 1
-    }
+    for (const road of split.roads) index.add(road)
     water.rings.push(...split.water.rings)
     water.islands.push(...split.water.islands)
   }
 
-  return { index, ways, water, blocks, wanted: keys.length, byTier }
+  return { index, water }
 }

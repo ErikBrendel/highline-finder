@@ -1,5 +1,4 @@
-import { addPhase, phaseCount } from '../shared/phases.js'
-import { chunks, type Done, type Pool } from './pool.js'
+import { chunks, type Pool } from './pool.js'
 import type { AnchorTable } from './openness.js'
 import {
   poolScored,
@@ -9,7 +8,7 @@ import {
   type TerrainPairs,
 } from './lines.js'
 import type { Candidate, Params } from '../shared/types.js'
-import type { Box } from './regions.js'
+import type { Box } from './chunks.js'
 
 /**
  * The three expensive stages, run across the pool.
@@ -28,25 +27,16 @@ import type { Box } from './regions.js'
 
 const SPLIT = 16
 
-/** What the workers measured inside their hot loops, folded back into this thread's report. */
-function fold(results: Done[]): void {
-  for (const done of results) {
-    for (const [name, ms] of done.phases) addPhase(name, ms)
-    for (const [name, n] of done.counts) phaseCount(name, n)
-  }
-}
-
 export async function pairInParallel(
   pool: Pool,
   table: AnchorTable,
-  /** Which ground's pairs to keep, or null for all of them. See PairSearchRange. */
-  owns: Box | null,
+  /** Which ground's pairs to keep. See PairSearchRange. */
+  owns: Box,
 ): Promise<TerrainPairs> {
   const ranges = chunks(table.count, pool.size * SPLIT)
   const results = await pool.run(
     ranges.map(([from, to]) => ({ kind: 'pairs' as const, anchors: table, from, to, owns })),
   )
-  fold(results)
 
   const parts = results.map((d) => d.value as TerrainPairs)
   const count = parts.reduce((s, part) => s + part.count, 0)
@@ -71,7 +61,6 @@ export async function scoreInParallel(
   table: AnchorTable,
   found: TerrainPairs,
   p: Params,
-  distinct: boolean,
 ): Promise<FindResult> {
   const shared = new Int32Array(new SharedArrayBuffer(found.pairs.length * 4))
   shared.set(found.pairs)
@@ -83,10 +72,8 @@ export async function scoreInParallel(
       anchors: table,
       from,
       to,
-      distinct,
     })),
   )
-  fold(results)
   return poolScored(results.map((d) => d.value as Scored), found, p)
 }
 
@@ -100,7 +87,6 @@ export async function refineInParallel(
       candidates: candidates.slice(from, to),
     })),
   )
-  fold(results)
   const parts = results.map((d) => d.value as RefineResult)
   const sum = (pick: (part: RefineResult) => number) => parts.reduce((s, x) => s + pick(x), 0)
   return {

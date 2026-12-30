@@ -52,9 +52,8 @@ any of this:
 - **Decide the minimum length and height on purpose.** `npm run slackmap` puts only 22 of 43 real German
   highlines inside every hard filter; `minExposure` (10 m) and `minLength` (50 m) refuse nearly all the
   others. Loosen them, or make them a setting.
-- **Known-good lines as a regression suite.** Nothing shows what the search misses. Two first entries: a
-  church tower to a roof in Eberswalde (`a=52.8321541,13.8205483`, `b=52.8291945,13.8212374`), which it
-  does not find, and Vehlen, where lines have been rigged and it finds four.
+- **Known-good lines as a regression suite.** Nothing shows what the search misses. A first entry:
+  Vehlen, where lines have been rigged.
 - **Measured no-fall zones and walk length.** The planner uses them, the search still waives a fixed 10 m
   at each end and ranks by span. `maxSagRatio` then has to be bisected against measured zones, and the
   score's margin term needs a new definition.
@@ -66,44 +65,22 @@ any of this:
 - **Anchor quality.** Rock, sand or loose spoil, partly derivable from land cover and geological maps.
 - **Anchors on the side of a building.** Urban lines are often rigged off a parapet or a window, metres
   below the roof. Needs LoD2 models.
-- **Roofs outside Eberswalde.** `URBAN_AREAS` is one rectangle, and even inside it a flat tile is loaded
-  only for a roof 25 m above its surroundings.
+- **Roofs as anchors.** The search finds natural lines only; to it a building is an obstacle.
 - **Refinement before dedup**, and one that can escape a local optimum: levelling one end often makes the
   score worse until the other end follows.
-- **Lines up to 800 m.** Brandenburg's relief makes anything beyond about 1 km pointless. The cheap test is
-  to raise `maxLength` on a downloaded chunk such as `52_729` and count what appears.
+- **Lines up to 800 m.** The cheap test is to raise `maxLength` on one square such as `52_729` and count
+  what appears.
 - **Bridge heights.** They come from the surface model, which also sees railings and traffic, so they read a
   metre or two too high.
 
 ## Search: cost and scale
 
-- **Fetch the surface model only for lines that survive.** Today it is fetched for every pair that clears
-  the terrain. Scoring once without canopy first would save about a third of the biggest download.
-- **Road crossings.** Last measured at 32 % of a run. Reuse the nearby roads across a refinement's steps.
-- **Work split by anchors, not by index range.** The slowest piece holds up each region; one measured run
-  used 4.4 of 9 threads.
-- **Recompute what a change touches.** Naming ground should also select every chunk within `maxLength`.
-- **Share anchors between neighbouring chunks.** About 23 % are scanned twice.
-- **Check the nationwide lines** ([pipeline.md](pipeline.md#every-state-the-nationwide-search)): the best ones
-  against real surface models, and against highlines known to exist. On rock the score hardly tells good from
+- **Reuse the nearby roads** across a refinement's steps, instead of looking them up at each one.
+- **Share anchors between neighbouring squares.** About 23 % are scanned twice.
+- **Check the found lines**: the best ones against real surface models, and against highlines known to exist. On rock the score hardly tells good from
   very good.
 - **Search in the browser**, for any area. The algorithms are platform-independent. Missing: running them
   off the main thread, and deciding how much to fetch.
-
-## Search: Saxony
-
-The Elbsandsteingebirge is the obvious first target, and all the data is open. Tiles are flat URLs in the
-same projection as Brandenburg's, and the surface model is about eight times smaller.
-
-- `cache.ts` has one hard-coded survey and `raster.ts` a fixed 1 km tile grid. Both have to become
-  properties of the source; Saxony's tiles are 2 km. `src/web/sources.ts` has that shape for the
-  surface model.
-- Search named chunks first. A statewide run needs a coarse pre-pass, and Saxony has no service for it; the
-  federal DGM200 is the candidate.
-- Canopy scores will not be comparable with Brandenburg's: this is a 1 m laser scan, that is 0.2 m
-  photogrammetry.
-
-Saxony-Anhalt comes later: it needs both another way to fetch data and another projection zone.
 
 ## Hosting
 

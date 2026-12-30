@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CHUNK_M,
-  chunkArea,
   chunkAt,
   chunkBounds,
   chunkName,
   chunksOver,
+  loadedBounds,
+  owns,
   parseChunk,
 } from './chunks.js'
-import { workAreas } from './regions.js'
-import { DEFAULT_AOIS, DEFAULT_PARAMS } from './params.js'
-import { owns } from './regions.js'
+import { DEFAULT_PARAMS } from './params.js'
 
 const p = DEFAULT_PARAMS
 
@@ -52,40 +50,13 @@ describe('chunksOver', () => {
   })
 })
 
-describe('a chunk as a unit of work', () => {
-  const area = chunkArea(parseChunk('53_729'))
-
-  it('loads further than it owns, by more than a partner can reach', () => {
-    const reach = (a: number, b: number) => Math.abs(a - b)
-    expect(reach(area.bbox.minE, area.owns!.minE)).toBeGreaterThanOrEqual(p.maxLength)
-    expect(reach(area.bbox.maxE, area.owns!.maxE)).toBeGreaterThanOrEqual(p.maxLength)
-    expect(reach(area.bbox.maxN, area.owns!.maxN)).toBeGreaterThanOrEqual(p.maxLength)
+describe('loadedBounds', () => {
+  it('reaches further than the chunk owns, by more than a partner can be away', () => {
+    const [loaded, owned] = [loadedBounds(parseChunk('53_729')), chunkBounds(parseChunk('53_729'))]
+    expect(owned.minE - loaded.minE).toBeGreaterThanOrEqual(p.maxLength)
+    expect(loaded.maxE - owned.maxE).toBeGreaterThanOrEqual(p.maxLength)
+    expect(loaded.maxN - owned.maxN).toBeGreaterThanOrEqual(p.maxLength)
     // South is only probed, not paired across, but the probes still need ground under them.
-    expect(reach(area.bbox.minN, area.owns!.minN))
-      .toBeGreaterThanOrEqual(p.nearProbeLength + p.dropSearchRadius)
-  })
-
-  it('scans anchors over everything it loaded, not only what it owns', () => {
-    // A partner in the halo has to exist as an anchor or the line across the seam is never found.
-    // What stops the halo producing duplicates is `owns`, which terrainPairs applies.
-    expect(area.boxes).toEqual([area.bbox])
-  })
-
-  it('is on the lattice whatever its halo does', () => {
-    expect(area.owns!.maxE - area.owns!.minE).toBe(CHUNK_M)
-    expect(area.owns!.minE % CHUNK_M).toBe(0)
-    expect(area.owns!.minN % CHUNK_M).toBe(0)
-  })
-})
-
-describe('chunks and areas of interest side by side', () => {
-  it('never merge, however close they are', () => {
-    // workAreas unions areas of interest within maxLength of each other. Chunks are built outside
-    // it entirely, which is the only reason a swathe of them does not collapse into one region.
-    const merged = workAreas(DEFAULT_AOIS, p.maxLength)
-    const chunks = ['52_728', '53_728', '52_729', '53_729'].map((n) => chunkArea(parseChunk(n)))
-    const ids = new Set([...merged, ...chunks].map((a) => a.id))
-    expect(ids.size).toBe(merged.length + chunks.length)
-    for (const c of chunks) expect(c.aois).toHaveLength(1)
+    expect(owned.minN - loaded.minN).toBeGreaterThanOrEqual(p.nearProbeLength + p.dropSearchRadius)
   })
 })

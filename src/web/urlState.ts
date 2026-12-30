@@ -1,4 +1,3 @@
-import { LINE_KINDS, type LineKind } from '../shared/types.js'
 import { NO_LINE, type LatLon, type LineSpec } from './planPoints.js'
 
 /**
@@ -59,12 +58,6 @@ const FILTER_PARAMS: Record<keyof Filters, string> = {
   minSag: 'fall',
 }
 
-/**
- * The two searches whose lines the map can show. The survey search ran on Brandenburg's own survey
- * data, the nationwide one on data every state has.
- */
-export type SearchName = 'survey' | 'nationwide'
-
 export interface UrlState {
   /** south, west, north, east. */
   bbox: [number, number, number, number] | null
@@ -80,10 +73,6 @@ export interface UrlState {
    * on -- and a link that was sent from the full view is a link to that view of the line.
    */
   full: boolean | null
-  /** Whose lines Brandenburg shows. Null is the survey search, which is the default. */
-  brandenburg: SearchName | null
-  /** Anchor classes shown. Null means {@link KINDS_DEFAULT}. */
-  kinds: LineKind[] | null
   /** Only the sliders that have been moved off {@link FILTER_DEFAULTS}. */
   filters: Partial<Filters>
 }
@@ -95,8 +84,6 @@ const EMPTY: UrlState = {
   basemapMix: null,
   showFound: null,
   full: null,
-  brandenburg: null,
-  kinds: null,
   filters: {},
 }
 
@@ -179,19 +166,6 @@ function point(raw: string | null): LatLon | null {
 /** `0` turns a layer off. Anything else, including an absent parameter, leaves it on. */
 const toggle = (raw: string | null): boolean | null => (raw === null ? null : raw !== '0')
 
-/** Without urban, which is unfinished: roofs are only searched in a few rectangles. */
-export const KINDS_DEFAULT: readonly LineKind[] = ['natural']
-
-/** A comma-separated subset of the anchor classes. Unrecognised names are ignored. */
-function kinds(raw: string | null): LineKind[] | null {
-  if (raw === null) return null
-  const wanted = raw.split(',')
-  const out = LINE_KINDS.filter((k) => wanted.includes(k))
-  // An empty list is a real setting -- it means show no lines -- but a parameter naming nothing
-  // recognisable is a broken link, and falling back to the default beats an empty map.
-  return out.length || raw === '' ? out : null
-}
-
 export function parseUrl(search: string): UrlState {
   const q = new URLSearchParams(search)
   const at = numbers(q.get('at'), 4)
@@ -216,8 +190,6 @@ export function parseUrl(search: string): UrlState {
     basemapMix: map ? map[0]! : null,
     showFound: toggle(q.get('found')),
     full: toggle(q.get('full')),
-    brandenburg: q.get('brandenburg') === 'nationwide' ? 'nationwide' : null,
-    kinds: kinds(q.get('kinds')),
     filters,
   }
 }
@@ -234,8 +206,6 @@ export function toSearch(s: UrlState): string {
   if (s.basemapMix !== null) q.set('map', s.basemapMix.toFixed(1))
   if (s.showFound === false) q.set('found', '0')
   if (s.full === true) q.set('full', '1')
-  if (s.brandenburg) q.set('brandenburg', s.brandenburg)
-  if (s.kinds) q.set('kinds', s.kinds.join(','))
   for (const [field, param] of Object.entries(FILTER_PARAMS) as [keyof Filters, string][]) {
     const v = s.filters[field]
     if (v !== undefined) q.set(param, String(Math.round(v * 100) / 100))

@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import maplibregl, { type Map as MlMap } from 'maplibre-gl'
-import type {
-  Aoi,
-  DatasetMeta,
-  Params,
-} from '../shared/types.js'
+import type { Params } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
-import { utmBounds } from '../shared/geo.js'
 import { report } from './report.js'
 import {
   BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, SCORE_COLOR, SPAN_CAPS,
-  basemapOpacity, basemapVisible, boxRing, lineOpacity, lineWidth, stopAt,
+  basemapOpacity, basemapVisible, lineOpacity, lineWidth, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
 import type { HeatSpot } from './heat.js'
@@ -53,27 +48,10 @@ function toGeoJson(cs: FoundLine[]): GeoJSON.FeatureCollection {
 const emptyCollection: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 
-const rings = (of: [number, number][][]): GeoJSON.FeatureCollection => ({
-  type: 'FeatureCollection',
-  features: of.map((ring) => ({
-    type: 'Feature',
-    properties: {},
-    geometry: { type: 'LineString', coordinates: ring },
-  })),
-})
-
-/**
- * The view to open on before the dataset has arrived, south-west and north-east.
- *
- * The map is built and interactive within a frame now, which means it has to be pointed somewhere
- * before anything is known about what was searched. Berlin and Brandenburg is the honest answer:
- * the search covers the state, so the state is the view -- and once candidates.json lands the AOIs
- * it actually holds are fitted over the top, which for a statewide dataset moves the camera by
- * almost nothing and for a single test chunk moves it to that chunk.
- */
-const SEARCHED_STATE: [[number, number], [number, number]] = [
-  [11.17, 51.32],
-  [14.83, 53.6],
+/** Where a visit without a view in its link starts: all of Germany, south-west and north-east. */
+const GERMANY: [[number, number], [number, number]] = [
+  [5.87, 47.27],
+  [15.04, 55.06],
 ]
 
 /**
@@ -89,11 +67,6 @@ const heatGeoJson = (spots: HeatSpot[]): GeoJSON.FeatureCollection => ({
     geometry: { type: 'Point', coordinates: [lon, lat] },
   })),
 })
-
-/** The rectangles a roof could be anchored in, as outlines. Plain boxes, not a region's geometry. */
-function urbanRings(areas: Aoi[]): [number, number][][] {
-  return areas.map((a) => boxRing(utmBounds(a)))
-}
 
 /**
  * The lens the line's clearance is actually measured across, as a polygon.
@@ -253,10 +226,8 @@ function lineFeature(a: LatLon, b: LatLon): GeoJSON.FeatureCollection {
 }
 
 interface Props {
-  /** Null until meta.json lands, which the map is built and usable before. Never in lite mode. */
-  meta: DatasetMeta | null
-  /** What the band around the planned line is measured with. Null until it is known. */
-  params: Params | null
+  /** What the band around the planned line is measured with. */
+  params: Params
   visible: FoundLine[]
   /** Swell the found lines, while the control that counts them is under the pointer. */
   emphasiseLines: boolean
@@ -264,12 +235,7 @@ interface Props {
   open: boolean
   basemapMix: number
   heat: HeatSpot[]
-  /**
-   * Whether to outline the ground a roof counted in. It is the answer to "why are there no urban
-   * lines here", so it follows the urban filter rather than a switch of its own.
-   */
-  showUrban: boolean
-  /** south, west, north, east from the URL; falls back to fitting every AOI. */
+  /** south, west, north, east from the URL; without one the map opens on all of Germany. */
   initialBbox: [number, number, number, number] | null
   /** Where the device says it is, or null when nobody is asking. */
   fix: Fix | null
@@ -303,14 +269,12 @@ interface Props {
 }
 
 export function MapView({
-  meta,
   params,
   visible,
   emphasiseLines,
   open,
   basemapMix,
   heat,
-  showUrban,
   initialBbox,
   fix,
   locating,
@@ -366,8 +330,6 @@ export function MapView({
   const emphasiseLinesRef = useRef(emphasiseLines)
   emphasiseLinesRef.current = emphasiseLines
   const onViewportRef = useRef(onViewport)
-  /** Whether the user has taken the camera themselves, which stops the dataset from moving it. */
-  const userMoved = useRef(false)
   /**
    * Whether the last thing to touch the map was a finger.
    *
@@ -393,7 +355,7 @@ export function MapView({
       const [south, west, north, east] = initialBbox
       bounds.extend([west, south]).extend([east, north])
     } else {
-      bounds.extend(SEARCHED_STATE[0]).extend(SEARCHED_STATE[1])
+      bounds.extend(GERMANY[0]).extend(GERMANY[1])
     }
     const m = new maplibregl.Map({
       container: el.current,
@@ -509,10 +471,7 @@ export function MapView({
        * Not a debug view and not a filter. Every basemap here is a stack of state surveys, so what
        * is drawn changes at a state line everywhere in the country -- twenty-centimetre imagery to
        * Sentinel-2's ten metres, a one-metre relief to basemap.de's five. Without the border that
-       * seam reads as a rendering fault; with it, it is a fact about who publishes what. It is also
-       * where the found lines end: everything in this dataset is inside Brandenburg, and the hole
-       * in the middle of it is Berlin, which the city model does not cover, so a line there is
-       * natural whatever the urban rectangles say.
+       * seam reads as a rendering fault; with it, it is a fact about who publishes what.
        *
        * Two layers, because the borders say two different things. Solid is a survey that answers
        * here at full quality, canopy included.
@@ -556,19 +515,6 @@ export function MapView({
           ;(m.getSource('borders') as maplibregl.GeoJSONSource | undefined)?.setData(geo)
         })
         .catch((e: unknown) => report('loading boundaries.json', e))
-
-      m.addSource('urban', { type: 'geojson', data: emptyCollection })
-      m.addLayer({
-        id: 'urban',
-        type: 'line',
-        source: 'urban',
-        paint: {
-          'line-color': '#f59e0b',
-          'line-width': 2.5,
-          'line-dasharray': [6, 3],
-          'line-opacity': 0,
-        },
-      })
 
       // Under the lines, over everything else: it is context for the selected line, not a feature.
       m.addSource('band', { type: 'geojson', data: emptyCollection })
@@ -751,12 +697,7 @@ export function MapView({
         const b = m.getBounds()
         onViewportRef.current([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], m.getZoom())
       })
-      m.on('movestart', (e) => {
-        // originalEvent is set only for a gesture: a fitBounds of our own must not count as the
-        // user taking over, or opening the page would immediately pin the fallback view.
-        if (e.originalEvent) userMoved.current = true
-        setMenu(null)
-      })
+      m.on('movestart', () => setMenu(null))
 
       m.on('mouseenter', 'lines-hit', () => { m.getCanvas().style.cursor = 'pointer' })
       m.on('mouseleave', 'lines-hit', () => { m.getCanvas().style.cursor = '' })
@@ -783,27 +724,6 @@ export function MapView({
     // borders, every overlay -- is fed into sources that already exist, because tearing the map
     // down to take delivery would undo the point of showing it early.
   }, [])
-
-  /**
-   * The urban outlines, once there is a dataset to draw them from.
-   *
-   * Also the moment the camera settles: with no view in the link the map opened on the whole state,
-   * and the AOIs are the first thing that can improve on that. Only while the user has not moved --
-   * a camera that jumps a second after you started panning is a map fighting you.
-   */
-  useEffect(() => {
-    const m = map.current
-    if (!m || !ready || !meta) return
-    ;(m.getSource('urban') as maplibregl.GeoJSONSource | undefined)?.setData(
-      rings(urbanRings(meta.urbanAreas)),
-    )
-    if (initialBbox || userMoved.current) return
-    const bounds = new maplibregl.LngLatBounds()
-    for (const a of meta.regions.flatMap((r) => r.aois)) {
-      bounds.extend([a.west, a.south]).extend([a.east, a.north])
-    }
-    if (!bounds.isEmpty()) m.fitBounds(bounds, { padding: 40, animate: false })
-  }, [meta, ready, initialBbox])
 
   useEffect(() => {
     const m = map.current
@@ -859,12 +779,6 @@ export function MapView({
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
-    m.setPaintProperty('urban', 'line-opacity', showUrban ? 0.9 : 0)
-  }, [showUrban, ready])
-
-  useEffect(() => {
-    const m = map.current
-    if (!m || !ready) return
     const src = m.getSource('custom') as maplibregl.GeoJSONSource | undefined
     src?.setData(custom.a && custom.b ? lineFeature(custom.a, custom.b) : emptyCollection)
   }, [custom, ready])
@@ -905,7 +819,6 @@ export function MapView({
     const m = map.current
     if (!m || !ready || !focus) return
     const [south, west, north, east] = focus.bbox
-    userMoved.current = true
     // The side panel may have opened in the same render, and the map only notices on its next
     // frame: fitted before that, the spot would land off to one side of what is left of it.
     m.resize()
@@ -942,7 +855,6 @@ export function MapView({
     })
     if (!flyToFix.current) return
     flyToFix.current = false
-    userMoved.current = true
     m.easeTo({ center: [fix.lon, fix.lat], zoom: Math.max(m.getZoom(), LINES_FROM + 2) })
   }, [fix, ready])
 
@@ -956,7 +868,7 @@ export function MapView({
     if (!m || !ready) return
     const src = m.getSource('band') as maplibregl.GeoJSONSource | undefined
     src?.setData(
-      custom.a && custom.b && params ? bandFeature(custom.a, custom.b, params) : emptyCollection,
+      custom.a && custom.b ? bandFeature(custom.a, custom.b, params) : emptyCollection,
     )
   }, [custom, params, ready])
 

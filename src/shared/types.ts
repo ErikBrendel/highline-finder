@@ -1,23 +1,10 @@
 /**
- * Output schema of the pipeline, and the schema contract between it and the web app.
+ * What the search, the planner and the viewer agree on. Which part of a found line is published,
+ * and in what shape, is in foundLines.ts.
  *
- * A {@link Dataset} is written as two files rather than one. `meta.json` is everything about the
- * run -- the regions, the parameters, the counts, the ends of every slider -- and is small enough
- * to land at once; `candidates.json` is the lines, and is three megabytes. Split because the panel
- * that filters the lines is built entirely out of the first, so it can be working while the second
- * is still arriving, and so can the planner.
- *
- * Height convention throughout: metres above sea level in DHHN2016 (the vertical datum the
- * Brandenburg rasters use), never metres above ground, unless a field says "clearance".
+ * Height convention throughout: metres above sea level in DHHN2016, never metres above ground,
+ * unless a field says "clearance".
  */
-
-/** Area of interest, WGS84 degrees. */
-export interface Aoi {
-  south: number
-  west: number
-  north: number
-  east: number
-}
 
 export interface Params {
   /**
@@ -79,14 +66,6 @@ export interface Params {
    * Most lateral samples per side at one station. The step grows past this rather than the count.
    */
   sideSamplesPerSide: number
-  /**
-   * Most other kept lines any one line may cross, or 0 to keep everything.
-   *
-   * A limit on how dense a mesh of near-identical lines is allowed to get. See thinCrossings.
-   */
-  maxCrossings: number
-  /** Highest-scoring lines per region kept regardless of how much they cross. */
-  keepBest: number
   /** Grid spacing of candidate anchor positions. */
   anchorStep: number
   /** Number of angular sectors in the openness bitmask. */
@@ -145,12 +124,9 @@ export interface Params {
    * highline anyone could rig, and reporting it as a candidate is noise rather than information.
    */
   maxCanopyBlocked: number
-  /**
-   * Resolution the coarse pre-pass measures terrain at, in metres. Fetched from the survey's WCS
-   * with the scaling extension, so no new product is involved.
-   */
+  /** Resolution the coarse pre-pass measures terrain at, in metres. */
   maskRes: number
-  /** Radius the coarse drop is measured over. Scaled up from dropSearchRadius, see coarse.ts. */
+  /** Radius the coarse drop is measured over. Scaled up from dropSearchRadius, see tiles.ts. */
   maskRadius: number
   /**
    * Fall the coarse pass demands before full-resolution data is fetched, in metres. 0 disables the
@@ -170,40 +146,19 @@ export interface Params {
    * `maskRes` changes.
    */
   maskMinCoverage: number
-  /** Anchorable roofs a tile needs to be fetched on the strength of its buildings alone. */
-  maskMinRoofs: number
-  /**
-   * How far the ground must fall below a roof before that roof can pull its tile in, in metres.
-   *
-   * Deliberately far above `minDropDepth`, which is what a line actually needs. See params.ts.
-   */
-  maskMinRoofDrop: number
   /** Samples kept in the serialised profile, to bound output size. */
   profilePoints: number
 }
 
 /**
- * What a line's two anchors stand on, which is the axis results are split along.
+ * What a line's two anchors stand on. The search finds natural lines only, an urban one is always
+ * planned by hand.
  *
  * Two buckets and not three. A roof at one end was its own class for a while, on the theory that
  * half a building is half the problem; it is not. Either end being a roof means finding an owner,
- * asking for the roof and rigging off a structure, and the natural end saves none of that. Splitting
- * them scattered the urban work across two filters and left neither showing what there was to look
- * at, which is the opposite of what the axis is for.
- *
- * Serialisation order as well as the type: an endpoint carries its kind as an index into this,
- * where a string per endpoint would cost more than the endpoint does. See shared/anchoring.ts for
- * why the classification is about the anchors and not about the surroundings.
+ * asking for the roof and rigging off a structure, and the natural end saves none of that.
  */
-export const LINE_KINDS = ['natural', 'urban'] as const
-
-export type LineKind = (typeof LINE_KINDS)[number]
-
-/** One value per kind, which is how the line list is stored. */
-export type ByKind<T> = Record<LineKind, T>
-
-export const byKind = <T>(make: (kind: LineKind) => T): ByKind<T> =>
-  Object.fromEntries(LINE_KINDS.map((kind) => [kind, make(kind)])) as ByKind<T>
+export type LineKind = 'natural' | 'urban'
 
 /**
  * Traffic classes, by how much air a line over them needs. See shared/roads.ts for what falls into
@@ -337,13 +292,6 @@ export interface ScoreParts {
 
 export interface Candidate {
   id: string
-  /**
-   * Which of the three anchor classes this line is.
-   *
-   * Not serialised: `Dataset.lines` holds three lists and the list a line is in says which, so
-   * writing it per line would repeat the same word twenty-five thousand times. The web app puts it
-   * back on load, so everything downstream of either side sees one shape.
-   */
   kind: LineKind
   a: AnchorOut
   b: AnchorOut
@@ -392,102 +340,10 @@ export interface Candidate {
    */
   crossings?: Crossing[]
   /**
-   * Never present in the dataset. It is working state while a line is being evaluated, and the slot
+   * Never present on a found line. It is working state while a line is being evaluated, and the slot
    * the browser fills in for the one line it is looking at, measured live from the elevation
    * service. The pipeline strips it: a profile per candidate was most of the file, and the viewer
    * only ever needs the one that is open -- at a far finer resolution than the search can afford.
    */
   profile?: StoredProfile
-}
-
-/**
- * One rasterised grid and what came out of it.
- *
- * Several AOIs share a region when they are close enough for a line to span between them, so the
- * search sees one grid rather than two that each miss the seam -- which is why this carries a list
- * of AOIs rather than one.
- */
-export interface Region {
-  /** Its cache identity: `region_<hash>` for an area of interest, `chunk_<e>_<n>` for a chunk. */
-  id: string
-  aois: Aoi[]
-  /**
-   * The ground this region is answerable for, when that is narrower than what it rasterised.
-   *
-   * Set for a chunk, which loads a kilometre beyond its own edges so a partner across the seam
-   * exists to be found, and then reports only the lines whose first anchor is its own. Null for an
-   * area of interest, which reports whatever its rectangles hold. This, not `bbox25833`, is what a
-   * coverage map should draw: two neighbouring chunks overlap in what they load and tile exactly in
-   * what they own.
-   */
-  owns25833: { minE: number; minN: number; maxE: number; maxN: number } | null
-  /**
-   * When this region's results were computed.
-   *
-   * Results are kept until a run is told to rebuild them, so a dataset's regions are not
-   * necessarily of one vintage and are not necessarily comparable with each other. This is the only
-   * signal there is: neither a change to the parameters nor one to the search itself leaves any
-   * other trace, by design. See regionCache.ts.
-   */
-  generatedAt: string
-  /** EPSG:25833 bounds actually rasterised. */
-  bbox25833: { minE: number; minN: number; maxE: number; maxN: number }
-  width: number
-  height: number
-  groundMin: number
-  groundMax: number
-  anchorsScanned: number
-  anchorsKept: number
-}
-
-export interface DatasetMeta {
-  generatedAt: string
-  regions: Region[]
-  params: Params
-  /**
-   * Where a roof was allowed to be anchored on. Everywhere else was searched for natural lines
-   * only, so this is not decoration: it says which parts of the map were asked a different
-   * question. See URBAN_AREAS in params.ts.
-   */
-  urbanAreas: Aoi[]
-  sources: { name: string; url: string; attribution: string; note: string }[]
-  stats: {
-    anchorsScanned: number
-    anchorsKept: number
-    pairsInRange: number
-    pairsSectorPassed: number
-    pairsLevelEnough: number
-    pairsFeasible: number
-    candidatesAfterDedup: number
-    refinedCount: number
-    refineMeanGain: number
-    runtimeMs: number
-  }
-  /** How many lines of each kind, so the anchor toggles can be labelled before the lines land. */
-  lineCounts: ByKind<number>
-  /**
-   * Where the dataset-fitted sliders end.
-   *
-   * Computed here rather than by scanning the loaded lines, because the panel these size is meant
-   * to work before there are any lines to scan. Each is the largest value in the dataset rounded
-   * up, with a floor so an empty or tiny dataset still gives a slider something to travel over.
-   */
-  ranges: {
-    score: number
-    length: number
-    exposure: number
-  }
-}
-
-export interface Dataset {
-  /** Served as `meta.json`. */
-  meta: DatasetMeta
-  /**
-   * Every distinct line, in three lists rather than one with a label on each entry.
-   *
-   * The split is the storage form of the filter: asking for natural lines only is the common case
-   * and it is 26 % of the data, so the shape that makes that cheap to load is the shape it is
-   * stored in. Each entry's own `kind` field is omitted because the list already says it.
-   */
-  lines: ByKind<Candidate[]>
 }

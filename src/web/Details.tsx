@@ -1,7 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Candidate, LineKind, Params, ProfileSample } from '../shared/types.js'
 import type { PlannedLine, RigHeights } from '../shared/plan.js'
-import { DEV_MODE } from './devMode.js'
 import { TRUNK_FRACTION, rigMeans, rigRange, type Standing } from '../shared/anchoring.js'
 import type { Cover } from './landcover.js'
 import { MOVED_DEPTH, type Canopy } from './terrain.js'
@@ -205,6 +204,8 @@ interface Props {
   roadState: 'ok' | 'loading' | 'failed'
   /** Which ends stand on a building rather than on terrain. */
   onRoof: { a: boolean; b: boolean } | null
+  /** Whether the search found this line, rather than anyone planning it. */
+  found: boolean
   planned: PlannedLine | null
   /** Endpoints to fall back on before there is a measurement to read them from. */
   at: { a: LatLon; b: LatLon } | null
@@ -226,9 +227,9 @@ interface Props {
   earthMoved: boolean
   /**
    * The sag this line is measured at, and the lowest it may go. A found line shares
-   * it with the filter panel's slider. Null until the parameters are known.
+   * it with the filter panel's slider.
    */
-  sag: { pct: number; floor: number } | null
+  sag: { pct: number; floor: number }
   onSag: (pct: number) => void
   /** Whether this line fills the window. Lives in the URL, so it is the App's to hold. */
   full: boolean
@@ -284,7 +285,7 @@ const KEEP_VISIBLE = 40
 
 export function Details({
   c, profile, wings, cover, params, roadState, onRoof, planned, at, tooLong, failed, fetching,
-  canopy, assumedRoof, earthMoved, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
+  found, canopy, assumedRoof, earthMoved, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
   rig, onRig, onFlip, guideOpen, onClose, keep, editable, holding, companions, onCompanion, lineSwitches,
 }: Props) {
   /**
@@ -557,7 +558,8 @@ export function Details({
             }),
           },
         ]),
-    ...(DEV_MODE ? [{
+    // What the score is made of, for tuning it.
+    ...(import.meta.env.DEV ? [{
       label: 'Score: exp / len / canopy / clear / level',
       // Dashed per component rather than through `stat`, which blanks a whole row at the first
       // NaN: the canopy is unknown everywhere without a surface model, and the four parts that
@@ -681,7 +683,7 @@ export function Details({
             rig={rig}
             // The sag actually drawn, not the dataset's: the slider re-measures every line, and the
             // span in the picture has to be the span in the figures beside it.
-            sagRatio={c ? (c.length > 0 ? c.sag / c.length : 0) : (sag?.pct ?? 0) / 100}
+            sagRatio={c ? (c.length > 0 ? c.sag / c.length : 0) : sag.pct / 100}
             others={companions}
             onOtherTapped={holding ? undefined : onCompanion}
             lineSwitches={lineSwitches}
@@ -693,7 +695,7 @@ export function Details({
 
         {/* Only in the full view: on the card the filter panel is a click away and the room is worth
             more than a duplicate. Here there is room, and this is where the answer it changes is. */}
-        {full && sag && (
+        {full && (
           <div className="sagbar">
             <FallDepthSlider value={sag.pct} min={sag.floor} lengthM={c?.length ?? null} onChange={onSag} />
           </div>
@@ -811,6 +813,15 @@ export function Details({
           </div>
         )}
 
+        {found && (
+          <div className="violations" data-tone="wait">
+            <b>Computed, not checked</b>
+            <div>
+              A program found this line in elevation data. Whether it can be rigged, whether you may go
+              there and whether the place is protected are yours to find out.
+            </div>
+          </div>
+        )}
         {/* Same shape as the road banner and the same reason: a figure nobody measured must not read
             as a figure that came out well. */}
         {canopy === 'estimated' && (
@@ -888,9 +899,7 @@ export function Details({
           planned.violations.length > 0 ? (
             <div className="violations">
               <b>
-                {DEV_MODE
-                  ? `Would not qualify as a candidate — costing ${planned.penalty.toFixed(1)} score:`
-                  : 'Breaks a hard limit:'}
+                Breaks a hard limit:
               </b>
               <ul>
                 {planned.violations.map((v) => (
@@ -900,9 +909,7 @@ export function Details({
             </div>
           ) : unmeasured === 0 && roadState === 'ok' && (
             <div className="note" style={{ margin: '8px 0 0' }}>
-              {DEV_MODE
-                ? 'Meets every hard constraint.'
-                : 'Clears every hard limit this tool checks.'}
+              Clears every hard limit this tool checks.
             </div>
           )
         )}

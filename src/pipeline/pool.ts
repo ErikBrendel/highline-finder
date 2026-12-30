@@ -4,7 +4,7 @@ import type { AnchorTable } from './openness.js'
 import type { GridShare } from '../shared/grid.js'
 import type { MaskShare } from '../shared/anchoring.js'
 import type { Candidate, Params } from '../shared/types.js'
-import type { Box } from './regions.js'
+import type { Box } from './chunks.js'
 
 /**
  * A fixed set of worker threads sharing one region's rasters.
@@ -33,7 +33,7 @@ export interface SharedRegion {
   ground: GridShare
   roofs: MaskShare | null
   water: MaskShare | null
-  bbox: { minE: number; minN: number; maxE: number; maxN: number }
+  bbox: Box
   params: Params
 }
 
@@ -43,8 +43,8 @@ export type Job =
       anchors: AnchorTable
       from: number
       to: number
-      /** The ground whose pairs this run owns, or null for all of it. See PairSearchRange. */
-      owns: Box | null
+      /** The ground whose pairs this run owns. See PairSearchRange. */
+      owns: Box
     }
   | {
       kind: 'score'
@@ -54,8 +54,6 @@ export type Job =
       anchors: AnchorTable
       from: number
       to: number
-      /** Whether to send back distinct lines only. See `scoreDistinct`. */
-      distinct: boolean
     }
   | { kind: 'refine'; candidates: Candidate[] }
   | { kind: 'surface'; grid: GridShare }
@@ -63,9 +61,6 @@ export type Job =
 export interface Done {
   /** Whatever the job produced, shaped by its kind. */
   value: unknown
-  /** Milliseconds per phase and counts per tally, so the run report still sees inside hot loops. */
-  phases: [string, number][]
-  counts: [string, number][]
 }
 
 /** A job that has been handed to a worker and is waiting on its answer. */

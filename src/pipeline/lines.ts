@@ -24,10 +24,9 @@ import {
 } from '../shared/scoring.js'
 import { lineKind, rigRange } from '../shared/anchoring.js'
 import type { Scene } from '../shared/scene.js'
-import { owns, type Box } from './regions.js'
+import { owns, type Box } from './chunks.js'
 import { clearanceNeeded, type WaterCover } from '../shared/water.js'
 import { canopyProfile, clearsHalfway, groundProfile } from '../shared/profile.js'
-import { phaseAt, phaseDone } from '../shared/phases.js'
 
 /**
  * Stages 3-5: pair anchors, choose attachment heights, test the span, score and deduplicate.
@@ -230,9 +229,6 @@ function measureLine(
    */
   terrainAlreadyChecked = false,
 ): Evaluated {
-  // The two exits above the first `phaseDone` are unmeasured on purpose: they are a NaN test and a
-  // comparison, and paying for a clock read to attribute them would cost more than they do.
-  const tGeometry = phaseAt()
   const gA = ground.nearest(a.e, a.n)
   const gB = ground.nearest(b.e, b.n)
   if (Number.isNaN(gA) || Number.isNaN(gB)) return failed('geometry')
@@ -245,14 +241,11 @@ function measureLine(
   const onRoofA = scene.roofs?.covers(a.e, a.n) ?? false
   const onRoofB = scene.roofs?.covers(b.e, b.n) ?? false
   const h = heightsOf(a, b, length, ground, p, scene)
-  phaseDone('anchor geometry', tGeometry)
   if (!h) return failed('offlevel')
 
-  const tGate = phaseAt()
   const clears =
     terrainAlreadyChecked ||
     clearsTerrain(a.e, a.n, b.e, b.n, h.hA, h.hB, length, ground, p, scene.water)
-  phaseDone('terrain gate', tGate)
   if (!clears) return failed('terrain')
 
   // Round the scalars before anything is measured from them. The web app re-derives every
@@ -297,30 +290,22 @@ function measureLine(
    * terrain itself is what lets one call to `rejectionOf` serve both passes: with nothing above the
    * ground, the canopy gate cannot trip, so this asks exactly the questions terrain can answer.
    */
-  const tTerrain = phaseAt()
   const terrain = groundProfile(a, b, roundedLength, ground, p, scene)
-  phaseDone('terrain profile (band)', tTerrain)
 
-  const tEarly = phaseAt()
   const probe = { ...terrain, surface: terrain.ground }
   const early = rawMetricsAt(probe, roundedLength, hA, hB, p.sagRatio, p, undefined)
   const earlyReject = early ? rejectionOf(early, p) : null
-  phaseDone('terrain metrics', tEarly)
   if (!early) return failed('geometry')
   if (earlyReject) return failed(earlyReject)
 
   // The canopy band is drawn rather than scored, so the search never pays for it. A profile that is
   // going to be stored, or one the browser builds for a line being looked at, gets the full thing.
-  const tCanopy = phaseAt()
   // No band series: it is only wanted for drawing, and nothing the pipeline emits is drawn.
   const canopy = canopyProfile(a, b, roundedLength, surface, terrain, p, false)
   provisional.profile = { ...terrain, ...canopy }
-  phaseDone('canopy profile', tCanopy)
 
-  const tTrees = phaseAt()
   const treed = rawMetricsAt(provisional.profile, roundedLength, hA, hB, p.sagRatio, p)!
   const treedReject = rejectionOf(treed, p)
-  phaseDone('canopy metrics', tTrees)
   if (treedReject) return failed(treedReject)
 
   /**
@@ -337,15 +322,9 @@ function measureLine(
    * The visible cost is in the reject histogram: a line failing both clearance or canopy and a
    * crossing is now counted under the former.
    */
-  const tRoads = phaseAt()
   const crossings = scene.roads?.crossings(a, b, p, { ground, surface })
-  phaseDone('road crossings', tRoads)
   provisional.crossings = crossings
 
-  // One phase covering both the measurement and the scoring, with the rejection folded in rather
-  // than returned early: a line that fails here has still paid for the metrics pass, and charging
-  // that to the phase is what makes the reported figure the real cost of measuring.
-  const tScore = phaseAt()
   const m = crossings?.length
     ? rawMetricsAt(provisional.profile, roundedLength, hA, hB, p.sagRatio, p, crossings)
     : treed
@@ -353,7 +332,6 @@ function measureLine(
   // Every measured field is filled in by the same function the web app uses, so the two cannot
   // disagree.
   const scored = m && !reject ? withMetrics(provisional, m, p.sagRatio, p) : null
-  phaseDone('canopy metrics and score', tScore)
   if (reject) return failed(reject)
 
   /**
@@ -368,7 +346,7 @@ function measureLine(
    */
   if (!scored) return failed('geometry')
   // The profile is dropped rather than carried: it is a hundred numbers a candidate, it was most of
-  // candidates.json, and the viewer rebuilds the one line it opens from the elevation service
+  // the published file, and the viewer rebuilds the one line it opens from the elevation service
   // instead. Returned beside the candidate so a test can look at the terrain a line was judged on.
   const { profile, ...bare } = scored
   return { line: bare, profile: profile ?? null, reject: null }
@@ -534,9 +512,7 @@ export function terrainPairs(
           )
           if (!h) continue
 
-          const tGate = phaseAt()
           const clears = clearsTerrain(ae, an, be, bn, h.hA, h.hB, length, ground, p, scene.water)
-          phaseDone('terrain gate (raster walk)', tGate)
           if (clears) keep(i, j)
         }
       }
@@ -554,31 +530,9 @@ export function terrainPairs(
 /** Everything one chunk of the profile pass produced, before dedup pools them. */
 export interface Scored {
   feasible: Candidate[]
-  /** How many were feasible, which is more than `feasible` holds after `scoreDistinct`. */
+  /** How many were feasible, near-duplicates included. */
   found: number
   rejects: Record<string, number>
-}
-
-/**
- * Scores a run of terrain-passing pairs. Split out from `evaluatePairs` because it is the part a
- * worker thread runs: independent per pair, read-only against the rasters, and with no dedup in it
- * -- dedup has to see every candidate at once and stays with the caller.
- */
-export function scorePairs(
-  pairs: Iterable<[Pos, Pos]>,
-  ground: Grid,
-  surface: Grid,
-  p: Params,
-  scene: Scene = {},
-): Scored {
-  const feasible: Candidate[] = []
-  const rejects: Record<string, number> = {}
-  for (const [a, b] of pairs) {
-    const { line, reject } = evaluateLine(a, b, ground, surface, p, scene, true)
-    if (line) feasible.push(line)
-    else if (reject) rejects[reject] = (rejects[reject] ?? 0) + 1
-  }
-  return { feasible, found: feasible.length, rejects }
 }
 
 /** Metres between two looks at a line when guessing how good it is. */
@@ -634,7 +588,6 @@ export function scoreDistinct(
   p: Params,
   scene: Scene = {},
 ): Scored {
-  const tRank = phaseAt()
   const between = new Map<string, Promising[]>()
   const cellOf = ({ e, n }: Pos) => `${Math.floor(e / p.dedupRadius)}_${Math.floor(n / p.dedupRadius)}`
   for (const [a, b] of pairs) {
@@ -648,7 +601,6 @@ export function scoreDistinct(
     if (held) held.push({ a, b, heights, length, promise })
     else between.set(key, [{ a, b, heights, length, promise }])
   }
-  phaseDone('ranking pairs', tRank)
 
   const kept: Scoring[] = []
   const rejects: Record<string, number> = {}
@@ -702,7 +654,6 @@ export function bucketAnchors(table: AnchorTable, cell: number): AnchorIndex {
 /** What the dedup needs of a line. */
 type Scoring = Pick<Candidate, 'id' | 'score'> & Record<'a' | 'b', Pos>
 
-/** Fills in the WGS84 coordinates a candidate carries for display. */
 /**
  * The order dedup walks the candidates in: best score first, and where two tie, by id.
  *
@@ -719,24 +670,13 @@ type Scoring = Pick<Candidate, 'id' | 'score'> & Record<'a' | 'b', Pos>
 export const bestFirst = (x: Scoring, y: Scoring): number =>
   y.score - x.score || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
 
+/** Fills in the WGS84 coordinates a candidate carries for display. */
 export function locate(c: Candidate): Candidate {
   return {
     ...c,
     a: { ...c.a, ...toWgs84(c.a.e, c.a.n) },
     b: { ...c.b, ...toWgs84(c.b.e, c.b.n) },
   }
-}
-
-/** Scores terrain-passing pairs against the surface model, and collapses near-duplicates. */
-function evaluatePairs(
-  table: AnchorTable,
-  found: TerrainPairs,
-  ground: Grid,
-  surface: Grid,
-  p: Params,
-  scene: Scene = {},
-): FindResult {
-  return poolScored([scorePairs(pairsOf(table, found.pairs), ground, surface, p, scene)], found, p)
 }
 
 /**
@@ -757,9 +697,7 @@ export function poolScored(parts: Scored[], found: TerrainPairs, p: Params): Fin
     for (const [why, n] of Object.entries(part.rejects)) rejects[why] = (rejects[why] ?? 0) + n
   }
 
-  const tDedup = phaseAt()
   const candidates = dedupe(feasible, p.dedupRadius)
-  phaseDone('dedup', tDedup)
   return {
     candidates,
     pairsInRange: found.pairsInRange,
@@ -771,7 +709,7 @@ export function poolScored(parts: Scored[], found: TerrainPairs, p: Params): Fin
   }
 }
 
-/** Both passes in one, for callers that already hold both rasters. */
+/** Both passes in one and on one thread, for tests. */
 export function findLines(
   anchors: Anchor[],
   ground: Grid,
@@ -781,7 +719,7 @@ export function findLines(
 ): FindResult {
   const table = packAnchors(anchors, p.sectorCount)
   const found = terrainPairs(table, ground, p, scene)
-  return evaluatePairs(table, found, ground, surface, p, scene)
+  return poolScored([scoreDistinct(pairsOf(table, found.pairs), ground, surface, p, scene)], found, p)
 }
 
 /** Offsets within `radius`, on a `step` lattice, ordered outward. Excludes the origin. */
@@ -891,131 +829,6 @@ export function refine(
  * remove. Note that `radius` interacts with `anchorStep`: at or below the anchor spacing it only
  * catches immediate lattice neighbours, so it has to be a multiple of it to thin results out.
  */
-/**
- * Thins a mesh of mutually crossing lines down to a subset that still says the same thing.
- *
- * Some ground produces a fan rather than a handful of spans: the Lausitz spoil heaps are artificial
- * relief in every direction, so a chunk there found 8,888 lines from 1,170 anchor positions around
- * one pit, 896 of them with a midpoint inside the same 300 m. Every one is a real crossing and they
- * are collectively almost no information -- 31 % of the dataset describing one hole in the ground.
- *
- * `dedupe` cannot help: it collapses lines whose *both* endpoints are within `dedupRadius`, and
- * these differ by tens of metres at each end while being the same crossing of the same pit.
- *
- * Crossing count is the measure that works, and the reason is that it is self-targeting. Measured
- * over the whole dataset, 85 % and 76 % of the lines in the two Lausitz chunks cross more than a
- * hundred others, against 0-2.8 % everywhere else -- so a threshold acts on a mesh and leaves
- * ordinary ground alone. A rule based on similarity instead ("keep the best per cell and bearing")
- * would also strip sparse ground, where three lines in a cell are three different lines.
- *
- * Which line goes is decided by a seeded shuffle rather than by score. Tempting to drop the worse of
- * each pair, but in a mesh the highest-scoring lines are near-duplicates of *each other*, so
- * favouring score keeps a tight cluster of the best and discards the whole band below it -- which is
- * where the variety is. Shuffling preserves the shape of the distribution: measured at this
- * threshold the median score falls 3 points, every bearing survives in proportion, and the single
- * best line survives because it is judged on geometry rather than quality.
- *
- * Sorted by id before shuffling, so the answer depends on the set and not on the order it arrived
- * in -- the same property dedup has, and for the same reason.
- *
- * The guarantee is on the finished set: every line the *rule* admitted crosses at most
- * `maxCrossings` other kept lines. The `keepBest` highest-scoring are exempt from it. Checking only what a candidate meets on the way in is not enough -- that holds at the
- * moment it is admitted and is then broken by everything admitted after it, which a test caught
- * doing exactly that at 73 crossings under a limit of 50.
- */
-export function thinCrossings(
-  candidates: Candidate[],
-  maxCrossings: number,
-  keepBest: number,
-): Candidate[] {
-  if (maxCrossings <= 0 || candidates.length <= maxCrossings) return candidates
-
-  // mulberry32. A fixed seed, because the point is a reproducible subset rather than a fresh one.
-  let state = 0x9e3779b9
-  const random = () => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  const order = [...candidates].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1))
-    ;[order[i], order[j]] = [order[j]!, order[i]!]
-  }
-
-  /**
-   * Kept lines bucketed by the cells their bounding box touches, so a candidate is only tested
-   * against lines that could possibly meet it. Without it this is quadratic in a set of thousands.
-   */
-  const CELL = 500
-  const buckets = new Map<number, Candidate[]>()
-  const cellsOf = (c: Candidate) => {
-    const out: number[] = []
-    const e0 = Math.floor(Math.min(c.a.e, c.b.e) / CELL)
-    const e1 = Math.floor(Math.max(c.a.e, c.b.e) / CELL)
-    const n0 = Math.floor(Math.min(c.a.n, c.b.n) / CELL)
-    const n1 = Math.floor(Math.max(c.a.n, c.b.n) / CELL)
-    for (let e = e0; e <= e1; e++) for (let n = n0; n <= n1; n++) out.push(e * 100000 + n)
-    return out
-  }
-
-  /**
-   * The best lines are admitted before the shuffle sees them and are not subject to the limit.
-   *
-   * Without this the headline line of a region is kept or dropped on geometry alone, which is the
-   * one loss never worth the bytes saved.
-   * They still count towards what a later candidate crosses, so the ground around them is measured
-   * honestly, but their own tallies do not bar anything: the cap governs the lines the rule admits,
-   * not the ones held back from it.
-   */
-  const protectedLines = new Set(
-    keepBest > 0 ? [...candidates].sort(bestFirst).slice(0, keepBest) : [],
-  )
-
-  const kept: Candidate[] = []
-  const crossedBy = new Map<Candidate, number>()
-  for (const c of [...protectedLines, ...order.filter((x) => !protectedLines.has(x))]) {
-    // Every kept line this one would cross. Collected rather than counted, because admitting it
-    // raises their tallies too: a line accepted early is otherwise pushed past the limit by ones
-    // accepted later, and the guarantee would hold at the moment of admission and nowhere else.
-    const meets: Candidate[] = []
-    const seen = new Set<Candidate>()
-    for (const cell of cellsOf(c)) {
-      for (const other of buckets.get(cell) ?? []) {
-        if (seen.has(other)) continue
-        seen.add(other)
-        if (segmentsCross(c, other)) meets.push(other)
-      }
-    }
-    if (!protectedLines.has(c)) {
-      if (meets.length > maxCrossings) continue
-      if (meets.some((o) => !protectedLines.has(o) && (crossedBy.get(o) ?? 0) >= maxCrossings)) continue
-    }
-
-    kept.push(c)
-    crossedBy.set(c, meets.length)
-    for (const other of meets) crossedBy.set(other, (crossedBy.get(other) ?? 0) + 1)
-    for (const cell of cellsOf(c)) {
-      const held = buckets.get(cell)
-      if (held) held.push(c)
-      else buckets.set(cell, [c])
-    }
-  }
-  return kept
-}
-
-/** Whether two spans properly cross. Touching at a shared endpoint does not count. */
-function segmentsCross(p: Candidate, q: Candidate): boolean {
-  const side = (ax: number, an: number, bx: number, bn: number, cx: number, cn: number) =>
-    (bx - ax) * (cn - an) - (bn - an) * (cx - ax)
-  const d1 = side(p.a.e, p.a.n, p.b.e, p.b.n, q.a.e, q.a.n)
-  const d2 = side(p.a.e, p.a.n, p.b.e, p.b.n, q.b.e, q.b.n)
-  const d3 = side(q.a.e, q.a.n, q.b.e, q.b.n, p.a.e, p.a.n)
-  const d4 = side(q.a.e, q.a.n, q.b.e, q.b.n, p.b.e, p.b.n)
-  return d1 > 0 !== d2 > 0 && d3 > 0 !== d4 > 0
-}
-
 export function dedupe<T extends Scoring>(candidates: T[], radius: number): T[] {
   const r2 = radius * radius
   const near = (p: Pos, q: Pos) => (p.e - q.e) ** 2 + (p.n - q.n) ** 2 <= r2

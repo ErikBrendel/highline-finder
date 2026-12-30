@@ -8,7 +8,7 @@ import { ASSUMED_HEIGHT } from '../web/footprints.js'
 import { inLanes } from './mapterhorn.js'
 import { persistently } from './persistently.js'
 import { get } from './r2.js'
-import type { Box } from './regions.js'
+import type { Box } from './chunks.js'
 
 /**
  * The published OpenStreetMap blocks on disk, for a machine that did not build them.

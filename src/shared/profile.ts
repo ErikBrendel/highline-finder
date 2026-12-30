@@ -24,11 +24,10 @@ import type { Params, ProfileSample, StoredProfile } from './types.js'
  * the midspan half-width. Same shape as the sag curve because both are pinned at the same two
  * points -- and, as it happens, the same physics with the load turned sideways.
  *
- * A missing ratio means no band, which is exactly what a dataset generated before this existed was
- * measured with. Worth guarding rather than trusting: the browser reads its parameters out of
- * whichever `candidates.json` it was served, and NaN spreads silently here -- it would have drawn a
- * band at undefined coordinates and, worse, made every `NaN > 0` road test fall through to "inside
- * the band", quietly inventing crossings under planned lines.
+ * A missing ratio means no band, which is worth guarding rather than trusting:
+ * NaN spreads silently here -- it would draw a band at undefined coordinates and, worse, make every
+ * `NaN > 0` road test fall through to "inside the band", quietly inventing crossings under planned
+ * lines.
  */
 export function sideHalfWidthAt(t: number, length: number, p: Params): number {
   const ratio = p.sideClearanceRatio

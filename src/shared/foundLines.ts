@@ -16,7 +16,7 @@ export interface LinesIndex {
   outdated: string[]
   /** How many lines each square's file holds; a square with none has no file. */
   squares: Record<string, number>
-  /** Where the sliders end, as in DatasetMeta. */
+  /** Where the filters' sliders end: the most any line comes to. */
   ranges: { score: number; length: number; exposure: number }
 }
 
@@ -35,7 +35,6 @@ export function fromRow(row: number[]): FoundLine {
     [number, number, number, number, number, number, number, number, number, number, number, number]
   return {
     id: `${aLat}_${aLon}__${bLat}_${bLon}`,
-    kind: 'natural',
     a: { lat: aLat, lon: aLon, aFrame },
     b: { lat: bLat, lon: bLon, aFrame: bFrame },
     length,

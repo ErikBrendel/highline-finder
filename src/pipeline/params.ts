@@ -1,4 +1,4 @@
-import type { Aoi, Params } from '../shared/types.js'
+import type { Params } from '../shared/types.js'
 
 /**
  * Single source of truth for every tunable. Values are metres unless stated.
@@ -111,16 +111,6 @@ export const DEFAULT_PARAMS: Params = {
 
   profileStep: 2,
   dedupRadius: 25,
-  // Measured over the whole dataset: 85% and 76% of the lines in the two Lausitz chunks cross more
-  // than a hundred others, against 0-2.8% everywhere else. So this acts on ground that produces a
-  // fan and leaves ordinary ground untouched. 50 keeps about half of such a mesh; see thinCrossings
-  // for why the survivors are chosen by a seeded shuffle rather than by score.
-  maxCrossings: 20,
-  // The best of a region survives the thinning whatever its geometry, because a shuffle keeps or
-  // drops the headline line on geometry alone. Measured on 58_717: its best scored 79.1 before
-  // thinning and 79.1 after, with all of its top ten surviving; 92 of its top hundred reach the
-  // output, the other eight going to the pooled dedup rather than to this.
-  keepBest: 100,
 
   // Local hill-climb of each anchor after dedup. 3 m comfortably exceeds half of anchorStep, so
   // the 5 m lattice stops being the limiting factor on where an anchor is reported. 0 disables.
@@ -160,152 +150,11 @@ export const DEFAULT_PARAMS: Params = {
   // third more surface model, ~190 -> ~255 GB at the ceiling, and the step to 0.5% would cost as
   // much again to reach hills half this size.
   maskMinCoverage: 0.01,
-  // Anchorable roofs a tile needs before it is fetched for its buildings alone, and how tall each
-  // has to stand above the ground nearby. The mirror of maskMinDrop and maskMinCoverage.
-  //
-  // The measurement that was waiting to be made has been made, on chunk 52_728: at
-  // maskMinRoofDrop = minDropDepth this rule pulled in 96 of 121 tiles that the terrain rule had
-  // rejected, because one building 10 m above its surroundings qualifies a tile and the result is
-  // dilated by maxLength -- so every village claimed its whole 3x3 neighbourhood and the pre-pass
-  // switched itself off wherever people live.
-  //
-  // 25 m is deliberately far more than a line needs. A roof only has to clear minDropDepth to be
-  // worth anchoring on, so this is not the rule saying what is riggable; it is the rule saying what
-  // is worth *fetching a whole tile at 1 m for*, and that is a different and much stricter
-  // question. Set here to the height of a decent tower block, so the urban search goes looking for
-  // the handful of exceptional lines rather than for every church steeple in Brandenburg. Most good
-  // lines are natural anyway.
-  //
-  // The cost is real and one-sided: an ordinary rooftop line in a small settlement is not missed,
-  // it is never looked for, because its tile is never fetched. Lower this when urban coverage
-  // matters more than statewide reach.
-  maskMinRoofs: 1,
-  maskMinRoofDrop: 25,
   // The web app re-derives clearances from this profile rather than the raster, so its resolution
   // bounds how accurately sag can be re-evaluated client side. 120 keeps a 500 m line at ~4 m
   // sampling, against the 2 m the pipeline itself walks.
   profilePoints: 120,
 }
-
-/**
- * Tropical. ~1150 x 990 m, spanning four 1 km source tiles. Chosen because highlines are known
- * to be riggable here, so it doubles as a sanity check that the finder produces plausible geometry.
- */
-/**
- * Hand-drawn rectangles to search. Empty: every one of them is a superchunk now.
- *
- * Kept rather than deleted because the two mechanisms are still meant to coexist -- a rectangle is
- * the right shape for "look at exactly this and nothing else", and the pipeline supports both. What
- * changed is that none of the seven this project grew up on earned their shape any more. Each was
- * replaced by the chunks of lattice it sat inside, which cover more ground for the same machinery
- * and tile with their neighbours instead of merging into them.
- *
- * Eberswalde was the instructive one: 243 km2 of rectangle became 512 km2 of chunks and found 9,096
- * lines against 8,138, because the lattice covers ground nobody thought to draw a box around.
- */
-export const DEFAULT_AOIS: Aoi[] = []
-
-
-/**
- * Superchunks claimed for the search, by their place on the 8 km EPSG:25833 lattice.
- *
- * The other half of `DEFAULT_AOIS`, and eventually its replacement. A chunk is a fixed square that
- * a run is answerable for; an area of interest is a rectangle somebody drew. They are searched by
- * the same code and pooled into the same dataset, but they are selected, cached and recomputed
- * independently -- naming a rectangle never touches a chunk, and naming a chunk never touches an
- * area of interest. That is what makes it possible to move ground from one to the other a piece at
- * a time rather than in one cut. See chunks.ts.
- *
- * The first four are the 2x2 block south of Eberswalde, around E 424000 / N 5832000, which between
- * them found 4,502 lines with none duplicated across a seam. The rest extend it westward a column
- * at a time, to E 400000.
- */
-/**
- * Where a roof may be anchored on. Everywhere else is searched for natural lines only.
- *
- * Empty, which is the point: a rooftop anchor is opt-in by place. Buildings are still merged into
- * the ground everywhere, so a line is still blocked by the warehouse it would have crossed -- what
- * changes is that the openness scan will not stand an anchor on top of one outside these
- * rectangles, and the coarse pre-pass will not fetch a tile on the strength of its roofs.
- *
- * The reason is that most of Brandenburg is flat, and on flat ground every line found is a rooftop
- * line: chunks 51_728, 51_729, 50_728 and 52_728 produced 202, 63, 130 and 274 lines between them,
- * every single one urban, and the surface model was fetched for 14, 6, 23 and 8 tiles to measure
- * them. None of that ground can hold a natural line at all. Statewide the terrain rule keeps 18.4 %
- * of tiles, so the other 82 % is that case.
- *
- * The trade is the usual one-sided one: a rooftop line outside these rectangles is not missed, it
- * is never looked for. It costs a lot -- 45 % of the lines found before this rule existed had a
- * roof at one end or both -- so add a rectangle wherever that matters. The scan reports how many
- * anchors it skipped for this, so the cost is never silent.
- *
- * The north-west quarter of Eberswalde is here because its rooftop lines are the urban
- * half of this project's results, found over ground that was searched deliberately rather than
- * swept. Narrowed to the town itself rather than the whole area of interest: the rest is the
- * Niederfinow side, where the lines worth having come off the terrain.
- */
-export const URBAN_AREAS: Aoi[] = [
-  { south: 52.816791, west: 13.715984, north: 52.869081, east: 13.850062 },
-]
-
-/**
- * Every chunk that touches Berlin or Brandenburg, as the easting runs of each row.
- *
- * Five hundred and sixty squares, and a list of five hundred and sixty names is not a thing anyone
- * can check. Written as runs it is thirty-one lines that can be read against a map: the state is
- * convex enough that all but three rows are a single unbroken span, and each of the three breaks is
- * somewhere a neighbour leans in -- Mecklenburg between columns 43 and 47 up at row 738, and the
- * two northern rows either side of it.
- *
- * Derived rather than chosen. The rows were computed from the state outline in
- * `web/public/boundaries.json` by sampling each chunk on a 24 x 24 grid and keeping it if any
- * sample fell inside, which is the honest reading of "touches": a chunk holding a single square
- * kilometre of Brandenburg still owns that ground and no other chunk will look at it. The cost is
- * the border overhang -- 560 chunks is 35,840 km2 of lattice for about 30,400 km2 of state, so a
- * sixth of the work is outside. The survey answers for the parts that are, and the pre-pass throws
- * away the rest for the price of a coarse grid.
- */
-const STATE_ROWS: [number, ...[number, number][]][] = [
-  [711, [46, 47], [49, 54]],
-  [712, [46, 54]],
-  [713, [46, 59]],
-  [714, [45, 60]],
-  [715, [45, 60]],
-  [716, [46, 59]],
-  [717, [46, 59]],
-  [718, [45, 59]],
-  [719, [43, 60]],
-  [720, [40, 60]],
-  [721, [39, 60]],
-  [722, [38, 59]],
-  [723, [38, 60]],
-  [724, [39, 58]],
-  [725, [39, 58]],
-  [726, [39, 59]],
-  [727, [38, 59]],
-  [728, [38, 59]],
-  [729, [38, 58]],
-  [730, [38, 57]],
-  [731, [38, 56]],
-  [732, [36, 55]],
-  [733, [35, 56]],
-  [734, [34, 57]],
-  [735, [31, 57]],
-  [736, [31, 57]],
-  [737, [33, 57]],
-  [738, [34, 42], [48, 57]],
-  [739, [37, 40], [50, 56]],
-  [740, [51, 56]],
-  [741, [52, 53]],
-]
-
-export const DEFAULT_CHUNKS: string[] = STATE_ROWS.flatMap(([n, ...spans]) =>
-  spans.flatMap(([e0, e1]) => {
-    const out: string[] = []
-    for (let e = e0; e <= e1; e++) out.push(`${e}_${n}`)
-    return out
-  }),
-)
 
 /** Lines the nationwide search publishes per square kilometre, best first. */
 export const KEEP_PER_KM2 = 40

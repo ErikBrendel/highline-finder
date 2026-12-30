@@ -9,7 +9,7 @@ import type { Candidate } from './types.js'
  */
 export type Filterable = Pick<
   Candidate,
-  'kind' | 'length' | 'exposure' | 'score' | 'canopyBlockedFraction' | 'offLevelRatio' | 'maxSagRatio'
+  'length' | 'exposure' | 'score' | 'canopyBlockedFraction' | 'offLevelRatio' | 'maxSagRatio'
 >
 
 export interface OverviewLine extends Filterable {
@@ -26,13 +26,12 @@ export const OVERVIEW_CELL = 250
 /** One square's lines, a column per value: that way the file compresses to about 6 bytes a line. */
 export type OverviewColumns = number[][]
 
-/** An overview file: each square's own, so a square can be left out. */
+/** An overview file: each square's own. */
 export type SquareOverviews = Record<string, OverviewColumns>
 
 interface Corner { minE: number; minN: number }
 
 export const overviewOf = (l: Filterable & Record<'a' | 'b', { e: number; n: number }>): OverviewLine => ({
-  kind: l.kind,
   length: l.length,
   exposure: l.exposure,
   score: l.score,
@@ -107,7 +106,6 @@ export function fromColumns(columns: OverviewColumns, { minE, minN }: Corner): O
   const [x, y, score, length, exposure, blocked, offLevel, maxSag, count] = columns as
     [number[], number[], number[], number[], number[], number[], number[], number[], number[]]
   return x.map((_, i) => ({
-    kind: 'natural',
     e: minE + (x[i]! + 0.5) * OVERVIEW_CELL,
     n: minN + (y[i]! + 0.5) * OVERVIEW_CELL,
     score: score[i]!,

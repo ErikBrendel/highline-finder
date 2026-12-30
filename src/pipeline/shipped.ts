@@ -1,10 +1,9 @@
 import type { Candidate } from '../shared/types.js'
 
 /**
- * A candidate as it goes into candidates.json, which is not quite a candidate.
+ * A candidate as it is published, which is not quite a candidate.
  *
- * The file is what the first visitor waits for -- four megabytes gzipped, before a single line can
- * be drawn -- so the numbers in it are written at the precision they are read at rather than at the
+ * The files are loaded while somebody moves the map and waits, so the numbers in them are written at the precision they are read at rather than at the
  * precision they happened to be computed at. Two families of number were being shipped whole:
  *
  *   - `lat`/`lon`, at seventeen significant digits. Anchors sit on a half-metre lattice and the
@@ -13,7 +12,7 @@ import type { Candidate } from '../shared/types.js'
  *   - `scoreParts`, five weights between 0 and 1 whose sum is rounded to one decimal before anyone
  *     sees it. `0.6849906723729243` is a bar in a panel that is 68 pixels wide.
  *
- * `kind` goes because the list it lands in already says it -- see Dataset.lines.
+ * `kind` goes because the search finds natural lines only.
  *
  * Numbers, not structure: `id` could go the same way, since it is exactly the four coordinates
  * beside it, and lat/lon could go entirely and be projected in the browser. Both were measured and

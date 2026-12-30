@@ -238,13 +238,6 @@ header[data-measuring] .spacer { flex: none; }
   font: inherit; font-weight: 400; text-transform: none; letter-spacing: 0;
   padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer;
 }
-.searches { display: flex; align-items: baseline; gap: 4px; font-size: 11px; color: var(--muted); }
-.searches span { flex: 1; }
-.searches button {
-  font: inherit; padding: 2px 8px; cursor: pointer; color: var(--muted);
-  background: transparent; border: 1px solid var(--border); border-radius: 4px;
-}
-.searches button[data-active='true'] { color: var(--text); background: var(--panel-2); border-color: var(--accent); }
 .filter { margin-bottom: 12px; }
 .filter label {
   display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;
@@ -316,34 +309,6 @@ header[data-measuring] .spacer { flex: none; }
   border-radius: 2px;
   background: var(--accent);
   opacity: 0.5;
-}
-
-/* Three anchor-class toggles. Same affordance as the layer toggles above the panel, sized for a
-   word and a count stacked rather than a single label. */
-.kinds {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-.kinds button {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 5px 2px;
-  cursor: pointer;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  border: 1px solid var(--border);
-}
-.kinds button b { font-size: 10px; font-weight: 600; text-transform: capitalize; }
-.kinds button span { font-size: 10px; font-variant-numeric: tabular-nums; opacity: 0.75; }
-.kinds button:hover { color: var(--text); }
-.kinds button[data-active='true'] {
-  color: var(--text);
-  background: var(--panel-2);
-  border-color: var(--accent);
 }
 
 .note {
@@ -511,26 +476,18 @@ header[data-measuring] .spacer { flex: none; }
 }
 .guide .warn b { color: var(--warn-text); }
 .guide .body b { color: var(--text); font-weight: 600; }
-/* At the very bottom and quiet: findable by the curious, not offered to everyone. */
-.guide .devswitch {
+/* Housekeeping, at the very bottom and quiet. */
+.guide .housekeeping {
   margin-top: 18px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
   font-size: 11px;
 }
-.guide .devswitch button {
+.guide .housekeeping button {
   background: transparent; border: 1px solid var(--border); color: var(--muted);
   border-radius: 5px; cursor: pointer; padding: 2px 8px; font-size: 11px; margin-right: 6px;
 }
-.guide .devswitch button:hover { color: var(--text); }
-.guide .devswitch[data-asking] {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel-2);
-}
-
-
+.guide .housekeeping button:hover { color: var(--text); }
 
 
 
@@ -1447,7 +1404,6 @@ header[data-fit~='notitle'] h1 { display: none; }
  */
 .coverage .state circle { stroke: rgba(28, 33, 48, 0.55); stroke-width: 1.1; }
 .coverage .state { cursor: pointer; outline: none; }
-.coverage .state[data-tier='searched'] > * { fill: #38bdf8; }
 .coverage .state[data-tier='measured'] > * { fill: #2c5e2c; }
 .coverage .state[data-tier='estimated'] > * { fill: #b8bfcc; }
 .coverage .state:hover > *,
@@ -1487,7 +1443,6 @@ header[data-fit~='notitle'] h1 { display: none; }
 .coverage .legend i {
   width: 9px; height: 9px; border-radius: 2px; flex: none; align-self: center;
 }
-.coverage .legend i[data-tier='searched'] { background: #38bdf8; }
 .coverage .legend i[data-tier='measured'] { background: #2c5e2c; }
 .coverage .legend i[data-tier='estimated'] { background: #b8bfcc; }
 

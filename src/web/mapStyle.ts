@@ -1,5 +1,4 @@
 import type maplibregl from 'maplibre-gl'
-import { toWgs84 } from '../shared/geo.js'
 import { cachedUrl } from './tileCache.js'
 import { shadedUrl } from './shaded.js'
 import { stackedUrl } from './stacked.js'
@@ -66,7 +65,7 @@ const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
  * Derived, not listed: the same reading of `SOURCES` the coverage map in the guide colours from, so
  * a state that gains or loses a service changes both at once. See integration.ts.
  */
-export const CANOPY_STATES = integration(null)
+export const CANOPY_STATES = integration()
   .filter((f) => f.canopy === 'measured')
   .map((f) => f.name)
 
@@ -216,16 +215,3 @@ export const LINES_FROM = 11
 export const ALL_HEAT_FROM = 8
 export const HEAT_UNTIL = 14
 
-/** A projected box as a ring of its four true corners. The only correct way to draw one. */
-export function boxRing(b: Box25833): [number, number][] {
-  return (
-    [
-      [b.minE, b.minN], [b.maxE, b.minN], [b.maxE, b.maxN], [b.minE, b.maxN], [b.minE, b.minN],
-    ] as const
-  ).map(([e, n]) => {
-    const corner = toWgs84(e, n)
-    return [corner.lon, corner.lat] as [number, number]
-  })
-}
-
-type Box25833 = { minE: number; minN: number; maxE: number; maxN: number }

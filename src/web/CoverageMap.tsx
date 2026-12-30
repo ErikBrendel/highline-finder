@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { STATES } from './coverage.js'
-import { integration, searchedStates, tierOf, type SearchedGround, type StateFacts, type Tier } from './integration.js'
-import { DEV_MODE } from './devMode.js'
+import { integration, type StateFacts } from './integration.js'
 
 /**
  * Sixteen states, coloured by how much of them this app can actually measure.
@@ -17,8 +16,7 @@ import { DEV_MODE } from './devMode.js'
  * which follows the pointer and stays put when it leaves.
  */
 
-const TIERS: { id: Tier; label: string; hint: string }[] = [
-  { id: 'searched', label: 'Searched', hint: 'lines already found, ready to browse' },
+const TIERS: { id: StateFacts['canopy']; label: string; hint: string }[] = [
   { id: 'measured', label: 'Full measurement', hint: 'ground, canopy and roofs' },
   { id: 'estimated', label: 'Canopy estimated', hint: 'trees from satellite imagery, roofs from OpenStreetMap' },
 ]
@@ -50,8 +48,8 @@ const VIEW_W = 236
 const VIEW_H = 300
 const at = projector(VIEW_W, VIEW_H)
 
-export function CoverageMap({ searched }: { searched: SearchedGround[] | null }) {
-  const facts = useMemo(() => integration(searchedStates(searched)), [searched])
+export function CoverageMap() {
+  const facts = useMemo(integration, [])
   /**
    * Biggest first, so a city state is drawn on top of the state around it rather than under it.
    *
@@ -106,7 +104,7 @@ export function CoverageMap({ searched }: { searched: SearchedGround[] | null })
           <g
             key={f.code}
             className="state"
-            data-tier={tierOf(f)}
+            data-tier={f.canopy}
             data-on={f.name === shown || undefined}
             tabIndex={0}
             role="button"
@@ -142,16 +140,11 @@ export function CoverageMap({ searched }: { searched: SearchedGround[] | null })
           <Row on={here.ortho === 'survey'} label="Aerial imagery">
             {here.ortho === 'survey' ? '20 cm or better' : '10 m, Sentinel-2'}
           </Row>
-          {DEV_MODE && (
-            <Row on={here.lines} label="Lines found">
-              {here.lines ? 'searched by the pipeline' : 'plan your own'}
-            </Row>
-          )}
         </ul>
       </div>
 
       <ul className="legend">
-        {TIERS.filter((t) => DEV_MODE || t.id !== 'searched').map((t) => (
+        {TIERS.map((t) => (
           <li key={t.id}>
             <i data-tier={t.id} />
             <b>{t.label}</b> {t.hint}
@@ -183,4 +176,4 @@ function centre(rings: number[][][]): [number, number] {
 }
 
 const summary = (f: StateFacts) =>
-  `${f.name}: ${TIERS.find((t) => t.id === tierOf(f))!.label.toLowerCase()}`
+  `${f.name}: ${TIERS.find((t) => t.id === f.canopy)!.label.toLowerCase()}`

@@ -1,5 +1,4 @@
 import { Grid, minFilter } from '../shared/grid.js'
-import { phaseAt, phaseDone } from '../shared/phases.js'
 import { rigRange, type Roofs } from '../shared/anchoring.js'
 import type { Params } from '../shared/types.js'
 
@@ -55,7 +54,7 @@ export interface Anchor {
   e: number
   n: number
   ground: number
-  /** Lowest and highest the line may attach. See rigRange: a roof anchor has no range at all. */
+  /** Lowest and highest the line may attach. See rigRange. */
   anchorMin: number
   anchorMax: number
   /** One byte per sector, 1 = open. Indexed by sectorOf(bearing). */
@@ -69,8 +68,6 @@ export interface Anchor {
 export interface ScanResult {
   anchors: Anchor[]
   scanned: number
-  /** Points on a roof outside any urban area, which is ground nobody looked at. */
-  skippedRoof: number
   /** Points that passed the omnidirectional drop test, before any direction was considered. */
   passedDropTest: number
 }
@@ -89,12 +86,6 @@ function lowestInDisc(ground: Grid, e: number, n: number, radius: number): numbe
   return lo
 }
 
-/**
- * `ground` is terrain with roofs merged in, so `roofs` is what tells the two apart -- and the
- * difference is not cosmetic here: a roof anchor gets no A-frame, which lowers its attachment point
- * and therefore tightens both the drop test and the fall-away envelope below. Null means no city
- * model, so everything counts as open ground.
- */
 /**
  * The first lattice point at or after `edge`, on a lattice fixed to the projection.
  *
@@ -158,13 +149,8 @@ function coveringAll(block: Anchor[]): Anchor[] {
 export function scanAnchors(
   ground: Grid,
   p: Params,
+  /** `ground` has the roofs merged in. No anchor is looked for on one. */
   roofs: Roofs | null = null,
-  /**
-   * Where a roof may be stood on. Null means anywhere, which is what every caller but the pipeline
-   * wants; the pipeline passes the urban areas, and a point on a roof outside them is skipped
-   * rather than searched -- there is no anchor under a building.
-   */
-  urban: Roofs | null = null,
   /**
    * From where on to look less closely, the less the more crowded it is: see "What the search is for"
    * in docs/pipeline.md. A km² only counts as crowded in crowded surroundings, so that a lone quarry
@@ -185,9 +171,7 @@ export function scanAnchors(
   // Over the whole grid, not over the scanned points -- so this cost is set by the area and does
   // not fall when anchorStep rises. Timed because that makes it the part of the scan that no
   // coarsening of the lattice can reach.
-  const tFilter = phaseAt()
   const lowestNearby = minFilter(ground, p.dropSearchRadius)
-  phaseDone('min filter over the whole grid', tFilter)
 
   const maxE = ground.e0 + ground.w * ground.res
   const maxN = ground.n1
@@ -195,39 +179,31 @@ export function scanAnchors(
   const firstN = latticeFrom(ground.n1 - ground.h * ground.res, p.anchorStep)
 
   let scanned = 0
-  let skippedRoof = 0
   let passedDropTest = 0
-  const steep: { e: number; n: number; g: number; range: ReturnType<typeof rigRange> }[] = []
+  const range = rigRange(false, p)
+  const steep: { e: number; n: number; g: number }[] = []
   for (let n = firstN; n < maxN; n += p.anchorStep) {
     for (let e = firstE; e < maxE; e += p.anchorStep) {
       const g = ground.nearest(e, n)
       if (Number.isNaN(g)) continue
       scanned++
 
-      const onRoof = roofs?.covers(e, n) ?? false
-      if (onRoof && urban && !urban.covers(e, n)) {
-        skippedRoof++
-        continue
-      }
+      if (roofs?.covers(e, n)) continue
 
       // Test A, measured from the highest attachment because that is the most permissive case.
       // The square window here, and the disc it is only an approximation of for the points looked at below.
-      const range = rigRange(onRoof, p)
-      if (lowestNearby.nearest(e, n) <= g + range.max - p.minDropDepth) steep.push({ e, n, g, range })
+      if (lowestNearby.nearest(e, n) <= g + range.max - p.minDropDepth) steep.push({ e, n, g })
     }
   }
 
   const anchorsAmong = (points: typeof steep): Anchor[] => {
     const found: Anchor[] = []
-    for (const { e, n, g, range } of points) {
+    for (const { e, n, g } of points) {
       const anchorH = g + range.max
-      const tDrop = phaseAt()
       const lowest = lowestInDisc(ground, e, n, p.dropSearchRadius)
-      phaseDone('drop test per steep point', tDrop)
       if (!(lowest <= anchorH - p.minDropDepth)) continue
       passedDropTest++
 
-      const tSectors = phaseAt()
       const open = new Uint8Array(sectorCount)
       let openCount = 0
       for (let s = 0; s < sectorCount; s++) {
@@ -245,7 +221,6 @@ export function scanAnchors(
         open[s] = 1
         openCount++
       }
-      phaseDone('sector probes per surviving point', tSectors)
 
       if (openCount > 0) {
         found.push({
@@ -280,7 +255,7 @@ export function scanAnchors(
   }
   // The pairing relies on this order.
   anchors.sort((x, y) => x.n - y.n || x.e - y.e)
-  return { anchors, scanned, skippedRoof, passedDropTest }
+  return { anchors, scanned, passedDropTest }
 }
 
 /**

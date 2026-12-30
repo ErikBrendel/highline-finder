@@ -43,7 +43,7 @@ export function inAnyState(e: number, n: number): boolean {
 
 const SAMPLES = 24
 
-/** Every chunk holding some of a state's ground, by the same sampling as STATE_ROWS in params.ts. */
+/** Every chunk holding some of a state's ground, sampled on a 24 x 24 grid. */
 export function chunksOfState(name: string): string[] {
   if (!rings.has(name)) throw new Error(`no state named ${name}, only ${STATE_NAMES.join(', ')}`)
   const [west, south, east, north] = stateBox(name)

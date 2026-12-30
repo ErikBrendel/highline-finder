@@ -3,13 +3,15 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { Grid } from '../shared/grid.js'
 import { decodeTerrarium, fillTerrain, terrainTileUrl } from '../shared/mapterhorn.js'
-import { ATTEMPTS, backoffMs } from './cache.js'
-import type { Box } from './regions.js'
+import type { Box } from './chunks.js'
 
 const CACHE_DIR = new URL('../../data/cache/mapterhorn/', import.meta.url).pathname
 const LANES = 12
 /** Decoded tiles held at once, a megabyte each. */
 const HELD = 400
+/** A little over four minutes of tolerance per tile. */
+const ATTEMPTS = 8
+const backoffMs = (attempt: number) => Math.min(60_000, 5_000 * 2 ** attempt)
 
 /** The tile's bytes, or null where Mapterhorn has none. An empty file remembers that answer. */
 async function tileBytes(z: number, x: number, y: number): Promise<Buffer | null> {

@@ -1,11 +1,9 @@
 import { toWgs84 } from '../shared/geo.js'
 import { OVERVIEW_CELL, type Filterable, type OverviewLine } from '../shared/overview.js'
-import type { LineKind } from '../shared/types.js'
 import type { Filters } from './urlState.js'
 
 /** Whether a line passes the filters: the one rule for the lines and for the heat they become. */
-export const passes = (l: Filterable, kinds: ReadonlySet<LineKind>, f: Filters): boolean =>
-  kinds.has(l.kind) &&
+export const passes = (l: Filterable, f: Filters): boolean =>
   l.maxSagRatio >= f.minSag / 100 &&
   l.score >= f.minScore &&
   l.length >= f.minLength &&

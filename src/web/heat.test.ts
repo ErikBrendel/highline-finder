@@ -5,23 +5,20 @@ import { heatOf, passes } from './heat.js'
 import { FILTER_DEFAULTS } from './urlState.js'
 
 const line = (over: Partial<OverviewLine> = {}): OverviewLine => ({
-  kind: 'natural', e: 416_100, n: 5_832_100, score: 70, length: 200, exposure: 20,
+  e: 416_100, n: 5_832_100, score: 70, length: 200, exposure: 20,
   canopyBlockedFraction: 0.1, offLevelRatio: 0.01, maxSagRatio: 0.06, lines: 1, ...over,
 })
 
 describe('passes', () => {
-  const all = new Set(['natural', 'urban'] as const)
-
   it('keeps every line while nothing is filtered', () => {
-    expect(passes(line(), all, FILTER_DEFAULTS)).toBe(true)
+    expect(passes(line(), FILTER_DEFAULTS)).toBe(true)
   })
 
   it('drops a line for each filter it misses', () => {
     for (const miss of [
       { minScore: 71 }, { minLength: 210 }, { maxLength: 190 }, { minExposure: 21 },
       { maxCanopy: 9 }, { maxOffLevel: 0.9 }, { minSag: 6.5 },
-    ]) expect(passes(line(), all, { ...FILTER_DEFAULTS, ...miss }), JSON.stringify(miss)).toBe(false)
-    expect(passes(line(), new Set(['urban'] as const), FILTER_DEFAULTS)).toBe(false)
+    ]) expect(passes(line(), { ...FILTER_DEFAULTS, ...miss }), JSON.stringify(miss)).toBe(false)
   })
 })
 

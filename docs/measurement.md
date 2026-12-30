@@ -17,12 +17,11 @@ Heights are metres above sea level in DHHN2016. In Brandenburg the two models ag
 ±0.2 m, which is the practical accuracy ceiling. The satellite canopy map can be metres off. In the nationwide search, forest that map leaves out (ESA WorldCover says where) takes the surface model's height, or 20 m where there is none.
 
 In Brandenburg the planner's trees are slightly too low: the survey's service resamples its 0.2 m surface
-model where the search takes the tallest point of each cell. It under-reports canopy by more than a metre
+model instead of taking the tallest point of each cell. It under-reports canopy by more than a metre
 on 16 % of cells.
 
-The planner and the nationwide search read the same terrain tiles, so a line stands on the ground it was
-found on. The Brandenburg survey lines were found on the state's own terrain model, which is newer in
-places, and can differ from what the planner measures.
+The planner and the search read the same terrain tiles, so a line stands on the ground it was found on. The
+search always estimates trees, so where the planner has them measured its canopy figures can differ.
 
 Terrain can be years old. Where the surface model lies more than 3 m below it, earth was moved between the
 two surveys, and the panel says so. A pit that was filled up looks like trees and is not noticed.

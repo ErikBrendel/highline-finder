@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Grid, minFilter } from '../shared/grid.js'
-
-import { gridFrom } from './testing.js'
+import { gridFrom } from '../pipeline/testing.js'
+import { Grid, minFilter } from './grid.js'
 
 describe('Grid', () => {
   it('places cell centres half a cell inside the top-left corner', () => {

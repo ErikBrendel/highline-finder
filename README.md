@@ -1,6 +1,6 @@
 # Highline Finder
 
-Plan a [highline](https://en.wikipedia.org/wiki/Slacklining#Highlining) anywhere in Germany, measured
+Find or plan a [highline](https://en.wikipedia.org/wiki/Slacklining#Highlining) anywhere in Germany, measured
 against the public survey of the ground it crosses: <https://erikbrendel.github.io/highline-finder/>
 
 - Search for a place or paste coordinates, then set two anchors. You get length, height above ground,
@@ -8,8 +8,8 @@ against the public survey of the ground it crosses: <https://erikbrendel.github.
 - The link is the line: whoever opens it sees the same view and can move the anchors.
 - Terrain is 1 m survey data in every state. How well trees and buildings are known differs by state;
   the guide ("i" in the top bar) has a map of it.
-- For Berlin and Brandenburg there is also an automatic search over the whole area, with 25,000 found
-  lines. It is behind **Developer mode** at the bottom of the guide.
+- About 890,000 lines all over Germany, found by a program and checked by nobody. Zoomed out they are
+  drawn as heat, zoomed in one by one, with filters for length, exposure, trees and fall depth.
 
 **A line that measures well is a geometric possibility, nothing more.** Nothing here checks anchor
 strength, land ownership, access or nature protection. Rigging needs real anchor engineering and the
@@ -22,14 +22,14 @@ you ask for them, and encrypted with a password. See [`src/web/vault.ts`](src/we
 
 ```bash
 npm install
-npm run dev           # the site, with developer mode on
+npm run dev           # the site
 npm test              # unit + integration tests
 npm run typecheck
 npm run build         # static bundle in dist/
 ```
 
 A push to `main` deploys the site to GitHub Pages, and the proxy in `proxy/` to Cloudflare when it
-changed. The dataset is committed, so none of this needs the search pipeline.
+changed. The found lines are published separately, so none of this needs the search pipeline.
 
 ## Documentation
 
@@ -42,6 +42,5 @@ changed. The dataset is committed, so none of this needs the search pipeline.
 ## Attribution
 
 Elevation, buildings and aerial photos come from the German state surveys and the BKG, the terrain by way
-of Mapterhorn, canopy estimates
-from Meta and WRI, roads, water and place names from © OpenStreetMap contributors (ODbL). Naming them is
+of Mapterhorn, canopy estimates from Meta and WRI, roads, water and place names from © OpenStreetMap contributors (ODbL). Naming them is
 a licence condition; the credits for what is in view are on the map.

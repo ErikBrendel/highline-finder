@@ -2,18 +2,16 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { Grid } from '../shared/grid.js'
 import { RoofMask } from '../shared/anchoring.js'
 import { WaterMask } from '../shared/water.js'
-import { enablePhases, takeCounts, takePhases } from '../shared/phases.js'
 import { loadRoads } from './roads.js'
 import {
   bucketAnchors,
   pairsOf,
   refine,
   scoreDistinct,
-  scorePairs,
   terrainPairs,
   type AnchorIndex,
 } from './lines.js'
-import type { Done, Job, SharedRegion } from './pool.js'
+import type { Job, SharedRegion } from './pool.js'
 import type { AnchorTable } from './openness.js'
 import type { Scene } from '../shared/scene.js'
 
@@ -45,13 +43,6 @@ const scene: Scene = {
  */
 let surface = ground
 
-enablePhases()
-
-/** Phase and tally totals accrued while running one job, so the run report still sees inside. */
-function withMeasurements(value: unknown): Done {
-  return { value, phases: [...takePhases()], counts: [...takeCounts()] }
-}
-
 /**
  * The bucket index, built once per region rather than once per job.
  *
@@ -82,8 +73,7 @@ function handle(job: Job): unknown {
   }
   if (job.kind === 'score') {
     const pairs = new Int32Array(job.pairs, 0, job.total * 2)
-    const score = job.distinct ? scoreDistinct : scorePairs
-    return score(pairsOf(job.anchors, pairs, job.from, job.to), ground, surface, region.params, scene)
+    return scoreDistinct(pairsOf(job.anchors, pairs, job.from, job.to), ground, surface, region.params, scene)
   }
   if (job.kind === 'refine') return refine(job.candidates, ground, surface, region.params, scene)
   surface = Grid.adopt(job.grid)
@@ -96,7 +86,7 @@ loadRoads(region.bbox)
     port.postMessage({ ready: true })
     port.on('message', (job: Job) => {
       try {
-        port.postMessage(withMeasurements(handle(job)))
+        port.postMessage({ value: handle(job) })
       } catch (e) {
         port.postMessage({ error: e instanceof Error ? e.stack ?? e.message : String(e) })
       }

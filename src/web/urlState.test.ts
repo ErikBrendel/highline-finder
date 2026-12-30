@@ -20,8 +20,6 @@ const everything: UrlState = {
   basemapMix: 1.4,
   showFound: false,
   full: true,
-  brandenburg: 'nationwide',
-  kinds: ['natural', 'urban'],
   filters: { minScore: 40, maxCanopy: 25 },
 }
 
@@ -53,10 +51,9 @@ describe('url state', () => {
     const search = toSearch({
       ...everything,
       showFound: null,
-      kinds: null,
       filters: {},
     })
-    const params = ['found', 'kinds', 'score', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall']
+    const params = ['found', 'score', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall']
     for (const absent of params) {
       expect(search).not.toContain(`${absent}=`)
     }
@@ -82,16 +79,6 @@ describe('url state', () => {
     expect(parseUrl('?found=1').showFound).toBe(true)
     // Absent is not the same as off: it means the default, which the caller supplies.
     expect(parseUrl('').showFound).toBeNull()
-  })
-
-  it('keeps an empty kind list, which means show no lines at all', () => {
-    expect(parseUrl('?kinds=').kinds).toEqual([])
-    // But a parameter naming nothing recognisable is a broken link, not a request for an empty map.
-    expect(parseUrl('?kinds=rooftop,bridge').kinds).toBeNull()
-  })
-
-  it('reports kinds in a fixed order however the link listed them', () => {
-    expect(parseUrl('?kinds=urban,natural').kinds).toEqual(['natural', 'urban'])
   })
 
   it('rejects coordinates outside the world', () => {

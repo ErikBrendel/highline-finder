@@ -52,13 +52,8 @@ export interface Nationwide {
   error: unknown
 }
 
-/** What the nationwide search found, a view at a time, without the squares in `hidden`. */
-export function useNationwide(
-  enabled: boolean,
-  view: Bbox | null,
-  zoom: number,
-  hidden: ReadonlySet<string> | null,
-): Nationwide {
+/** What the search found, a view at a time. */
+export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number): Nationwide {
   const [index, setIndex] = useState<LinesIndex | null>(null)
   const [few, setFew] = useState<Overview | null>(null)
   const [all, setAll] = useState<Overview | null>(null)
@@ -66,7 +61,7 @@ export function useNationwide(
   const [error, setError] = useState<unknown>(null)
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || index) return
     const failed = (e: unknown) => {
       report('loading what the nationwide search found', e)
       setError(e)
@@ -80,10 +75,10 @@ export function useNationwide(
   }, [enabled])
 
   const heatKey = useMemo(() => {
-    if (!index || !view || zoom < ALL_HEAT_FROM || zoom >= HEAT_UNTIL) return ''
+    if (!enabled || !index || !view || zoom < ALL_HEAT_FROM || zoom >= HEAT_UNTIL) return ''
     const files = squaresInView(view, MARGIN).filter((name) => index.squares[name]).map(allLinesFile)
     return [...new Set(files)].map((file) => `${index.version}/${file}`).join()
-  }, [index, view, zoom])
+  }, [enabled, index, view, zoom])
 
   useEffect(() => {
     if (!heatKey) return setAll(null)
@@ -99,15 +94,15 @@ export function useNationwide(
     }
   }, [heatKey])
 
-  const overview = useMemo(() => few && new Map([...few, ...(all ?? [])]), [few, all])
+  const overview = useMemo(() => (enabled && few ? new Map([...few, ...(all ?? [])]) : null), [enabled, few, all])
 
   const key = useMemo(() => {
-    if (!index || !hidden || !view || zoom < LINES_FROM) return ''
+    if (!enabled || !index || !view || zoom < LINES_FROM) return ''
     return squaresInView(view, MARGIN)
-      .filter((name) => index.squares[name] && !hidden.has(name))
+      .filter((name) => index.squares[name])
       .map((name) => `${index.version}/${name}.json`)
       .join()
-  }, [index, hidden, view, zoom])
+  }, [enabled, index, view, zoom])
 
   useEffect(() => {
     if (!key) return setHeld({ key, lines: [] })

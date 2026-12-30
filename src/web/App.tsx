@@ -1,19 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LINE_KINDS, byKind } from '../shared/types.js'
 import type { Pos } from '../shared/grid.js'
-import type {
-  ByKind,
-  Candidate,
-  DatasetMeta,
-  LineKind,
-  Params,
-} from '../shared/types.js'
+import type { Params } from '../shared/types.js'
 import { VIEWER_PROFILE, measuredHalfWidth, unpackProfile } from '../shared/profile.js'
-import { chunkAt, chunkBounds, chunkName, parseChunk } from '../pipeline/chunks.js'
-import { DEFAULT_PARAMS } from '../pipeline/params.js'
-import type { FoundLine } from '../shared/foundLines.js'
-import { overviewOf } from '../shared/overview.js'
-import { DEV_MODE } from './devMode.js'
+import { DEFAULT_PARAMS as params } from '../pipeline/params.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
@@ -50,8 +39,8 @@ import { failureText, report } from './report.js'
 import { FallDepthSlider } from './FallDepth.js'
 import { RangeSlider, Slider } from './Slider.js'
 import { landAround, mayCross } from './patch3d.js'
-import { squaresInView, useNationwide } from './foundSquares.js'
-import { changed, FILTER_DEFAULTS, KINDS_DEFAULT, movedFilters, parseUrl, toSearch, type SearchName } from './urlState.js'
+import { useNationwide } from './foundSquares.js'
+import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch } from './urlState.js'
 import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
 import { emitProbes } from './probeOverlay.js'
 
@@ -59,7 +48,7 @@ import { emitProbes } from './probeOverlay.js'
  * The tightest sag a line may be measured at, in per cent of span.
  *
  * A planned line is measured from the terrain on the spot, so it can be measured at any sag. Only
- * the found lines are bound to the sag the dataset was generated at -- see `visible`.
+ * the found lines are bound to the sag the search ran at -- see `visible`.
  */
 const SAG_MIN_PCT = 1
 
@@ -92,12 +81,6 @@ import { toWgs84 } from '../shared/geo.js'
 const canopyOver = (a: Pos, b: Pos, length: number, p: Params): Canopy =>
   canopyAlong(a, b, measuredHalfWidth(length, p))
 
-/** What each anchor class actually means for the trip, which the word alone does not say. */
-const KIND_HELP: Record<LineKind, string> = {
-  natural: 'Both ends on the ground. Walk in and rig.',
-  urban: 'At least one end on a roof. Needs access to the building and permission to rig off it.',
-}
-
 const boxOf = (points: LatLon[]): Bbox => {
   const lats = points.map((p) => p.lat)
   const lons = points.map((p) => p.lon)
@@ -111,13 +94,6 @@ const utmOf = (p: LatLon): Pos => {
 
 /** The open spot's other lines in the 3D view: the open one's colour, paler. */
 const SPOT_COLOR = '#fda4af'
-
-const NO_SQUARES: ReadonlySet<string> = new Set()
-
-const SEARCH_HELP: Record<SearchName, string> = {
-  survey: "The first search, on Brandenburg's own survey data: measured trees, and roofs as anchors",
-  nationwide: 'The search that covers every state: estimated trees, and buildings only as obstacles',
-}
 
 const roughly = (count: number) => Number(count.toPrecision(2)).toLocaleString()
 
@@ -151,16 +127,6 @@ export function App() {
   const header = useRef<HTMLElement>(null)
   // Measured once the row is in the document, and re-applied on every resize thereafter.
   useEffect(() => (header.current ? fitHeader(header.current) : undefined), [])
-  /**
-   * The run, and the lines it found, fetched separately because they are wanted at different times.
-   *
-   * meta.json is forty kilobytes and settles the filter panel, the map's outlines and every
-   * parameter the planner measures with; candidates.json is three megabytes of lines and settles
-   * only what is drawn. Waiting for the second to use the first is the whole reason for the split.
-   */
-  const [meta, setMeta] = useState<DatasetMeta | null>(null)
-  const [lines, setLines] = useState<ByKind<Candidate[]> | null>(null)
-  const [error, setError] = useState<string | null>(null)
   // Each slider starts where the link put it, or at the value where it filters nothing.
   const filter = <K extends keyof typeof FILTER_DEFAULTS>(field: K) =>
     initial.filters[field] ?? FILTER_DEFAULTS[field]
@@ -185,11 +151,10 @@ export function App() {
   const [basemapMix, setBasemapMix] = useState(
     Math.min(MIX_MAX, Math.max(0, initial.basemapMix ?? MIX_MAX)),
   )
-  const [showFound, setShowFound] = useState(initial.showFound ?? true)
+  /** Off for someone sent a line or a spot: that is what they came for, not what else lies around it. */
+  const [showFound, setShowFound] = useState(initial.showFound ?? !(sharedSpot || (initial.line.a && initial.line.b)))
   /** Not in the URL: which of one's own lines are out of the way says nothing to anyone else. */
   const [showMine, setShowMine] = useRemembered('highline-finder.show-mine', true)
-  const [brandenburg, setBrandenburg] = useState<SearchName>(initial.brandenburg ?? 'survey')
-  const [kinds, setKinds] = useState<ReadonlySet<LineKind>>(new Set(initial.kinds ?? KINDS_DEFAULT))
   // Closed by default: the control column is 288 px, which is most of a phone screen, and someone
   // arriving has a map to look at before they have anything to filter.
   const [showFilters, setShowFilters] = useRemembered('highline-finder.filters-open', false)
@@ -384,40 +349,15 @@ export function App() {
       setLocating(false)
     })
   }, [locating])
-  const load = <T,>(file: string) =>
-    fetch(`${import.meta.env.BASE_URL}${file}`).then((r) =>
-      r.ok ? (r.json() as Promise<T>) : Promise.reject(new Error(`HTTP ${r.status}`)),
-    )
-
-  useEffect(() => {
-    if (!DEV_MODE) return
-    load<DatasetMeta>('meta.json')
-      .then((m) => {
-        // A file from an older pipeline would otherwise fail deep inside rendering, which reads as
-        // a broken app rather than as stale output.
-        if (!m?.regions?.length) throw new Error('no regions in it — re-run `npm run pipeline`')
-        setMeta(m)
-      })
-      .catch((e: unknown) => {
-        report('loading meta.json, which describes the run', e)
-        setError(failureText(e))
-      })
-  }, [])
-
-  /**
-   * What every line is measured with. The dataset's own in dev mode, so a picked line is measured
-   * the way the search measured it; the current defaults otherwise, with no file to wait for.
-   */
-  const params: Params | null = DEV_MODE ? (meta?.params ?? null) : DEFAULT_PARAMS
-  const sagDefault = params ? fallDepthFor(line.a, line.b) : null
-  const sagPct = sagDefault === null ? line.sag : Math.max(SAG_MIN_PCT, line.sag ?? sagDefault)
+  const sagDefault = fallDepthFor(line.a, line.b)
+  const sagPct = Math.max(SAG_MIN_PCT, line.sag ?? sagDefault)
   const setSagPct = (pct: number) => setLine((l) => ({ ...l, sag: changed(pct, sagDefault) }))
   /**
    * Where a line's own fall depth starts: at the filter's. A found line stays tied to it, and either
    * slider moves both; a draft or kept line goes its own way from there.
    */
-  const startSag = (filterPct: number) => (DEV_MODE && filterPct > FILTER_DEFAULTS.minSag ? filterPct : null)
-  const foundOpen = DEV_MODE && spots.open.kind === 'found'
+  const startSag = (filterPct: number) => (filterPct > FILTER_DEFAULTS.minSag ? filterPct : null)
+  const foundOpen = spots.open.kind === 'found'
   const filterSag = (pct: number) => {
     setMinSag(pct)
     if (foundOpen) setLine((l) => ({ ...l, sag: startSag(pct) }))
@@ -426,68 +366,17 @@ export function App() {
     if (spots.editable) setLine((l) => ({ ...l, rig: r }))
   }
 
-  useEffect(() => {
-    if (!DEV_MODE) return
-    load<{ lines: ByKind<Candidate[]> }>('candidates.json')
-      .then((d) => {
-        if (!d?.lines?.natural) throw new Error('no lines in it — re-run `npm run pipeline`')
-        setLines(d.lines)
-      })
-      .catch((e: unknown) => {
-        report('loading candidates.json, which is every line found', e)
-        setError(failureText(e))
-      })
-  }, [])
-
-  /** The squares the survey search covered, which show either its lines or the nationwide ones. */
-  const surveyed = useMemo(
-    () => meta && new Set(meta.regions.flatMap((r) => {
-      const own = r.owns25833
-      return own ? [chunkName(chunkAt(own.minE, own.minN))] : []
-    })),
-    [meta],
-  )
-  const hiddenSquares = brandenburg === 'survey' ? surveyed : NO_SQUARES
   /** The full view shows the ground round the line, wherever the map behind it was left. */
   const aroundLine = full && line.a && line.b && !tooLong(line) ? boxOf([line.a, line.b]) : null
-  const nationwide = useNationwide(DEV_MODE, aroundLine ?? bbox, aroundLine ? LINES_FROM : zoom, hiddenSquares)
-  const searchedGround = useMemo(
-    () => meta && [
-      ...meta.regions,
-      ...(nationwide.index?.searched ?? []).map((name) => ({ owns25833: chunkBounds(parseChunk(name)) })),
-    ],
-    [meta, nationwide.index],
-  )
-
-  /**
-   * The survey search's three stored lists with the kind each list implies written back onto its
-   * lines, and the nationwide lines around the view.
-   */
-  const surveyLines = useMemo(
-    () => (lines ? LINE_KINDS.flatMap((kind) => lines[kind].map((c): FoundLine => ({ ...c, kind }))) : []),
-    [lines],
-  )
-  const found = useMemo(
-    () => (brandenburg === 'survey' ? [...surveyLines, ...nationwide.lines] : nationwide.lines),
-    [brandenburg, surveyLines, nationwide.lines],
-  )
+  const nationwide = useNationwide(showFound, aroundLine ?? bbox, aroundLine ? LINES_FROM : zoom)
 
   const filters = useMemo(
     () => ({ minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
     [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag],
   )
-  const surveyOverview = useMemo(
-    () => (lines ? LINE_KINDS.flatMap((kind) => lines[kind].map((c) => overviewOf({ ...c, kind }))) : []),
-    [lines],
-  )
-  const overview = useMemo(() => {
-    const elsewhere = [...(nationwide.overview ?? [])]
-      .flatMap(([name, held]) => (!hiddenSquares || hiddenSquares.has(name) ? [] : held))
-    return brandenburg === 'survey' ? [...surveyOverview, ...elsewhere] : elsewhere
-  }, [nationwide.overview, hiddenSquares, brandenburg, surveyOverview])
   const heat = useMemo(
-    () => (showFound ? heatOf(overview.filter((l) => passes(l, kinds, filters))) : []),
-    [showFound, overview, kinds, filters],
+    () => heatOf([...(nationwide.overview?.values() ?? [])].flat().filter((l) => passes(l, filters))),
+    [nationwide.overview, filters],
   )
 
   /** Null for a line too long to measure as well, so that nothing is fetched for it. */
@@ -502,7 +391,7 @@ export function App() {
   // measurement: an effect that writes what another effect reads is how this file previously
   // managed to feed itself.
   useEffect(() => {
-    if (!customUtm || !params) return
+    if (!customUtm) return
     let stale = false
     // This effect runs on every move, so the line supplies itself as it goes. The optimiser is the
     // one thing that cannot work that way -- see wanderMargin.
@@ -530,7 +419,7 @@ export function App() {
     return () => {
       stale = true
     }
-  }, [customUtm, params])
+  }, [customUtm])
 
   /**
    * The layers a planned line is measured against, beyond the two elevation rasters.
@@ -556,7 +445,7 @@ export function App() {
    * fetch delivers a window that was genuinely missing.
    */
   const planned: PlannedLine | null = useMemo(() => {
-    if (!params || !customUtm || sagPct === null) return null
+    if (!customUtm) return null
     void terrainVersion
     return planLine(
       customUtm.a,
@@ -584,7 +473,7 @@ export function App() {
           ) !== 'none',
       },
     )
-  }, [params, customUtm, sagPct, terrainVersion, line.rig, scene])
+  }, [customUtm, sagPct, terrainVersion, line.rig, scene])
 
   /**
    * The kept lines that can share the 3D view with this one, each measured like it: the spot's own,
@@ -607,16 +496,14 @@ export function App() {
     [nearbyLines, showMine],
   )
   useEffect(() => {
-    if (!params) return
     for (const c of companionLines) {
       const span = Math.hypot(c.b.e - c.a.e, c.b.n - c.a.n)
       ensureTerrain(c.a, c.b, measuredHalfWidth(span, params)).catch((e: unknown) =>
         report('fetching elevation for the kept lines near this one', e),
       )
     }
-  }, [companionLines, params])
+  }, [companionLines])
   const companions = useMemo(() => {
-    if (!params) return []
     void terrainVersion
     return companionLines.flatMap((c) => {
       const span = Math.hypot(c.b.e - c.a.e, c.b.n - c.a.n)
@@ -633,7 +520,7 @@ export function App() {
         noFall: measured.noFall.map((z): [number, number] => [z.from / m.length, z.to / m.length]),
       }]
     })
-  }, [companionLines, params, terrainVersion])
+  }, [companionLines, terrainVersion])
 
   /**
    * A placed line with no measurement yet. The details panel renders regardless, blank and with a
@@ -672,14 +559,6 @@ export function App() {
       sag: startSag(minSag),
     })
   }
-
-  /** Turns one anchor class on or off. All three off is a legitimate setting: no lines. */
-  const toggleKind = (kind: LineKind) =>
-    setKinds((cur) => {
-      const next = new Set(cur)
-      if (!next.delete(kind)) next.add(kind)
-      return next
-    })
 
   /**
    * One step of the button's placement: A starts a new line, B finishes it and opens it. The line
@@ -776,11 +655,12 @@ export function App() {
 
   /**
    * The sag is a filter like the others: every line knows the loosest one it still clears the
-   * terrain at. Below the one the dataset was generated at, it hides nothing.
+   * terrain at. Below the one the search ran at, it hides nothing.
    */
-  const visible = useMemo(() => {
-    return found.filter((c) => passes(c, kinds, filters)).sort((a, b) => b.score - a.score)
-  }, [found, kinds, filters])
+  const visible = useMemo(
+    () => nationwide.lines.filter((c) => passes(c, filters)).sort((a, b) => b.score - a.score),
+    [nationwide.lines, filters],
+  )
 
   /** The found lines that may cross the ground of the 3D view, without the open one. */
   const foundNearby = useMemo(() => {
@@ -814,10 +694,7 @@ export function App() {
   }, [foundNearby, terrainVersion, minSag])
   const companions3d = [...companions, ...foundCompanions]
 
-  /**
-   * How many lines are on screen. Not out of how many: outside Brandenburg only the lines around the
-   * view are ever loaded.
-   */
+  /** How many lines are on screen. Not out of how many: only the lines around the view are ever loaded. */
   const view = bbox as Bbox | null
   const linesHere = useMemo(
     () => (view ? visible.filter((c) => touches(view, c.a, c.b)).length : visible.length),
@@ -829,37 +706,17 @@ export function App() {
     [view, heat],
   )
   /**
-   * Whether the view has left the ground everything is known about.
-   *
-   * In dev mode that is the searched ground. Panning off it is not an error and nothing stops it --
-   * the basemap keeps working, so the map looks fine and is simply empty, which reads as "this tool
-   * found nothing in my town" rather than "this tool has never looked at my town". Measured against
-   * the areas actually searched rather than a rectangle round the state, so it is the honest
-   * boundary: overlap even one of them and there was a search here.
-   *
-   * Without the search there is nothing to have left but the surface model: a line placed by hand
-   * is measured anywhere a survey reaches, and what changes is only whether trees are known about.
+   * What the ground in view cannot give, said before a line is placed there rather than after it: the
+   * guide's coverage map answers the same question, and the guide is shut by the time anyone has
+   * panned this far.
    */
   const offMap = useMemo(() => {
     if (!view) return null
-    if (DEV_MODE) {
-      if (!surveyed || !nationwide.index) return null
-      const searched = new Set(nationwide.index.searched)
-      if (squaresInView(view).some((name) => searched.has(name) || surveyed.has(name))) return null
-    }
-    // Two different nothings. Ground the search never covered can still be measured by hand, and
-    // saying only "nothing here" would send someone away from a tool that would have answered them.
     const [e, n] = toUtm33((view[0] + view[2]) / 2, (view[1] + view[3]) / 2)
-    // What will be measured here, said before the measurement rather than after it. The
-    // tiers the guide's coverage map draws are the same question, and the guide is shut by the
-    // time anyone has panned this far.
-    if (!inGermany(e, n)) {
-      return stateInView('Germany', view) ? null : { where: 'nothing' as const, surface: false }
-    }
-    const surface = !!sourceFor(e, n)
-    if (!DEV_MODE && surface) return null
-    return { where: 'plannable' as const, surface }
-  }, [view, surveyed, nationwide.index])
+    if (!inGermany(e, n)) return stateInView('Germany', view) ? null : ('nothing' as const)
+    // From further out the middle of the view says little about the rest of it.
+    return zoom < LINES_FROM || sourceFor(e, n) ? null : ('estimated' as const)
+  }, [view, zoom])
 
   // The planned line is exempt from every filter and from the validity gate, by design.
   const selected = open ? (planned?.candidate ?? null) : null
@@ -891,7 +748,7 @@ export function App() {
   }, [offer])
 
   useEffect(() => {
-    if (!optimizing || !params || sagPct === null || !customUtm) return
+    if (!optimizing || !customUtm) return
     const origin = customUtm
     let timer: ReturnType<typeof setTimeout>
     let stopped = false
@@ -958,10 +815,10 @@ export function App() {
     // a dependency -- otherwise every step would restart the run and reset that origin. `reach` is
     // set in the same click that starts the run, so it is already current when this effect runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [optimizing, params, sagPct, line.rig])
+  }, [optimizing, sagPct, line.rig])
 
   const shownProfile = useMemo(() => {
-    if (!selected?.profile || sagPct === null || !params) return null
+    if (!selected?.profile) return null
     return unpackProfile(
       selected.profile,
       selected.length,
@@ -970,7 +827,7 @@ export function App() {
       sagPct / 100,
       params,
     )
-  }, [selected, sagPct, params])
+  }, [selected, sagPct])
 
   /**
    * Ground a little way past each anchor, for the chart to draw behind the span.
@@ -1033,11 +890,11 @@ export function App() {
    */
   const canopy = useMemo(
     (): Canopy =>
-      !shownEnds || !params
+      !shownEnds
         ? 'measured'
         : canopyOver(shownEnds.a, shownEnds.b, selected!.length, params),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shownEnds, params, terrainVersion],
+    [shownEnds, terrainVersion],
   )
   const assumedRoof = useMemo(
     () => !!shownEnds && assumedRoofAlong(shownEnds.a, shownEnds.b),
@@ -1100,8 +957,8 @@ export function App() {
   /**
    * The URL, rewritten in place as the view changes.
    *
-   * The dataset's controls are written only in dev mode. Outside it they cannot be changed, and a
-   * link from a dev session would otherwise carry its filters through every reshare.
+   * Hidden found lines are not worth a word while a line is open, because a link to a line starts
+   * without them anyway.
    */
   const search = useMemo(
     () =>
@@ -1111,18 +968,10 @@ export function App() {
         name: ownName,
         basemapMix: changed(basemapMix, MIX_MAX),
         full: changed(full, false),
-        ...(DEV_MODE
-          ? {
-              showFound: changed(showFound, true),
-              brandenburg: changed(brandenburg, 'survey'),
-              kinds: [...kinds].join() === KINDS_DEFAULT.join() ? null : LINE_KINDS.filter((k) => kinds.has(k)),
-              filters: movedFilters(filters),
-            }
-          : { showFound: null, brandenburg: null, kinds: null, filters: {} }),
+        showFound: showFound || open ? null : false,
+        filters: movedFilters(filters),
       }),
-    [
-      bbox, line, ownName, basemapMix, showFound, brandenburg, full, kinds, filters,
-    ],
+    [bbox, line, ownName, basemapMix, showFound, full, filters, open],
   )
 
   /**
@@ -1136,48 +985,21 @@ export function App() {
     history.replaceState(null, '', search && !secretOpen ? `?${search}` : window.location.pathname)
   }, [search, secretOpen])
 
-  if (error) return <div className="loading">Failed to load the dataset &mdash; {error}</div>
-
-  /**
-   * Everything below tolerates there being no dataset yet, and that is the point.
-   *
-   * candidates.json is three megabytes over the wire, and in dev mode the whole page used to be one
-   * `Loading…` in the corner until it landed. Nothing about the map needs it: the basemaps, the
-   * borders, the terrain probe and placing a line by hand all work on their own, so they are on
-   * screen within a frame and the found lines drop in on top when they arrive. Every readout that
-   * genuinely does depend on the file says so by omitting its figure rather than by blocking.
-   */
-  const nationwideCount = Object.entries(nationwide.index?.squares ?? {})
-    .reduce((n, [name, held]) => (hiddenSquares?.has(name) ? n : n + held), 0)
-  const lineCounts = byKind((kind) =>
-    (brandenburg === 'survey' ? (meta?.lineCounts[kind] ?? 0) : 0) + (kind === 'natural' ? nationwideCount : 0))
-  /**
-   * Where each slider's track ends. Null until meta.json has landed, which is nearly at once.
-   *
-   * Every end comes out of the metadata rather than off the lines: the pipeline already knows the
-   * longest line it found and writes the figure down, so the panel is fitted to the dataset without
-   * having to hold it. That is what lets the filters work while the lines are still arriving.
-   */
-  const bounds =
-    meta
-      ? {
-          sagFloor: meta.params.sagRatio * 100,
-          maxScore: Math.max(meta.ranges.score, nationwide.index?.ranges.score ?? 0),
-          minLen: Math.floor(meta.params.minLength),
-          maxLen: Math.max(meta.ranges.length, nationwide.index?.ranges.length ?? 0),
-          maxExp: Math.max(meta.ranges.exposure, nationwide.index?.ranges.exposure ?? 0),
-          // The pipeline already caps offlevel, so the slider only needs to reach that cap.
-          offLevelCap: Math.ceil(meta.params.maxOffLevelRatio * 100 * 10) / 10,
-        }
-      : null
+  /** Where each slider's track ends. Null until the index has landed, which is nearly at once. */
+  const ranges = nationwide.index?.ranges
+  const bounds = ranges && {
+    sagFloor: params.sagRatio * 100,
+    maxScore: ranges.score,
+    minLen: Math.floor(params.minLength),
+    maxLen: ranges.length,
+    maxExp: ranges.exposure,
+    // The search already caps offlevel, so the slider only needs to reach that cap.
+    offLevelCap: Math.ceil(params.maxOffLevelRatio * 100 * 10) / 10,
+  }
 
   /** What is narrowing the map further than it is by default. */
   const moved = movedFilters(filters)
-  const activeFilters: ActiveFilter[] = [
-    ...(!kinds.has('natural')
-      ? [{ label: kinds.size ? 'urban only' : 'no anchors allowed', clear: () => setKinds(new Set(KINDS_DEFAULT)) }]
-      : []),
-    ...([
+  const activeFilters: ActiveFilter[] = ([
       ['minScore', (v) => `score ≥ ${v}`, setMinScore],
       ['minLength', (v) => `≥ ${v} m long`, setMinLength],
       ['maxLength', (v) => `≤ ${v} m long`, setMaxLength],
@@ -1186,10 +1008,9 @@ export function App() {
       ['maxOffLevel', (v) => `≤ ${v} % offlevel`, setMaxOffLevel],
       ['minSag', (v) => `fall depth ${v} %`, filterSag],
     ] satisfies [keyof typeof FILTER_DEFAULTS, (v: number) => string, (v: number) => void][]).flatMap(([field, label, set]) => {
-      const v = moved[field]
-      return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
-    }),
-  ]
+    const v = moved[field]
+    return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
+  })
 
   return (
     <>
@@ -1284,14 +1105,12 @@ export function App() {
             </div>
           </div>
 
-          {(mineCount > 0 || DEV_MODE) && (
             <div className="layers">
               {mineCount > 0 && (
                 <Layer name="My lines" note={mineCount} on={showMine} onToggle={setShowMine} data-mine />
               )}
-              {DEV_MODE && (
-                // Pointing at the count is the natural gesture when hunting for the lines it
-                // counts, so it is also what swells them. Focus as well as hover, for a keyboard.
+                {/* Pointing at the count is the natural gesture when hunting for the lines it
+                    counts, so it is also what swells them. Focus as well as hover, for a keyboard. */}
                 <Layer
                   name="Found lines"
                   note={
@@ -1300,7 +1119,7 @@ export function App() {
                       nationwide.overview ? `~${roughly(aboutLinesHere)} here`
                       : !nationwide.error && <Spinner label="loading" />
                     )
-                    : !lines || nationwide.loading ? <Spinner label="loading" />
+                    : nationwide.loading ? <Spinner label="loading" />
                     : `${linesHere.toLocaleString()} here`
                   }
                   on={showFound}
@@ -1318,20 +1137,9 @@ export function App() {
                     </button>
                   )}
                 </Layer>
-              )}
-              {DEV_MODE && showFound && !showFilters && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
+              {showFound && !showFilters && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
             </div>
-          )}
-          {DEV_MODE && showFound && showFilters && !bounds && (
-            <div className="filters">
-              <div className="note" style={{ marginBottom: 0 }}>
-                Every range here is fitted to the dataset &mdash; the longest line in it, the sag it
-                was generated at &mdash; so the filters arrive with it.
-              </div>
-            </div>
-          )}
-
-          {DEV_MODE && showFound && showFilters && meta && bounds && (
+          {showFound && showFilters && bounds && (
             <div className="filters">
               <h2>
                 Rigging
@@ -1350,29 +1158,10 @@ export function App() {
                 others at it. Up to {bounds.sagFloor.toFixed(1)} % nothing is hidden: every found line clears that.
               </div>
 
-              <h2 style={{ marginTop: 14 }}>Anchors</h2>
-              <div className="kinds">
-                {LINE_KINDS.map((kind) => (
-                  <button
-                    key={kind}
-                    data-active={kinds.has(kind)}
-                    onClick={() => toggleKind(kind)}
-                    title={KIND_HELP[kind]}
-                  >
-                    <b>{kind}</b>
-                    <span>{lineCounts[kind].toLocaleString()}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="note">
-                By what the two ends stand on, not by what is around them &mdash; a ground line
-                threading between two houses is still natural.
-              </div>
-
               <h2 style={{ marginTop: 14 }}>Filters</h2>
               <Slider label="Min score" value={Math.min(minScore, bounds.maxScore)} min={0} max={bounds.maxScore} step={1} unit="" onChange={setMinScore} />
               {/* Logarithmic, because the search spans a decade and the short end is where the
-                  choices are: half the dataset is under 150 m, which is a fifth of a linear track.
+                  choices are: half the found lines are under 150 m, which is a fifth of a linear track.
                   The floor is the shortest line the pipeline will report rather than zero, both
                   because a ratio needs a positive end and because nothing exists below it. */}
               <RangeSlider
@@ -1413,24 +1202,10 @@ export function App() {
                 Terrain clearance is enforced; canopy is only scored. A line with a high
                 &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is.
               </div>
-
-              <div className="searches" role="group" aria-label="Whose lines Brandenburg shows">
-                <span>Brandenburg:</span>
-                {(['survey', 'nationwide'] as const).map((name) => (
-                  <button
-                    key={name}
-                    data-active={brandenburg === name}
-                    onClick={() => setBrandenburg(name)}
-                    title={SEARCH_HELP[name]}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
             </div>
           )}
           {nationwide.error !== null && (
-            <div className="togglenote">nationwide lines: {failureText(nationwide.error)}</div>
+            <div className="togglenote">found lines: {failureText(nationwide.error)}</div>
           )}
           {locateError && <div className="togglenote">{locateError}</div>}
 
@@ -1462,14 +1237,12 @@ export function App() {
         </div>
 
           <MapView
-            meta={meta}
             params={params}
             visible={visible}
             emphasiseLines={emphasiseLines}
             open={open}
             basemapMix={basemapMix}
             heat={heat}
-            showUrban={showFound && kinds.has('urban')}
             initialBbox={initial.bbox}
             fix={fix}
             locating={locating}
@@ -1496,24 +1269,11 @@ export function App() {
           />
 
           {offMap && (
-            <div className="offmap" data-where={offMap.where}>
-              {offMap.where === 'plannable' ? (
+            <div className="offmap" data-where={offMap}>
+              {offMap === 'estimated' ? (
                 <>
-                  {DEV_MODE && (
-                    <>
-                      No lines were searched here yet.
-                      You can still <b>right-click to place two anchors</b> and have a line measured
-                      against the survey for this ground.{' '}
-                    </>
-                  )}
-                  {offMap.surface ? (
-                    <>Ground and canopy are both read here.</>
-                  ) : (
-                    <>
-                      <b>Canopy estimated here:</b> the trees come from a satellite canopy map that
-                      can be metres off, and buildings are as high as OpenStreetMap says.
-                    </>
-                  )}
+                  <b>Canopy estimated here:</b> the trees come from a satellite canopy map that
+                  can be metres off, and buildings are as high as OpenStreetMap says.
                 </>
               ) : (
                 <>
@@ -1525,7 +1285,7 @@ export function App() {
             </div>
           )}
 
-          {(selected || planPending) && params && (
+          {(selected || planPending) && (
             <Details
               c={selected}
               profile={shownProfile}
@@ -1542,6 +1302,7 @@ export function App() {
                 setOffer(null)
                 setOptimizing(true)
               }}
+              found={foundOpen}
               planned={planned}
               at={line.a && line.b ? { a: line.a, b: line.b } : null}
               tooLong={tooLong(line)}
@@ -1550,7 +1311,7 @@ export function App() {
               canopy={canopy}
               assumedRoof={assumedRoof}
               earthMoved={earthMoved}
-              sag={sagPct !== null ? { pct: sagPct, floor: SAG_MIN_PCT } : null}
+              sag={{ pct: sagPct, floor: SAG_MIN_PCT }}
               onSag={foundOpen ? filterSag : setSagPct}
               full={full}
               onFull={setFull}
@@ -1566,7 +1327,7 @@ export function App() {
                 if ('id' in c) select(c.id)
                 else openSaved(c.spot, c.line)
               }}
-              lineSwitches={land && !land.rough && (mineCount > 0 || DEV_MODE) && (
+              lineSwitches={land && !land.rough && (
                 <>
                   {mineCount > 0 && (
                     <Layer
@@ -1577,14 +1338,12 @@ export function App() {
                       data-mine
                     />
                   )}
-                  {DEV_MODE && (
-                    <Layer
-                      name="Found lines"
-                      note={showFound && (nationwide.loading ? <Spinner label="loading" /> : `${foundNearby.length.toLocaleString()} here`)}
-                      on={showFound}
-                      onToggle={setShowFound}
-                    />
-                  )}
+                  <Layer
+                    name="Found lines"
+                    note={showFound && (nationwide.loading ? <Spinner label="loading" /> : `${foundNearby.length.toLocaleString()} here`)}
+                    on={showFound}
+                    onToggle={setShowFound}
+                  />
                 </>
               )}
               editable={spots.editable}
@@ -1600,7 +1359,6 @@ export function App() {
         <Guide
           kind={full && open ? 'line' : 'map'}
           onClose={guide.close}
-          searched={searchedGround}
           onOpenMine={() => setSpotsOpen(true)}
         />
       )}

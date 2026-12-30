@@ -19,7 +19,8 @@ import { inGermany } from '../web/ground.js'
 import { ensureTerrain, groundSampler, roofs, canopyAlong, surfaceSampler, type Canopy } from '../web/terrain.js'
 import { useCacheStore } from '../web/tileCache.js'
 import type { Pos } from '../shared/grid.js'
-import type { Candidate, LineKind, Params } from '../shared/types.js'
+import { DEFAULT_PARAMS as params } from '../pipeline/params.js'
+import type { Candidate, LineKind } from '../shared/types.js'
 
 /**
  * Asks whether the lines people have actually walked are lines this tool would have found.
@@ -66,7 +67,6 @@ import type { Candidate, LineKind, Params } from '../shared/types.js'
 const LINES_GEOJSON = 'https://data.slackmap.com/geojson/lines/all.geojson'
 const details = (id: string) => `https://api.slackmap.com/line/${id}/details`
 
-const META = new URL('../web/public/meta.json', import.meta.url).pathname
 const CACHE = new URL('../../data/cache/tiles/', import.meta.url).pathname
 
 /**
@@ -340,7 +340,6 @@ async function main() {
   await prepareWebp()
   await mkdir(CACHE, { recursive: true })
   useCacheStore(diskCache)
-  const params = (JSON.parse(readFileSync(META, 'utf8')) as { params: Params }).params
   const fine = { ...params, ...VIEWER_PROFILE }
   const scene = { roofs }
 

@@ -1,16 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { STATES } from './coverage.js'
-import { integration, searchedStates, tierOf } from './integration.js'
+import { integration } from './integration.js'
 import { ORTHO_SURVEYS, SHADE_SURVEYS, statesCovered } from './surveys.js'
-import { toUtm33 } from '../shared/geo.js'
-import type { Region } from '../shared/types.js'
 
-const byCode = (code: string) => integration(null).find((f) => f.code === code)!
+const byCode = (code: string) => integration().find((f) => f.code === code)!
 
 describe('integration', () => {
   it('describes all sixteen states and nothing else', () => {
-    const all = integration(null)
+    const all = integration()
     expect(all).toHaveLength(16)
     expect(all.map((f) => f.code)).not.toContain('DE')
   })
@@ -29,7 +27,7 @@ describe('integration', () => {
   })
 
   it('reads canopy off the source that actually answers there', () => {
-    const estimated = integration(null).filter((f) => f.canopy === 'estimated')
+    const estimated = integration().filter((f) => f.canopy === 'estimated')
     expect(estimated.map((f) => f.code).sort()).toEqual(['SH', 'TH'])
   })
 
@@ -38,30 +36,12 @@ describe('integration', () => {
     expect(byCode('BE').canopy).toBe('measured')
   })
 
-  it('ranks searched above measured above estimated', () => {
-    // Without the dataset Brandenburg is only as good as its survey makes it; lines are what
-    // lift it, and they are the one fact here that does not come from a service.
-    expect(tierOf(byCode('BB'))).toBe('measured')
-    const searched = integration(new Set(['Brandenburg']))
-    expect(tierOf(searched.find((f) => f.code === 'BB')!)).toBe('searched')
-    expect(tierOf(byCode('SH'))).toBe('estimated')
-  })
-
   it('takes buildings from a city model only in the states it covers', () => {
     expect(byCode('BB').buildings).toBe('survey')
     expect(byCode('BE').buildings).toBe('osm')
   })
 })
 
-/**
- * The rule against the real dataset, which is where it went wrong.
- *
- * The pipeline's 8 km chunks tile Brandenburg's bounding box, so those along the border own ground
- * on the far side -- and Brandenburg's survey renders past its own state line, so lines really are
- * found there. Any rule that asks "is there searched ground in this state" therefore credits four
- * neighbours, and the guide told people Saxony and Lower Saxony had been searched. Read against
- * the dataset rather than a fixture, because a fixture is exactly what missed it.
- */
 /**
  * What the map's borders are filtered by.
  *
@@ -85,47 +65,7 @@ describe('boundaries.json', () => {
   })
 
   it('has a border to draw solid for every state whose canopy is measured', () => {
-    for (const f of integration(null).filter((f) => f.canopy === 'measured')) expect(drawn).toContain(f.name)
+    for (const f of integration().filter((f) => f.canopy === 'measured')) expect(drawn).toContain(f.name)
   })
 })
 
-const META = new URL('public/meta.json', import.meta.url).pathname
-const meta = existsSync(META)
-  ? (JSON.parse(readFileSync(META, 'utf8')) as { regions: Region[] })
-  : null
-
-describe.skipIf(!meta)('searchedStates, against the generated dataset', () => {
-  it('names Berlin and Brandenburg and no neighbour they spill into', () => {
-    expect([...searchedStates(meta!.regions)!].sort()).toEqual(['Berlin', 'Brandenburg'])
-  })
-})
-
-describe('searchedStates', () => {
-  /** Chunks of the pipeline's own size, tiling a box. */
-  const tiling = (box: [number, number, number, number]) => {
-    const out: Pick<Region, 'owns25833'>[] = []
-    for (let e = box[0]; e < box[2]; e += 8000) {
-      for (let n = box[1]; n < box[3]; n += 8000) {
-        out.push({ owns25833: { minE: e, minN: n, maxE: e + 8000, maxN: n + 8000 } })
-      }
-    }
-    return out
-  }
-
-  it('is unknown rather than empty before the dataset lands', () => {
-    expect(searchedStates(null)).toBeNull()
-  })
-
-  it('does not claim a state a run only reaches the edge of', () => {
-    // A strip along the Saxon border, the shape a chunk grid over Brandenburg leaves behind.
-    const [e, n] = toUtm33(51.36, 14.2)
-    expect([...searchedStates(tiling([e - 8000, n - 8000, e + 8000, n + 8000]))!]).toEqual([])
-  })
-
-  it('claims one it covers', () => {
-    const [e, n] = toUtm33(52.5, 13.4)
-    expect([...searchedStates(tiling([e - 24000, n - 24000, e + 24000, n + 24000]))!]).toContain(
-      'Berlin',
-    )
-  })
-})

@@ -4,7 +4,7 @@ import { allLinesFile, fewOf, fromColumns, OVERVIEW_CELL, toColumns, type Overvi
 const CORNER = { minE: 416_000, minN: 5_832_000 }
 
 const line = (over: Partial<OverviewLine> = {}): OverviewLine => ({
-  kind: 'natural', e: 417_130, n: 5_833_900, score: 63.4, length: 212.3, exposure: 24.6,
+  e: 417_130, n: 5_833_900, score: 63.4, length: 212.3, exposure: 24.6,
   canopyBlockedFraction: 0.234, offLevelRatio: 0.0123, maxSagRatio: 0.0593, lines: 1, ...over,
 })
 
