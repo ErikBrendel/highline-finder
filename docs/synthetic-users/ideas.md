@@ -123,3 +123,21 @@ run should be read against that: a fix that adds a control is probably the wrong
 - **Consequence for the score finding:** it is weaker than it was written. A short line loses only
   the length term, about twelve points, not the thirty the earlier note implied. What survives is
   that one number hides which of five things it is reporting.
+
+## 2026-12-30 — phase 4, first test run ([report](runs/2026-12-30/report.md))
+
+### Earlier ideas
+- **Confirmed:** the shared link should arrive as the line, not as the tool; the bare link opens on text first; an owner needs
+  something to look at (urban-rigger gave up there).
+- **Contradicted:** hand-placed anchors are hard to find. Both testers who tried placed a line at once.
+- **Outdated:** the Brandenburg border, the building model covering one rectangle, "1 background failure", nothing copies the link.
+- **Not reached:** the score read as a verdict. No tester saw a score on an opened line, only the filter for it.
+
+### Tool helps
+- **Open a found line at the depth it was searched at.** One fall depth instead of two, and the line keeps its promise.
+- **Say where a line is**, by the nearest place name, where the title now only has a length. — newcomer, rigging-partner
+- **One guide, short, and not over a shared line.** — four of five personas
+- **Let the closing verdict name the trees** when the canopy figures above it are red. — dsv-highliner
+
+### Status quo wins
+- **What to tie to.** The tool can say there are trees near an anchor; whether one holds is seen on site.

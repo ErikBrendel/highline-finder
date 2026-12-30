@@ -1,76 +1,50 @@
 # Brief — Highline Finder
 
-A map of candidate [highline](https://en.wikipedia.org/wiki/Slacklining#Highlining) locations, found
-automatically by measuring the public LiDAR survey of Berlin and Brandenburg instead of scanning maps
-by eye. Anywhere else in Germany, the user can place two anchors by hand and have the span measured
-against the real ground.
+A map of possible [highlines](https://en.wikipedia.org/wiki/Slacklining#Highlining) all over Germany, found by
+a program in public elevation data, and a planner that measures any span between two anchors you set yourself.
 
 ## Start and URL
-- `npm run dev` in the repo root → <http://localhost:5173/highline-finder/> (a dev server may already
-  be running; `curl` it before starting a second one). The dev build shows a "D" favicon.
-- Deployed: <https://erikbrendel.github.io/highline-finder/>, GitHub Pages from the public repo.
-- No accounts, no login, nothing to install. Everything is in the URL or in the browser's local storage.
-- Test data is the shipped dataset, generated 2026-08-31: 22,371 natural and 3,317 urban candidate
-  lines across 560 searched regions. It does not change between runs.
-- A shared link to one line, for the arrival this run is mostly about:
-  `http://localhost:5173/highline-finder/?at=51.876,14.565,51.884,14.575&a=51.8780907,14.5703238&b=51.8821804,14.5675244&rig=1.50,1.40&full=1`
+- Deployed, and what visitors get: <https://erikbrendel.github.io/highline-finder/>. **Test this one**, unless
+  the change under test is not deployed yet.
+- `npm run dev` → <http://localhost:5173/highline-finder/>. Developer mode is on there by default; set
+  `localStorage['highline-finder.dev'] = '0'` to see what a visitor sees.
+- No accounts, nothing to install. Everything is in the URL or in the browser's local storage.
+- The found lines are published separately from the site and can change between runs. The version is in
+  <https://highline-finder-proxy.erik-brendel.workers.dev/lines/index.json>.
+- A shared link to one line:
+  `?at=51.876,14.565,51.884,14.575&a=51.8780907,14.5703238&b=51.8821804,14.5675244&rig=1.50,1.40&full=1`
 
 ## Main features (as a user sees them)
-Since 2026-11-23 the deployed page is a **planner only** by default: no found lines or
-filters. Those are behind "Developer mode (work in progress)" at the bottom of the guide, with a
-confirmation, and are on by default on the dev server. Test the planner unless a story is about the
-search; set `localStorage['highline-finder.dev'] = '0'` to see what a visitor sees locally.
-
-- **Planning a line:** a green "Plan a line" button, then tap the map for A and for B. Picking a
-  found line in developer mode does the same: its two anchors become the planned line.
-- **The map:** candidate lines coloured by score from a district-wide zoom inward; below that zoom
-  they are drawn as a heatmap. The reader's own lines are indigo. Background is a slider between orthophoto (satellite),
-  hillshade and OSM, or a mix of them.
-- **A line's details:** clicking a line opens a card with its elevation profile — terrain, canopy,
-  buildings, water, roads — plus length, sag, exposure, clearance and a 0–100 score.
-- **Full-screen view:** the same card filling the window, with the profile at full width and a 3D
-  view of the site below it. A link can be sent from this view and opens straight into it.
-- **Natural and urban:** natural lines have both ends on the ground and cover the whole state; urban
-  lines have one end on a roof, exist only inside outlined rectangles, and never in Berlin, whose
-  building model the state does not publish. Urban is off by default.
-- **Filters:** score, length, exposure, canopy, offlevel, anchor class, and a sag slider that
-  re-measures every line against the terrain.
-- **Lines of your own:** drag either anchor of a selected line and it re-measures as it moves;
-  right-click the map for "Set point A / B" to plan a span anywhere in Germany. An "optimise"
-  button searches for something better nearby. Rig heights per end.
-- **Orientation:** a crosshair button centres the map on the device's location; a "Google Maps ↗"
-  link opens the same view in satellite imagery; an "i" button opens the guide.
-- **The guide:** a panel saying what this is, where the data comes from, and what it cannot tell you.
-  Open on a first visit, and whether it is open survives a reload.
+- **Found lines:** about 890,000, computed and checked by nobody. Zoomed out they are heat, zoomed in single
+  lines. A switch hides them; filters narrow them by score, length, exposure, canopy, offlevel, fall depth.
+- **Planning a line:** "Plan a line", then two taps on the map. Anchors can be dragged; "optimise" looks for
+  something better nearby.
+- **A line's details:** elevation profile, length, air, clearance, fall depth, rig heights, warnings about thin
+  data. The full view adds a 3D view of the site.
+- **The map:** a slider between aerial photo, hillshade and OSM; place search; a button for one's own location.
+- **My lines:** lines kept in this browser, optionally secret, with export and import.
+- **Sharing:** the address bar follows the view, and "share" sends it.
+- **The guide:** opens on a first visit, one version for the map and one for a single line.
+- **Developer mode**, at the bottom of the guide: urban lines near Berlin, and what a score is made of. Not part
+  of what is handed out.
 
 ## Who it is for
-People who rig highlines, in a region — the North German plain — that is not obviously highline
-country, where the lines that exist are found by someone walking around and looking up. It is also
-read by people who do not rig: the ones a line gets sent to.
+People who rig highlines, first in Berlin and Brandenburg, then all over Germany. Also the people a line gets
+sent to.
 
 ## How people arrive
-- **A shared link**, almost always. The address bar follows the view, so every link carries a
-  viewport, often a selected line, and sometimes `full=1` — the full-screen view of one line. This is
-  the arrival the product was asked about and the one it has been designed for least.
-- The GitHub repo, for people who find the project rather than a line.
-- No search presence, no app store, no invites, no mailing list.
+- **A shared link** to one line, out of a group chat, usually on a phone.
+- **The bare link** to the tool, posted in a group.
+- The GitHub repo.
 
 ## Environment limits
 Testers should not count these against the product:
-- On `http://localhost` the dev server proxies Saxony-Anhalt's survey; in a build it is fetched
-  directly. Both work — but a Saxony-Anhalt failure seen locally is a test-setup artefact.
-- Saxony's survey (GeoSN) sends no CORS header, so its orthophoto and elevation are blocked in the
-  browser on the deployed site too. This is a real product limitation, not a test artefact: report it.
-- Local data is served from disk. The deployed site ships a 16 MB payload, 3 MB of it the line
-  dataset, so a first load on a phone over mobile data is far slower than anything this test will
-  see. Slow-first-load findings cannot come out of this run.
-- Pinch-zoom and other multi-touch gestures cannot be emulated. Map zoom has to go through the
-  on-screen +/- buttons or the scroll wheel.
-- Elevation for a hand-planned line is fetched live from state survey services on first touch of an
-  area, and can take seconds. That is the product's real behaviour, not the setup.
-- The geolocation crosshair has no real fix in a headless browser.
+- Pinch-zoom cannot be emulated. Zoom goes through the +/- buttons or the scroll wheel.
+- There is no location in a headless browser, so the crosshair button cannot find one.
+- The 3D view runs without a graphics card, so it is slow, and can be coarse or blank.
+- The phone's share sheet does not exist, and the clipboard may be refused.
+- The network is a fast one. Slow loading over mobile data does not show.
 
 ## Privacy
-The repo is public and `docs/` is committed, though it is not deployed — the Pages build serves
-`dist/` only. Personas here are therefore fictional and must stay so: no profiles of real, named
-people, and nothing a real person could be identified from.
+The repo is public and `docs/` is committed, though not deployed. Personas are fictional and must stay so: no
+profiles of real, named people, and nothing a real person could be identified from.

@@ -37,11 +37,11 @@ here is the tool handing them lines they cannot rig.
 ## User stories
 ### S1 — Anything near me at all
 - **Arrives:** the bare tool, on the phone, in a gap during the day.
-  `http://localhost:5173/highline-finder/`
+  `https://erikbrendel.github.io/highline-finder/`
 - **Device:** Pixel 7
 - **Wants:** "Is there a gap anywhere near me I could actually rig?"
 - **Done when:** they have a specific line on screen and know roughly where it is.
-- **Gives up when:** the opening screen is a map of a whole state and gives them no first move.
+- **Gives up when:** the opening screen is a map of the whole country and gives them no first move.
 - **Without the tool:** asking in the club, which works but waits on someone else's weekend.
 
 ### S2 — What is in the bag
@@ -49,7 +49,7 @@ here is the tool handing them lines they cannot rig.
 - **Device:** Pixel 7
 - **Wants:** "Hide everything I cannot physically rig."
 - **Done when:** they have set an upper length bound and are looking only at lines that fit the
-  gear. About 5,000 of the 22,371 natural lines are 120 m or under, so there is plenty to find.
+  gear. Many found lines are that short, so there is plenty to find.
 - **Gives up when:** the upper bound cannot be found. Length is one track with two handles, and
   whether the second handle is grabbable with a thumb is the thing to watch.
 - **Without the tool:** a rule of thumb, and disappointment on arrival.

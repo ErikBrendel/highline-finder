@@ -6,15 +6,15 @@ any tool of this kind; the instinct that a spot is found by walking to it is str
 proposed by a computer starts out suspect. Curious about the project all the same.
 
 - **Why this persona:** the only one who asks "should I believe this?" before "should I go?", and the
-  only one whose own ground the dataset does not cover. Both are invisible through the other eyes.
+  only one who can hold the found lines against ground they know well, far from Brandenburg.
 - **Merged from:** interview with Erik Brendel, 2026-11-02
 - **Device:** a proper look on a laptop, later, rather than in the chat. Emulate as `desktop`.
 - **Tech comfort:** unknown — find out in the test.
 - **Sources:** interview with Erik Brendel, 2026-11-02
 
 ## Context
-Part of the wider DSV-level community Erik shares plans with, "concrete or wish-lines only". Not in
-Brandenburg, so the dataset has nothing where they live and only hand-placed anchors work there.
+Part of the wider DSV-level community Erik shares plans with, "concrete or wish-lines only". Lives on
+the edge of the Swabian Alb, where highlines are common and the found lines are dense.
 
 ## How they do it today
 Years of rigging and a memory full of spots, plus the people who know them. It works. Said plainly
@@ -41,16 +41,16 @@ quo is fine is a real result here, not a gap.
 - **Arrives:** continuing from S1, panning the map towards their own part of Germany.
 - **Device:** desktop
 - **Wants:** "Is there anything here for me?"
-- **Done when:** they understand that the found lines stop at the Brandenburg border and what they
-  can still do outside it — or they conclude the tool is not for them, which is also an answer.
-- **Gives up when:** the map goes empty with no explanation and they close the tab.
+- **Done when:** they have looked at a few found lines on their own ground and can say whether these are
+  worth anything to someone who knows the area — or conclude the tool is not for them, also an answer.
+- **Gives up when:** there are so many lines that none stands out, or the first ones they open are nonsense.
 - **Without the tool:** their existing spots and the people who know them.
 
 ### S3 — The trust test: a line they have already walked
 - **Arrives:** still on the laptop, deliberately steering to ground they know.
 - **Device:** desktop
 - **Wants:** "Put two anchors on a line I have rigged and see whether this thing agrees with me."
-- **Done when:** they have placed two points by hand somewhere outside Brandenburg and read back a
+- **Done when:** they have placed two points by hand on ground they know and read back a
   measured span — or found out they cannot.
 - **Gives up when:** placing a point by hand is not discoverable within a few attempts.
 - **Without the tool:** they already know the answer; this story is only about whether the tool earns
@@ -58,7 +58,7 @@ quo is fine is a real result here, not a gap.
 
 ### S5 — Just the bare link to the tool
 - **Arrives:** the tool itself, with no line and no view attached — shared generically, or found
-  through the repo. `http://localhost:5173/highline-finder/`
+  through the repo. `https://erikbrendel.github.io/highline-finder/`
 - **Device:** desktop
 - **Wants:** "Someone said this finds highlines. Show me."
 - **Done when:** they have got themselves to actual lines on the map and looked at one, under their

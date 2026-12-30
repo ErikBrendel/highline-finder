@@ -38,13 +38,12 @@ place where a tool can beat the status quo outright.
 
 ## User stories
 ### S1 — Does it do cities?
-- **Arrives:** the bare tool, on a laptop in the evening. `http://localhost:5173/highline-finder/`
+- **Arrives:** the bare tool, on a laptop in the evening. `https://erikbrendel.github.io/highline-finder/`
 - **Device:** desktop
 - **Wants:** "I rig in a city. Is any of this about buildings, or is it all forest?"
-- **Done when:** they have found urban lines on the screen and understood that the urban half covers
-  only the outlined rectangles, not the whole state.
-- **Gives up when:** nothing distinguishes an urban line from a natural one and they conclude the
-  tool is a forest tool.
+- **Done when:** they have understood that the found lines are natural ones only, and that a line from a
+  roof can be planned by hand.
+- **Gives up when:** nothing says so and they conclude the tool is a forest tool.
 - **Without the tool:** Google Earth, which at least shows every city.
 
 ### S2 — My own city
@@ -53,10 +52,7 @@ place where a tool can beat the status quo outright.
 - **Wants:** "Measure the span I have been staring at for two years."
 - **Done when:** they have placed two anchors by hand on their building and read back a length and a
   height — or understood why they cannot.
-- **Gives up when:** the height they read back is the pavement. Outside Brandenburg there is no
-  building model at all, and outside the four state surveys no surface model either — the
-  republisher that answers for the rest of Germany is bare terrain. So a roof anchor measured in
-  their own city is measured as ground, and whether the screen says so is the finding.
+- **Gives up when:** the height they read back is the pavement, or a guess that does not say it is one.
 - **Without the tool:** the rangefinder, on the day, after getting on the roof — which needs the
   permission this plan was supposed to help get.
 
