@@ -1,0 +1,44 @@
+---
+name: place-lines
+description: Turn documentation of existing highlines (rigging plans, topo drawings, photos, spreadsheets, GPS notes) into lines this app can show - find the ends, tune them on the terrain, check them and export the JSON. Use when someone hands over files about real lines, wants lines placed or corrected from a drawing or a description, or wants to add to the public spots.
+---
+
+# Placing documented lines
+
+`npm run place -- <command> <site.json>` does the measuring; reading the documents and judging the result is your part. Site file format and all options: header of `src/tools/placeLines.ts`.
+
+## 1. Collect
+
+Work in the scratchpad. The sources stay out of the repo: they hold names, phone numbers, gear and access agreements.
+
+- PDF: `pdftotext -layout` for tables, `pdfimages -all` for photos, `pdftocairo -svg` for a drawing whose lines are vectors, which gives exact ends.
+- Photos: `exiftool -n -GPSLatitude -GPSLongitude -GPSHPositioningError`; HEIC to JPG with `sips -s format jpeg`. A phone below a cliff is easily 10 m off, and it stands beside the anchor, not on it.
+- Write down per line: name, length, how each end is anchored (tree, bolts, frame and its height), and which source says so. Sources from different years disagree; the newest wins.
+
+## 2. Pin the drawing
+
+Pick an `origin` near the middle, then find at least 4 points that are both on the drawing and on `map` (terrain, surface, photo): corners of buildings, cliff edges, road bends. Spread them round the lines. Put the ends of each line under `drawn` in pixels, and run `fit`.
+
+- `fit` says how far each pin is off. One bad pin among good ones is a misread point; all of them bad means the drawing is a sketch or a slanted photo.
+- On a slanted photo, whatever is higher than the pins lands too far from the camera. Expect that at every cliff and leave it to `tune`.
+
+Coordinates known outright go straight into `a` and `b`, without a sheet.
+
+## 3. Tune and check
+
+1. Set `bolted` for ends drilled into a cliff face. Every other end belongs on standable ground, and `tune` moves it there.
+2. `tune`, then `check` and `map`. Look at the map picture, whole and zoomed in on every group of ends.
+3. Ends that share an anchor in the documents must share a place on the map; set the same coordinates by hand.
+4. Set `rig` where a frame height is documented.
+
+A line is wrong, whatever its misfit, if it ends on the wrong side of an edge, crosses a line it does not cross on the drawing, or moved more than about 10 m. Then look for a misread pin or name first, and only then tune with a larger `--reach`.
+
+`check` lists the limits of the automatic search. A real line may break them; an offlevel of several metres usually still means a misplaced end.
+
+## 4. Hand over
+
+`export` writes the spot and prints a link that opens it in the dev server. Open it and look at the profile of a few lines.
+
+Tell the user which ends are measured, which are tuned guesses, and which names or ends the sources leave open. Never fill a gap silently.
+
+Lines become public only when the user says that the people who rig there agree. Until then, neither the JSON nor coordinates go into a commit.

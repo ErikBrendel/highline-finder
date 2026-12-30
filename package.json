@@ -20,7 +20,8 @@
     "osm:upload": "tsx src/tools/osmUpload.ts",
     "boundaries": "tsx src/tools/boundaries.ts",
     "slackmap": "tsx src/tools/slackmap.ts",
-    "states": "tsx src/tools/states.ts"
+    "states": "tsx src/tools/states.ts",
+    "place": "tsx src/tools/placeLines.ts"
   },
   "dependencies": {
     "@jsquash/webp": "^1.5.0",
