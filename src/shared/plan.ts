@@ -35,6 +35,8 @@ export interface RigHeights {
 
 export interface PlannedLine {
   candidate: Candidate
+  /** The measurement behind the candidate, which also knows where its tightest places are. */
+  metrics: Metrics
   /** Hard constraints this line fails. Empty means the search would have accepted it. */
   violations: string[]
   /**
@@ -251,6 +253,7 @@ export function planLine(
       crossings,
       profile: stored,
     },
+    metrics: m,
     violations: violationsOf(m, length, h.offLevel, p, crossings),
     penalty: penaltyOf(m, length, h.offLevel, p) + rigCharge,
     noFall,

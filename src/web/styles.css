@@ -647,8 +647,8 @@ header[data-measuring] .spacer { flex: none; }
   font-variant-numeric: tabular-nums;
 }
 
-.violations {
-  margin-top: 8px;
+/* Part of the line has no elevation, or not yet. */
+.incomplete {
   padding: 7px 9px;
   font-size: 11px;
   line-height: 1.5;
@@ -657,15 +657,15 @@ header[data-measuring] .spacer { flex: none; }
   border: 1px solid var(--bad-edge);
   border-radius: 5px;
 }
-.violations b { color: var(--bad-text); }
-/* The same box, waiting rather than failing: a check still running is not a verdict. */
-.violations[data-tone='wait'] {
+.incomplete[data-tone='wait'] {
   color: var(--muted);
   background: rgba(56, 189, 248, 0.08);
   border-color: rgba(56, 189, 248, 0.3);
 }
-.violations[data-tone='wait'] b { color: var(--accent); }
-.violations ul { margin: 4px 0 0; padding-left: 16px; }
+.incomplete[data-tone='wait'] b { color: var(--accent); }
+
+.caveat { font-size: 11px; line-height: 1.5; color: var(--muted); }
+.caveat summary { color: var(--warn-text); cursor: pointer; }
 
 .details {
   /* A card in the bottom-left rather than a full-width bar: the map's draggable anchor markers
@@ -808,10 +808,10 @@ header[data-measuring] .spacer { flex: none; }
   background: var(--bg);
 }
 .details[data-full='true'] .chart { width: 100%; }
-.details[data-full='true'] .stats,
-.details[data-full='true'] .violations,
-.details[data-full='true'] .anchors,
-.details[data-full='true'] .body > .note { max-width: 820px; }
+.details[data-full='true'] .facts,
+.details[data-full='true'] .incomplete,
+.details[data-full='true'] .caveat { max-width: 820px; }
+.details .unchecked { margin: 0; }
 /* The rig is the exception to the reading width above: it is two banded tracks that have to be
    read against a thumb, not a column of prose, so it takes the whole page and each end takes half
    of it. It was capped at 420 px when it was a pair of plain sliders and needed no more. */
@@ -826,7 +826,7 @@ header[data-measuring] .spacer { flex: none; }
  * Under this width the two groups simply stack and the page is read top to bottom -- pictures,
  * then what they are worth -- which is the right shape for a phone and the only shape that fits
  * one. Above it, stacking wastes the half of the window the pictures do not use and buries the
- * verdict a screen and a half below the thing it is a verdict on. So the pictures keep the width
+ * figures a screen and a half below the thing they measure. So the pictures keep the width
  * they are worth and everything that is read rather than looked at moves up beside them.
  *
  * The right column is capped at a reading width and floored above the point where two banded rig
@@ -844,14 +844,6 @@ header[data-measuring] .spacer { flex: none; }
   /* Across both, and still the thing pinned to the top: it names the line the whole page is about
      and carries the way out. */
   .details[data-full='true'] .head { grid-column: 1 / -1; }
-  /* Already as narrow as the column that holds it, so the reading cap has nothing left to do and
-     would only stop the figures using the width they were given. */
-  .details[data-full='true'] .read .stats,
-  .details[data-full='true'] .read .violations,
-  .details[data-full='true'] .read .anchors { max-width: none; }
-  /* Four columns of figures do not fit a column this wide, and a label that wraps to three lines
-     costs more room than the pair it saves. One label, one figure. */
-  .details[data-full='true'] .read .stats { grid-template-columns: 1fr auto; }
   /* The same reason the phone stacks them: half of 400 px is not a width for a slider you are
      meant to aim, and each end's sentence belongs under the thumb it is about. */
   .details[data-full='true'] .read .rig { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -1043,26 +1035,64 @@ header[data-measuring] .spacer { flex: none; }
 .details .read { display: flex; flex-direction: column; gap: 8px; }
 .details .chart { min-width: 0; }
 
-
-.stats {
+/* One tile per measured thing, in the colour the profile draws it in, so the tiles are its legend. */
+.facts {
   display: grid;
-  grid-template-columns: 1fr auto 1fr auto;
-  gap: 3px 10px;
-  font-size: 11px;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.stats dt { color: var(--muted); }
-.stats dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
-.stats dd.neg { color: var(--bad-text); }
+.facts li {
+  --tone: var(--muted);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 5px 8px 6px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-left: 4px solid var(--tone);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--panel));
+}
+.facts [data-tone='air'] { --tone: var(--accent); }
+.facts [data-tone='line'] { --tone: var(--line); }
+.facts [data-tone='ground'] { --tone: var(--ground); }
+.facts [data-tone='canopy'] { --tone: var(--canopy); }
+.facts [data-tone='nofall'] { --tone: var(--nofall); }
+.facts [data-tone='road'] { --tone: var(--road); }
+.facts [data-tone='water'] { --tone: var(--water); }
+.facts [data-tone='building'] { --tone: var(--building); }
+.facts span { font-size: 11px; color: var(--muted); }
+.facts b { font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.facts small { font-size: 10px; line-height: 1.35; color: var(--muted); }
+.facts a { color: var(--accent); text-decoration: none; }
+.facts a:hover { text-decoration: underline; }
+.facts [data-flagged] { outline: 2px solid var(--bad); }
+.facts [data-flagged] small { color: var(--bad-text); }
+.facts [data-flagged]::after {
+  content: '!';
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--bad);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
 
-/* Wrapping, because it is a row of keys and not a row of columns: without it the seven items share
-   the width equally and each one's phrase is broken down a strip a few characters wide. */
 .legend {
   display: flex;
   flex-wrap: wrap;
   gap: 3px 14px;
   font-size: 11px;
   color: var(--muted);
-  margin-top: 6px;
+  margin: 6px 0 4px;
 }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
 /* The required-clearance series is a dashed rule, not a filled area, so its key looks like one. */
@@ -1072,21 +1102,6 @@ header[data-measuring] .spacer { flex: none; }
   border-top: 2px dashed;
   transform: translateY(-3px);
 }
-
-.anchors { font-size: 11px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
-.anchors a { color: var(--accent); text-decoration: none; }
-.anchors a:hover { text-decoration: underline; }
-.anchors .flip {
-  margin-right: 8px;
-  padding: 1px 6px;
-  font-size: 10px;
-  cursor: pointer;
-  background: var(--panel-2);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-}
-.anchors .flip:hover { color: var(--text); border-color: var(--muted); }
 
 .loading { padding: 40px; color: var(--muted); font-size: 13px; }
 
@@ -1232,15 +1247,10 @@ header[data-measuring] .spacer { flex: none; }
   .details .grip { display: none; }
   .details .show,
   .details .read { gap: 6px; }
-  /* Same as the narrow column on a desk: half a phone is not a width for a figure and its label. */
-  .stats { grid-template-columns: 1fr auto; }
-  /* Four lines of the scarcest space in the product, spent on three figures that are already
-     below: the air and the offlevel in the table, the sag on the slider under the picture. The
-     card keeps it, because there it is the only place any of them is said. */
-  .details[data-full='true'] .head .sub { display: none; }
-  /* Shorter than half the screen, because the section below it is the measurement and the first
-     screen should reach it. The camera compensates on its own -- see `lift` in scene3d. */
-  .scene3d { height: min(44vh, 380px); }
+  /* A third of the screen, because the first one should reach the profile and the first figures.
+     The camera compensates on its own -- see `lift` in scene3d. */
+  .scene3d { height: min(34vh, 300px); }
+  .details .sagbar { order: 1; }
   /* Half a phone is not a width. Stacked, and each end's sentence stays under the thumb it is
      about rather than being separated from it by the other end's slider. */
   .rig { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -1514,7 +1524,6 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--mine
 }
 .planbtn[data-editing] { background: #facc15; color: #111827; border-color: #ca8a04; }
 fieldset.rig { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
-fieldset.rig:disabled { opacity: 0.5; }
 .spotlist .draft { color: var(--mine); font-weight: 600; text-transform: uppercase; font-size: 10px; }
 
 /* Secret spots. */

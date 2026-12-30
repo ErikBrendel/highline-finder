@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { DEV_MODE } from './devMode.js'
-import type { Candidate, LineKind, Params, ProfileSample } from '../shared/types.js'
+import type { Candidate, Params, ProfileSample } from '../shared/types.js'
+import { DASH, lineFacts } from './facts.js'
 import type { PlannedLine, RigHeights } from '../shared/plan.js'
 import { TRUNK_FRACTION, rigMeans, rigRange, type Standing } from '../shared/anchoring.js'
 import type { Cover } from './landcover.js'
@@ -22,8 +23,6 @@ import { toUtm33 } from '../shared/geo.js'
 import type { Pos } from '../shared/grid.js'
 import { Terrain3D, type Companion } from './Terrain3D.js'
 import { useMedia } from './useMedia.js'
-
-const DASH = '—'
 
 /**
  * What the button is about to do, in enough detail to trust or distrust the result.
@@ -260,10 +259,14 @@ interface Props {
   lineSwitches: ReactNode
 }
 
-/** The anchor class in terms of the two ends, rather than the one word the filter uses. */
-const KIND_TEXT: Record<LineKind, string> = {
-  natural: 'ground to ground',
-  urban: 'at least one end on a roof',
+/** Something that limits what the figures are worth: one line, and the reason on a click. */
+function Caveat({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="caveat">
+      <summary>{title}</summary>
+      {children}
+    </details>
+  )
 }
 
 /**
@@ -500,81 +503,9 @@ export function Details({
   const ends = c ? { a: c.a, b: c.b } : at
   // Length needs no elevation, so it is shown before the measurement lands.
   const geom = c ?? (ends && spanGeometry(ends.a, ends.b))
-  /**
-   * A figure, or a dash where there is none.
-   *
-   * The NaN check covers a partially measured line: a metric with nothing behind it comes through
-   * as NaN rather than as zero, precisely so it cannot be read as "measured, and fine". Checked on
-   * the formatted string so every row gets it without seventeen separate guards.
-   */
-  const stat = (fn: (c: Candidate) => string) => {
-    if (!c) return DASH
-    const shown = fn(c)
-    return shown.includes('NaN') ? DASH : shown
-  }
-  const pct = (v: number) => (v * 100).toFixed(0)
-
-  const midspan = planned && c ? planned.noFall.filter((z) => z.from > 0.5 && z.to < c.length - 0.5) : []
-  const rows: { label: string; value: string; neg?: boolean }[] = [
-    {
-      label: 'Walk (no-fall zones off)',
-      value: planned && !unmeasured ? stat((c) => `${planned.walk.toFixed(0)} of ${c.length.toFixed(0)} m`) : DASH,
-    },
-    { label: 'Exposure (max air)', value: stat((c) => `${c.exposure.toFixed(1)} m`) },
-    { label: 'Min terrain clearance', value: stat((c) => `${c.clearanceMin.toFixed(1)} m`) },
-    {
-      label: 'Min canopy clearance',
-      value: stat((c) => `${c.canopyClearanceMin.toFixed(1)} m`),
-      neg: !!c && c.canopyClearanceMin < 0,
-    },
-    {
-      label: 'Canopy blocked',
-      value: stat((c) => `${pct(c.canopyBlockedFraction)} %`),
-      neg: !!c && c.canopyBlockedFraction > 0,
-    },
-    {
-      label: 'Offlevel',
-      value: assumedEnds > 0 ? DASH : stat((c) => `${c.offLevel.toFixed(1)} m · ${(c.offLevelRatio * 100).toFixed(1)} %`),
-    },
-    // Named here as well as shown per end below, because it is what the anchor filter splits on.
-    { label: 'Anchors', value: stat((c) => KIND_TEXT[c.kind]) },
-    {
-      // A roof counts as ground, so this figure is the roof where an end stands on a building.
-      label: 'Ground A / B',
-      value: stat((c) => {
-        const end = (v: number, roof: boolean) => `${v.toFixed(1)}${roof ? ' (roof)' : ''}`
-        return `${end(c.a.ground, !!onRoof?.a)} / ${end(c.b.ground, !!onRoof?.b)} m`
-      }),
-    },
-    // The full view has sliders for these; here they are a figure like any other.
-    ...(full
-      ? []
-      : [
-          {
-            label: 'Rig height A / B',
-            value: stat((c) => {
-              const at = (end: 'a' | 'b') =>
-                Number.isFinite(c[end].aFrame) ? `+${c[end].aFrame.toFixed(1)}` : DASH
-              return `${at('a')} / ${at('b')} m`
-            }),
-          },
-        ]),
-    // What the score is made of, for tuning it.
-    ...(DEV_MODE ? [{
-      label: 'Score: exp / len / canopy / clear / level',
-      // Dashed per component rather than through `stat`, which blanks a whole row at the first
-      // NaN: the canopy is unknown everywhere without a surface model, and the four parts that
-      // were measured are still worth reading.
-      value: c
-        ? (() => {
-            const s = c.scoreParts
-            return [s.exposure, s.length, s.canopy, s.margin, s.level]
-              .map((v) => (Number.isNaN(v) ? DASH : pct(v)))
-              .join('/')
-          })()
-        : DASH,
-    }] : []),
-  ]
+  const facts = planned
+    ? lineFacts(planned, cover, params, { ground: unmeasured > 0, anchor: assumedEnds > 0 })
+    : []
 
   return (
     <div
@@ -603,8 +534,7 @@ export function Details({
           * question nobody asked: a single number mixing five things, printed in traffic-light
           * colours, which reads as a verdict on whether to rig. A reader with no feel for the scale
           * cannot tell a deduction for being short, which says nothing about safety, from one for
-          * canopy, which says a great deal. Its parts are still in the table below, where they are
-          * five labelled figures rather than one opinion.
+          * canopy, which says a great deal.
           */}
         <strong>
           {c && Number.isFinite(c.score)
@@ -630,15 +560,7 @@ export function Details({
         )}
         {geom && (
           <span className="sub">
-            {c && Number.isFinite(c.score) ? (
-              <>
-                {c.exposure.toFixed(0)} m air &middot; fall depth {c.sag.toFixed(1)} m
-                &middot; offlevel {c.offLevel.toFixed(1)} m (
-                {(c.offLevelRatio * 100).toFixed(1)} %)
-              </>
-            ) : (
-              `${geom.length.toFixed(0)} m`
-            )}
+            {c && Number.isFinite(c.score) ? found?.linked && found.name : `${geom.length.toFixed(0)} m`}
           </span>
         )}
         <span className="headbtns">
@@ -755,39 +677,26 @@ export function Details({
               )}
             </div>
           )}
+          {/* The tiles below carry the colours of everything else drawn here. */}
           <div className="legend">
-            <span><i style={{ background: 'var(--ground)' }} />terrain (laser scan, may be years old)</span>
-            {canopy !== 'none' && (
-              <span>
-                <i style={{ background: 'var(--canopy)' }} />
-                {canopy === 'measured' ? 'canopy (surface model)' : 'canopy (estimated, Meta/WRI)'}
-              </span>
-            )}
-            <span><i style={{ background: 'var(--building)' }} />building, counted as ground</span>
-            <span><i style={{ background: 'var(--water)' }} />water (OSM)</span>
-            <span><i style={{ background: 'var(--road)' }} />road or rail crossed (OSM)</span>
-            <span><i className="dashed" style={{ borderColor: 'var(--road)' }} />clearance required</span>
-            <span><i style={{ background: 'var(--line)' }} />line at fall depth</span>
-            <span><i style={{ background: 'var(--nofall)' }} />no-fall zone: a fall would reach the ground</span>
+            <span><i className="dashed" style={{ borderColor: 'var(--road)' }} />clearance the search asks for</span>
           </div>
         </div>
       </div>
 
       {/*
-        * What the pictures are worth, what they measured, and what can be changed about it.
+        * What was measured, what can be changed about it, and what the figures are worth.
         *
-        * In that order, and the caveats genuinely are first: every one of them says what the
-        * figures underneath are and are not, which is a correction when it comes after them and a
-        * heading when it comes before. The rig sliders are last because they are the only thing
-        * here nobody arrives wanting -- they are for the second question, not the first.
+        * Facts only: nothing here says whether the line is a good one. A flag marks a figure that is
+        * likely a problem, with the reason beside it, and the reader decides.
         */}
       <div className="read">
-        {/* Same reason as the road banner below, and a stronger one: every figure a partial line
+        {/* The one caveat that comes before the figures: every figure a partial line
             reports is measured over the ground that was read, so all of them are optimistic in the
             same direction. The clearance minimum is the one that matters -- it cannot see into a
             stretch it never had, and the hill that would have set it may be exactly in there. */}
         {unmeasured > 0 && (
-          <div className="violations" data-tone={fetching ? 'wait' : 'bad'}>
+          <div className="incomplete" data-tone={fetching ? 'wait' : 'bad'}>
             <b>
               {fetching
                 ? 'Still measuring this line…'
@@ -814,126 +723,44 @@ export function Details({
           </div>
         )}
 
-        {found && (
-          <div className="violations" data-tone="wait">
-            <b>{found.linked ? `${found.name || 'A line from a link'}, not checked` : 'Computed, not checked'}</b>
-            <div>
-              {found.linked
-                ? 'Whoever sent the link may have planned this line, or picked one a program found in elevation data.'
-                : 'A program found this line in elevation data.'}{' '}
-              Whether it can be rigged, whether you may go
-              there and whether the place is protected are yours to find out.
-            </div>
-          </div>
-        )}
-        {/* Same shape as the road banner and the same reason: a figure nobody measured must not read
-            as a figure that came out well. */}
-        {canopy === 'estimated' && (
-          <div className="violations" data-tone="wait">
-            <b>Canopy estimated, not measured</b>
-            <div>
-              No surface model for this ground can be read, so the trees come from Meta and
-              WRI&rsquo;s satellite canopy map: <strong>clearance over open ground is exact, the canopy
-              figures can be metres off</strong>. Buildings here are as high as OpenStreetMap says.
-            </div>
-          </div>
-        )}
-        {canopy === 'none' && (
-          <div className="violations" data-tone="wait">
-            <b>No surface model for this ground</b>
-            <div>
-              Neither a survey&rsquo;s surface model nor the canopy map could be read here. The
-              terrain is real and the canopy is not: this line is measured as though the ground were bare, so{' '}
-              <strong>clearance over open ground is exact and the canopy figures are empty</strong>.
-              Buildings here are as high as OpenStreetMap says. Trees, walls and anything else standing are yours to check.
-            </div>
-          </div>
-        )}
-        {earthMoved && (
-          <div className="violations" data-tone="wait">
-            <b>The ground here has changed</b>
-            <div>
-              Two surveys from different years disagree by more than {MOVED_DEPTH} m under this line, as
-              in a working pit or quarry. <strong>The terrain below may no longer be there</strong>:
-              check on site before believing any figure.
-            </div>
-          </div>
-        )}
-        {assumedRoof && (
-          <div className="violations" data-tone="wait">
-            <b>Height of a building unknown</b>
-            <div>
-              This line crosses or stands on a building whose height is in no source.{' '}
-              <strong>It is taken as {ASSUMED_HEIGHT} m high, which is a guess</strong>: check it
-              yourself before believing any figure near it.
-            </div>
-          </div>
-        )}
-
-        {/* Said before the verdict, because it qualifies the verdict: a line can only be called clear
-            of the roads under it once we know what they are. */}
-        {roadState !== 'ok' && (
-          <div className="violations" data-tone={roadState === 'loading' ? 'wait' : 'bad'}>
-            <b>
-              {roadState === 'loading'
-                ? 'Checking what this line passes over…'
-                : 'Roads and water did not load'}
-            </b>
-            <div>
-              {roadState === 'loading'
-                ? 'Clearance over roads and railways is not in the figures below yet.'
-                : 'The OpenStreetMap data for this ground could not be fetched. Until it is, a span ' +
-                  'over a road reads as a span over a field, and a span over a lake is held to the ' +
-                  'three metres this search asks over ground rather than the one it asks over water. ' +
-                  'Cautious in both directions, and blind in both. Moving an anchor asks again.'}
-            </div>
-          </div>
-        )}
-
-        <dl className="stats">
-          {rows.map((r) => (
-            <div key={r.label} style={{ display: 'contents' }}>
-              <dt>{r.label}</dt>
-              <dd className={r.neg ? 'neg' : ''}>{r.value}</dd>
-            </div>
+        <ul className="facts">
+          {facts.map((f) => (
+            <li key={f.label} data-tone={f.tone} data-flagged={f.flagged || undefined}>
+              <span>{f.label}</span>
+              <b>{f.value}</b>
+              <small>{f.detail}</small>
+            </li>
           ))}
-        </dl>
-
-        {planned && (
-          planned.violations.length > 0 ? (
-            <div className="violations">
-              <b>
-                Breaks a hard limit:
-              </b>
-              <ul>
-                {planned.violations.map((v) => (
-                  <li key={v}>{v}</li>
-                ))}
-              </ul>
-            </div>
-          ) : unmeasured === 0 && roadState === 'ok' && (
-            <div className="note" style={{ margin: '8px 0 0' }}>
-              Clears every hard limit this tool checks
-              {planned.candidate.canopyBlockedFraction > 0
-                ? `, but ${Math.max(1, Math.round(planned.candidate.canopyBlockedFraction * 100))} % of it runs through trees.`
-                : '.'}
-            </div>
-          )
-        )}
-        {midspan.length > 0 && (
-          <div className="note" style={{ margin: '8px 0 0' }}>
-            No-fall midspan:{' '}
-            {midspan.map((z) => `${(z.to - z.from).toFixed(0)} m at ${z.from.toFixed(0)} m`).join(', ')}
+          {ends && (['a', 'b'] as const).map((which) => {
+            const { lat, lon } = ends[which]
+            const rigged = rigAt(which)
+            const ground = c?.[which].ground ?? NaN
+            return (
+              <li key={which} data-tone="anchor">
+                <span>Rig height {which.toUpperCase()}</span>
+                <b>{Number.isFinite(rigged) ? `${rigged.toFixed(1)} m` : DASH}</b>
+                <small>
+                  {Number.isFinite(ground) && `${onRoof?.[which] ? 'on a roof' : 'ground'} at ${ground.toFixed(1)} m, `}
+                  <a href={`geo:${lat},${lon}`}>{lat.toFixed(6)}, {lon.toFixed(6)}</a>
+                </small>
+              </li>
+            )
+          })}
+        </ul>
+        {/* What the score is made of, for tuning it. */}
+        {DEV_MODE && c && (
+          <div className="note" style={{ margin: 0 }}>
+            Score exp / len / canopy / clear / level:{' '}
+            {[c.scoreParts.exposure, c.scoreParts.length, c.scoreParts.canopy, c.scoreParts.margin, c.scoreParts.level]
+              .map((v) => (Number.isNaN(v) ? DASH : (v * 100).toFixed(0)))
+              .join('/')}
           </div>
         )}
 
-
-        {full && c && (
+        {full && c && editable && (
           <>
             <fieldset
               className="rig"
-              disabled={!editable}
-              title={editable ? undefined : 'Edit the line to change its rig heights'}
               onPointerDown={() => setDragging(true)}
               onKeyDown={() => setDragging(true)}
             >
@@ -1015,6 +842,12 @@ export function Details({
               >
                 auto
               </button>
+              {/* With the rest of the editing. Which end is A decides how this whole panel is laid out,
+                  and on a found line it was settled by whichever anchor the search reached first --
+                  so it is worth being able to say otherwise. */}
+              <button className="rigauto" onClick={onFlip} title="Swap which end is A">
+                &#8646; flip A/B
+              </button>
             </fieldset>
             {rig === null && (
               <div className="note" style={{ margin: '4px 0 0' }}>
@@ -1026,27 +859,52 @@ export function Details({
           </>
         )}
 
-        {ends && (
-          <div className="anchors">
-            {/* With the rest of the editing, in the row that names the two ends. Which end is A
-                decides how this whole panel is laid out, and on a found line it was settled by
-                whichever anchor the search reached first -- so it is worth being able to say
-                otherwise. */}
-            {full && editable && (
-              <button className="flip" onClick={onFlip} title="Swap which end is A">
-                &#8646; flip A/B
-              </button>
-            )}
-            A{' '}
-            <a href={`geo:${ends.a.lat},${ends.a.lon}`}>
-              {ends.a.lat.toFixed(6)}, {ends.a.lon.toFixed(6)}
-            </a>
-            {'  —  B '}
-            <a href={`geo:${ends.b.lat},${ends.b.lon}`}>
-              {ends.b.lat.toFixed(6)}, {ends.b.lon.toFixed(6)}
-            </a>
-          </div>
+        {/* What the figures above are worth, one line each until asked. */}
+        {canopy === 'estimated' && (
+          <Caveat title="Tree heights are estimated">
+            No surface model for this ground can be read, so the trees come from Meta and
+            WRI&rsquo;s satellite canopy map: <strong>clearance over open ground is exact, the tree
+            figures can be metres off</strong>. Buildings here are as high as OpenStreetMap says.
+          </Caveat>
         )}
+        {canopy === 'none' && (
+          <Caveat title="No tree heights for this ground">
+            Neither a survey&rsquo;s surface model nor the canopy map could be read here, so this line
+            is measured as though the ground were bare:{' '}
+            <strong>clearance over open ground is exact and the tree figures are empty</strong>.
+            Buildings here are as high as OpenStreetMap says. Trees, walls and anything else standing are yours to check.
+          </Caveat>
+        )}
+        {earthMoved && (
+          <Caveat title="Ground changed between two surveys">
+            Two surveys from different years disagree by more than {MOVED_DEPTH} m under this line, as
+            in a working pit or quarry. <strong>The terrain shown may no longer be there</strong>:
+            check on site before believing any figure.
+          </Caveat>
+        )}
+        {assumedRoof && (
+          <Caveat title="Height of a building unknown">
+            This line crosses or stands on a building whose height is in no source.{' '}
+            <strong>It is taken as {ASSUMED_HEIGHT} m high, which is a guess</strong>: check it
+            yourself before believing any figure near it.
+          </Caveat>
+        )}
+        {roadState === 'loading' && (
+          <Caveat title="Still checking for roads and water">
+            Roads, railways and water under this line are not in the figures yet.
+          </Caveat>
+        )}
+        {roadState === 'failed' && (
+          <Caveat title="Roads and water did not load">
+            The OpenStreetMap data for this ground could not be fetched. Until it is, a span
+            over a road reads as a span over a field, and a span over a lake is held to the
+            three metres this search asks over ground rather than the one it asks over water.
+            Moving an anchor asks again.
+          </Caveat>
+        )}
+        <div className="note unchecked">
+          From elevation data, which may be years old. Access, protection and anchors are not checked.
+        </div>
       </div>
       </div>
     </div>

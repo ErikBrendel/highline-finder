@@ -23,6 +23,17 @@ this file's history up to commit `7a71849`.
 - **GPX and KML export**, for the walk in and for every other map tool.
 - **A profile with waypoints**, for the walk in and for several lines from one anchor.
 
+## Public example lines
+
+Real lines, stored in the repo and shown to everybody, because they show best what the tool can do.
+
+- **First set: the DSV Meisterstein festival**, about 20 lines, built from its rigging material. The
+  organisers have to agree to publishing the positions; the material itself stays out of the repo.
+- **Showing them next to people's own saved lines**, secret or not. Somebody without a saved line should get
+  a reduced list with only the public set, so the first view stays as simple as it is.
+- **More sets afterwards:** other public highline festivals and events in Germany, such as length records.
+  Only lines whose positions are already published.
+
 ## Context
 
 - **Nature protection.** <https://geodienste.bfn.de/ogc/wfs/schutzgebiet> has all protected areas for the

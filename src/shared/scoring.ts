@@ -512,13 +512,13 @@ export function violationsOf(
   if (m.exposure < p.minExposure) {
     out.push(
       `never more than ${under(m.exposure)} m off the ground, under the ` +
-        `${p.minExposure} m that makes it a highline`,
+        `${p.minExposure} m the search asks for`,
     )
   }
   if (m.canopyBlockedFraction > p.maxCanopyBlocked) {
     out.push(
       `inside canopy for ${(m.canopyBlockedFraction * 100).toFixed(0)} % of the span, over the ` +
-        `${(p.maxCanopyBlocked * 100).toFixed(0)} % that still counts as a line`,
+        `${(p.maxCanopyBlocked * 100).toFixed(0)} % the search accepts`,
     )
   }
   const worst = crossings[m.worstCrossing]
