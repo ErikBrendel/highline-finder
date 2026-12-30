@@ -111,7 +111,7 @@ export const PUBLIC_ABOUT: Record<string, ReactNode> = {
         Kultursommers am 13.06.2026.
       </p>
       <p>
-        Nach der Planung des Vereins an die Dachkanten gesetzt. Die Enden können einige Meter danebenliegen, die
+        An die Dachkanten gesetzt. Die Enden können einige Meter danebenliegen, die
         Höhe der A-Frames ist geschätzt.
       </p>
       <p>
