@@ -246,7 +246,9 @@ export function remoteImage(url: string): Promise<GeoTIFFImage | null> {
       if (probe.status === 404) return null
       if (probe.status !== 206) throw new Error(`${probe.status} for ${url} (one byte)`)
       const { fromUrl } = await import('geotiff')
-      return (await fromUrl(url, { allowFullFile: false })).getImage()
+      // Without a block size, which its types leave out, the library reads the file's index four bytes at a time.
+      const options = { allowFullFile: false, blockSize: 65_536 }
+      return (await fromUrl(url, options)).getImage()
     })()
     job.catch(() => images.delete(url))
     images.set(url, job)
