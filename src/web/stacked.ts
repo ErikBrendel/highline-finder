@@ -1,6 +1,7 @@
 import maplibregl from 'maplibre-gl'
-import { fetchCached } from './tileCache.js'
+import { fetchCached, readCached } from './tileCache.js'
 import { clearWhiteEdges, makeOpaque, normaliseShade, SHADE_BASELINE } from './shadeMath.js'
+import { Outages } from './outages.js'
 import { report } from './report.js'
 
 /**
@@ -138,13 +139,22 @@ export function ancestor(
   }
 }
 
+const outages = new Outages()
+
 async function bitmap(url: string, signal: AbortSignal): Promise<ImageBitmap | null> {
+  const service = url.split(/\?|\/\d+\//)[0]!
   try {
-    return await createImageBitmap(new Blob([await fetchCached(url, signal)]))
+    const cached = await readCached(url)
+    if (!cached && outages.isOut(service)) return null
+    const image = await createImageBitmap(new Blob([cached ?? (await fetchCached(url, signal))]))
+    if (!cached) outages.answered(service)
+    return image
   } catch (e) {
     // A survey that is down, or that answered with something that is not an image, costs its own
     // layer and nothing else: what is underneath it still draws.
-    if (!signal.aborted) report(`fetching a basemap tile from ${new URL(url, location.href).host}`, e)
+    if (signal.aborted) return null
+    outages.failed(service)
+    report(`fetching a basemap tile from ${service}`, e)
     return null
   }
 }
