@@ -508,18 +508,17 @@ header[data-measuring] .spacer { flex: none; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.guide .fineprint { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 14px 4px 0; font-size: 11px; line-height: 1.5; }
+.guide .fineprint { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 14px; padding: 14px 4px 0; border-top: 1px solid var(--border); font-size: 11px; line-height: 1.5; }
 .guide .fineprint h3 { margin: 0 0 2px; font-size: 11px; color: var(--text); }
 .guide .body p { margin: 0 0 8px; }
 @media (max-width: 720px) {
   .guide .features, .guide .fineprint { grid-template-columns: 1fr; gap: 18px; }
-  .guide .fineprint { gap: 6px; }
+  .guide .fineprint { gap: 12px; }
   .guide .features h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
   .guide .features svg { width: 36px; height: 36px; margin: 0; padding: 8px; border-radius: 9px; }
 }
 /* The one thing on the page that is a caution rather than an instruction, so it is not prose. */
 .guide .warn {
-  margin-top: 16px;
   padding: 8px 10px;
   border: 1px solid var(--warn-edge);
   background: var(--warn-wash);

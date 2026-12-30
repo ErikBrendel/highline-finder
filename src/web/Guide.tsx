@@ -49,11 +49,6 @@ const About = ({ onImport }: { onImport: () => void }) => (
       </Feature>
     </div>
 
-    <div className="warn">
-      <b>Not in the data:</b> who owns the ground, whether it is protected, whether a tree or rock
-      holds. Access, permission and the judgement to rig stay with you.
-    </div>
-
     <div className="fineprint">
       <section>
         <h3>Data</h3>
@@ -63,6 +58,10 @@ const About = ({ onImport }: { onImport: () => void }) => (
           the filters everywhere, trees are estimated from satellite images and can be metres off.
           Roads, water and most buildings come from OpenStreetMap.
         </p>
+        <div className="warn">
+          <b>Not in the data:</b> who owns the ground, whether it is protected, whether a tree or rock
+          holds. Access, permission and the judgement to rig stay with you.
+        </div>
       </section>
       <section>
         <h3>Privacy</h3>
