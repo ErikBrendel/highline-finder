@@ -255,7 +255,7 @@ interface Props {
   /** The spot's other lines, for the 3D view, and asking for one of them. */
   companions: Companion[]
   onCompanion: (index: number) => void
-  /** What the 3D view shows beside this line, switched for the map as well. */
+  /** What the 3D view shows beside this line, switched for the map as well, except the found lines beside a public one. */
   lineSwitches: ReactNode
 }
 

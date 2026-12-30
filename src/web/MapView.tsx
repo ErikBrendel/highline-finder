@@ -129,7 +129,7 @@ const OPEN_COLOURS = {
 /** Metres of ground round a spot's outermost anchors, so they sit inside its circle rather than on it. */
 const SPOT_MARGIN = 15
 /** Pixels: a spot never shrinks below this, so zoomed out it is still a mark you can see and click. */
-const SPOT_MIN_RADIUS = 6
+const SPOT_MIN_RADIUS = 9
 /** Fractions of the map's shorter side: a spot's circle starts to fade once it is this wide... */
 const SPOT_FADE_FROM = 0.25
 /** ...and is gone at this width, where it no longer marks a place but only tints the map. */

@@ -155,6 +155,8 @@ export function App() {
   )
   /** Off for someone sent a line or a spot: that is what they came for, not what else lies around it. */
   const [showFound, setShowFound] = useState(initial.showFound ?? !(sharedSpot || (initial.line.a && initial.line.b)))
+  /** The same switch in the 3D view of a public line. It starts off for each spot, whatever the map shows. */
+  const [foundByPublic, setFoundByPublic] = useState(false)
   /** Not in the URL: which of one's own lines are out of the way says nothing to anyone else. */
   const [showMine, setShowMine] = useRemembered('highline-finder.show-mine', true)
   const [showPublic, setShowPublic] = useRemembered('highline-finder.show-public', true)
@@ -275,6 +277,7 @@ export function App() {
   const openSpotId = spots.spot?.id ?? null
   useEffect(() => {
     if (openSpotId) setPanel(spots.open.kind === 'public' ? 'public' : 'mine')
+    setFoundByPublic(false)
   }, [openSpotId])
   /** Opens a kept line, or with no line a whole spot, from the map or the 3D view. */
   const openSaved = (spot: string, i: number | null) => {
@@ -382,15 +385,17 @@ export function App() {
 
   /** The full view shows the ground round the line, wherever the map behind it was left. */
   const aroundLine = full && line.a && line.b && !tooLong(line) ? boxOf([line.a, line.b]) : null
-  const nationwide = useNationwide(showFound, aroundLine ?? bbox, aroundLine ? LINES_FROM : zoom)
+  const atPublic = spots.open.kind === 'public'
+  const foundIn3d = atPublic ? foundByPublic : showFound
+  const nationwide = useNationwide(showFound || foundIn3d, aroundLine ?? bbox, aroundLine ? LINES_FROM : zoom)
 
   const filters = useMemo(
     () => ({ minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
     [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag],
   )
-  const urban = useUrbanLines(DEV_MODE && showFound)
+  const urban = useUrbanLines(DEV_MODE && (showFound || foundIn3d))
   const natural = !DEV_MODE || showNatural
-  const withUrban = DEV_MODE && showFound && showUrban
+  const withUrban = DEV_MODE && (showFound || foundIn3d) && showUrban
   const heat = useMemo(
     () => heatOf([
       ...(natural ? [...(nationwide.overview?.values() ?? [])].flat() : []),
@@ -689,7 +694,7 @@ export function App() {
 
   /** The found lines that may cross the ground of the 3D view, without the open one. */
   const foundNearby = useMemo(() => {
-    if (!showFound || !full || !customUtm || !land || land.rough) return []
+    if (!foundIn3d || !full || !customUtm || !land || land.rough) return []
     const { centre: { e, n }, halfSide } = land
     const box = boxOf([-halfSide, halfSide].flatMap((x) => [-halfSide, halfSide].map((y) => toWgs84(e + x, n + y))))
     const near = (p: Pos, q: Pos) => Math.hypot(p.e - q.e, p.n - q.n) < 1
@@ -698,7 +703,7 @@ export function App() {
       const isOpen = (near(a, customUtm.a) && near(b, customUtm.b)) || (near(a, customUtm.b) && near(b, customUtm.a))
       return isOpen || !mayCross(land, a, b) ? [] : [{ id: c.id, a, b, rigA: c.a.aFrame || 0, rigB: c.b.aFrame || 0, score: c.score }]
     })
-  }, [showFound, full, customUtm, land, visible])
+  }, [foundIn3d, full, customUtm, land, visible])
   useEffect(() => {
     for (const p of foundNearby.flatMap((c) => [c.a, c.b])) {
       ensureTerrain(p, p, 1).catch((e: unknown) => report('fetching elevation for the found lines near this one', e))
@@ -1418,9 +1423,9 @@ export function App() {
                   )}
                   <Layer
                     name="Found lines"
-                    note={showFound && (nationwide.loading ? <Spinner label="loading" /> : `${foundNearby.length.toLocaleString()} here`)}
-                    on={showFound}
-                    onToggle={setShowFound}
+                    note={foundIn3d && (nationwide.loading ? <Spinner label="loading" /> : `${foundNearby.length.toLocaleString()} here`)}
+                    on={foundIn3d}
+                    onToggle={atPublic ? setFoundByPublic : setShowFound}
                   />
                 </>
               )}
