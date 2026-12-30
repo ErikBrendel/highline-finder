@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
@@ -8,9 +9,10 @@ import { planLine, type PlannedLine, type RigHeights } from '../shared/plan.js'
 import { VIEWER_PROFILE } from '../shared/profile.js'
 import { nearState } from '../web/coverage.js'
 import type { LatLon } from '../web/planPoints.js'
-import { exportText, spotHash, type Spot } from '../web/spots.js'
+import { exportText, spotHash, type ExportFile, type Spot } from '../web/spots.js'
 import { ORTHO_SURVEYS } from '../web/surveys.js'
 import { ensureTerrain, groundSampler, roofs, surfaceSampler } from '../web/terrain.js'
+import { crossAtAnchor } from './crossing.js'
 import { prepareTerrain } from './nodeTerrain.js'
 import { distance, fitSheet, type Pin, type XY } from './sheetFit.js'
 
@@ -25,9 +27,12 @@ const USAGE = `npm run place -- <command> <site.json> [line names] [options]
 
   fit     sets the ends of lines drawn on a sheet from its pins; overwrites their a and b
   map     draws the lines over the ground   --base photo|terrain|surface  --at x,y  --size m  --out file.png
-  check   measures the lines as the app does, against their documented length
+  ground  prints ground heights, one per metre, between two corners   ground <site.json> x,y x,y
+  photos  lists where photos were taken, in metres from the origin   photos <site.json> <files or folders>
+  check   measures the lines as the app does, against their documented length and each other
   tune    moves the ends to better ground nearby   --reach m (default 8)
   export  writes a file the app imports, and prints a link that opens the lines   --out file.json
+          --into file.json updates the spot of that name in an export file instead, line by line by name
 
 Without line names a command takes all lines.`
 
@@ -82,6 +87,11 @@ function toPos(origin: LatLon, at: XY): Pos {
   const { lat, lon } = toLatLon(origin, at)
   const [e, n] = toUtm33(lat, lon)
   return { e, n }
+}
+
+function toMetres(origin: LatLon, { lat, lon }: LatLon): XY {
+  const m = degreeMetres(origin)
+  return [(lon - origin.lon) * m.east, (lat - origin.lat) * m.north]
 }
 
 const fixed = (v: number, digits = 1) => Number(v.toFixed(digits))
@@ -203,7 +213,7 @@ function viewOf(lines: Located[], at: string | null, size: string | null): View 
   const [x0, x1] = range(0) as XY
   const [y0, y1] = range(1) as XY
   return {
-    centre: at ? (at.split(',').map(Number) as XY) : [(x0 + x1) / 2, (y0 + y1) / 2],
+    centre: at ? (parseXY(at)) : [(x0 + x1) / 2, (y0 + y1) / 2],
     size: size ? Number(size) : Math.max(x1 - x0, y1 - y0) + 40,
   }
 }
@@ -217,6 +227,54 @@ function measure(site: Site, l: Located, p = fine): PlannedLine | null {
 
 const loadAround = (site: Site, l: Located, margin: number) =>
   ensureTerrain(toPos(site.origin, l.a), toPos(site.origin, l.b), margin)
+
+const parseXY = (text: string) => text.split(',').map(Number) as XY
+
+async function ground(site: Site, corners: XY[]): Promise<void> {
+  if (corners.length !== 2) throw new Error('ground needs two corners: x,y x,y')
+  const [[x0, y0], [x1, y1]] = corners as [XY, XY]
+  const range = (from: number, to: number) =>
+    Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => Math.min(from, to) + i)
+  await ensureTerrain(toPos(site.origin, [x0, y0]), toPos(site.origin, [x1, y1]), Math.hypot(x1 - x0, y1 - y0) / 2 + 5)
+  const row = (cells: string[]) => console.log(cells.map((c) => c.padStart(7)).join(''))
+  const columns = range(x0, x1)
+  row(['y \\ x', ...columns.map(String)])
+  for (const y of range(y0, y1).reverse()) {
+    row([String(y), ...columns.map((x) => {
+      const { e, n } = toPos(site.origin, [x, y])
+      return groundSampler.sample(e, n).toFixed(1)
+    })])
+  }
+}
+
+interface PhotoTags {
+  FileName: string
+  GPSLatitude?: number
+  GPSLongitude?: number
+  GPSHPositioningError?: number
+  GPSImgDirection?: number
+}
+
+function photos(site: Site, paths: string[]): void {
+  if (!paths.length) throw new Error('photos needs files or folders')
+  const tags = ['FileName', 'GPSLatitude', 'GPSLongitude', 'GPSHPositioningError', 'GPSImgDirection']
+  const read = execFileSync('exiftool', ['-json', '-n', '-q', ...tags.map((t) => `-${t}`), '--', ...paths], {
+    encoding: 'utf8', maxBuffer: 1e8,
+  })
+  for (const p of JSON.parse(read) as PhotoTags[]) {
+    if (p.GPSLatitude === undefined || p.GPSLongitude === undefined) {
+      console.log(`${p.FileName}: no position`)
+      continue
+    }
+    const at = rounded(toMetres(site.origin, { lat: p.GPSLatitude, lon: p.GPSLongitude }))
+    const error = p.GPSHPositioningError === undefined ? '' : `, good to ${p.GPSHPositioningError.toFixed(0)} m`
+    const facing = p.GPSImgDirection === undefined ? '' : `, facing ${p.GPSImgDirection.toFixed(0)}°`
+    console.log(`${p.FileName}: ${at.join(',')}${error}${facing}`)
+  }
+}
+
+/** A documented length is often rounded, so only a difference beyond this share of it is worth a word. */
+const LENGTH_OFF = 0.05
 
 async function check(site: Site, lines: Located[]): Promise<void> {
   const row = (cells: (string | number)[]) =>
@@ -234,7 +292,14 @@ async function check(site: Site, lines: Located[]): Promise<void> {
       l.name, c.length.toFixed(1), l.length ?? '-', c.a.ground.toFixed(1), c.b.ground.toFixed(1),
       c.offLevel.toFixed(1), c.exposure.toFixed(1), c.clearanceMin.toFixed(1),
     ])
-    for (const v of r.violations) console.log(`           ${v}`)
+    const off = l.length === null ? 0 : c.length / l.length - 1
+    const crossed = site.lines
+      .filter((o): o is Located => o !== l && o.a !== null && o.b !== null && crossAtAnchor(l, o as Located))
+      .map((o) => `crosses ${o.name} right beside their anchors: are two ends swapped?`)
+    const long = Math.abs(off) > LENGTH_OFF
+      ? [`${Math.abs(off * 100).toFixed(0)} % ${off > 0 ? 'longer' : 'shorter'} than documented`]
+      : []
+    for (const v of [...long, ...crossed, ...r.violations]) console.log(`           ${v}`)
   }
 }
 
@@ -321,6 +386,21 @@ const asSpot = (site: Site, lines: Located[]): Spot => ({
   secret: false,
 })
 
+/** Puts the lines into an export file: known names move and keep their id, new ones are added. */
+async function exportInto(path: string, spot: Spot): Promise<void> {
+  const file = JSON.parse(await readFile(path, 'utf8')) as ExportFile
+  const known = file.spots.find((s) => s.name === spot.name)
+  if (!known) throw new Error(`no spot called ${spot.name} in ${path}`)
+  const added = spot.lines.filter(({ name, a, b, rig }) => {
+    const line = known.lines.find((l) => l.name === name)
+    if (line) Object.assign(line, { a, b, rig })
+    return !line
+  })
+  known.lines.push(...added)
+  await writeFile(path, `${JSON.stringify(file, null, 2)}\n`)
+  console.log(`${path}: ${spot.lines.length - added.length} updated, added: ${added.map((l) => l.name).join(', ') || 'none'}`)
+}
+
 function parseArgs(args: string[]) {
   const options = new Map<string, string>()
   const words: string[] = []
@@ -328,14 +408,20 @@ function parseArgs(args: string[]) {
     if (args[i]!.startsWith('--')) options.set(args[i]!.slice(2), args[++i] ?? '')
     else words.push(args[i]!)
   }
-  const [command, file, ...names] = words
-  return { command, file, names, option: (name: string) => options.get(name) ?? null }
+  const [command, file, ...rest] = words
+  return { command, file, rest, option: (name: string) => options.get(name) ?? null }
 }
 
 async function main() {
-  const { command, file, names, option } = parseArgs(process.argv.slice(2))
+  const { command, file, rest, option } = parseArgs(process.argv.slice(2))
   if (!command || !file) return console.log(USAGE)
   const site = JSON.parse(await readFile(file, 'utf8')) as Site
+  if (command === 'photos') return photos(site, rest)
+  if (command === 'ground') {
+    await prepareTerrain()
+    return ground(site, rest.map(parseXY))
+  }
+  const names = rest
   const unknown = names.filter((n) => !site.lines.some((l) => l.name === n))
   if (unknown.length) throw new Error(`no line called ${unknown.join(', ')} in ${file}`)
   const chosen = site.lines.filter((l) => !names.length || names.includes(l.name))
@@ -366,6 +452,8 @@ async function main() {
       return save()
     case 'export': {
       const spot = asSpot(site, located)
+      const into = option('into')
+      if (into !== null) return exportInto(into, spot)
       const out = beside('-spot.json')
       await writeFile(out, exportText([spot]))
       console.log(`${out}\nhttp://localhost:5173/highline-finder/#${spotHash(spot)}`)
