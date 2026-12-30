@@ -2,7 +2,7 @@
 
 Only what is still open. What exists is described in [measurement.md](measurement.md) and
 [pipeline.md](pipeline.md). The measurements behind finished work, and options that were rejected, are in
-this file's history up to commit `6aa8f96`.
+this file's history up to commit `7a71849`.
 
 ## Planner
 
