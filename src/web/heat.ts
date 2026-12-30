@@ -18,6 +18,8 @@ export interface HeatSpot {
   lat: number
   lon: number
   weight: number
+  /** How many lines it stands for. */
+  lines: number
 }
 
 /**
@@ -55,13 +57,17 @@ function centreOf(cell: string) {
 
 /** The lines summed up on a grid, so the map gets thousands of points rather than all of them. */
 export function heatOf(lines: OverviewLine[]): HeatSpot[] {
-  const cells = new Map<string, number>()
+  const cells = new Map<string, { heat: number; lines: number }>()
   const spots: HeatSpot[] = []
   for (const { e, n, score, lines: count } of lines) {
     const cell = `${Math.floor(e / OVERVIEW_CELL)}_${Math.floor(n / OVERVIEW_CELL)}`
-    if (count === 1) cells.set(cell, (cells.get(cell) ?? 0) + worth(score))
-    else spots.push({ ...centreOf(cell), weight: (count / PER_CELL) * weightOf(PER_CELL * worth(score)) })
+    if (count > 1) {
+      spots.push({ ...centreOf(cell), weight: (count / PER_CELL) * weightOf(PER_CELL * worth(score)), lines: count })
+      continue
+    }
+    const { heat, lines } = cells.get(cell) ?? { heat: 0, lines: 0 }
+    cells.set(cell, { heat: heat + worth(score), lines: lines + 1 })
   }
-  for (const [cell, heat] of cells) spots.push({ ...centreOf(cell), weight: weightOf(heat) })
+  for (const [cell, { heat, lines }] of cells) spots.push({ ...centreOf(cell), weight: weightOf(heat), lines })
   return spots
 }

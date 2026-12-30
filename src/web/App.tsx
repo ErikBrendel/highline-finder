@@ -119,6 +119,8 @@ const SEARCH_HELP: Record<SearchName, string> = {
   nationwide: 'The search that covers every state: estimated trees, and buildings only as obstacles',
 }
 
+const roughly = (count: number) => Number(count.toPrecision(2)).toLocaleString()
+
 /** A button's label while what it counts is still on the wire. */
 const Spinner = ({ label }: { label: string }) => (
   <>
@@ -810,6 +812,11 @@ export function App() {
     () => (view ? visible.filter((c) => touches(view, c.a, c.b)).length : visible.length),
     [view, visible],
   )
+  /** The same while only the heat is drawn, and rough, because some of what it is drawn from stands for others. */
+  const aboutLinesHere = useMemo(
+    () => (view ? heat.filter((s) => touches(view, s, s)) : heat).reduce((sum, s) => sum + s.lines, 0),
+    [view, heat],
+  )
   /**
    * Whether the view has left the ground everything is known about.
    *
@@ -1278,9 +1285,10 @@ export function App() {
                   name="Found lines"
                   note={
                     !showFound ? ''
-                    // Below this zoom only the heat is drawn, and a count of what is "here" would
-                    // be a count of things nobody can see.
-                    : zoom < LINES_FROM ? 'zoom in for lines'
+                    : zoom < LINES_FROM ? (
+                      nationwide.overview ? `~${roughly(aboutLinesHere)} here`
+                      : !nationwide.error && <Spinner label="loading" />
+                    )
                     : !lines || nationwide.loading ? <Spinner label="loading" />
                     : `${linesHere.toLocaleString()} here`
                   }

@@ -30,6 +30,7 @@ describe('heatOf', () => {
     const [spot, ...rest] = heatOf([line(), line({ e: 416_120, score: 30 })])
     expect(rest).toEqual([])
     expect(spot!.weight).toBeCloseTo(0.16 + 0.1 * (0.45 - 0.16) / 5)
+    expect(spot!.lines).toBe(2)
     const [e, n] = toUtm33(spot!.lat, spot!.lon)
     expect(e).toBeCloseTo(416_125, 0)
     expect(n).toBeCloseTo(5_832_125, 0)
@@ -39,6 +40,7 @@ describe('heatOf', () => {
     const filled = heatOf([0, 1, 2].flatMap((i) => Array.from({ length: 4 }, () => line({ e: 416_100 + i * 250 }))))
     const [spot] = heatOf([line({ lines: 12 })])
     expect(spot!.weight).toBeCloseTo(filled.reduce((sum, s) => sum + s.weight, 0))
+    expect(spot!.lines).toBe(12)
   })
 
   it('keeps lines far apart separate', () => {
