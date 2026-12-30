@@ -200,14 +200,14 @@ export function planLine(
 
   const stored = packProfile(profile, p)
   const noFall = noFallZones(stored, length, h.hA, h.hB, sagRatio, p)
-  // A footpath beside an anchor is walked round or taped off. Its clearance is no more than what open ground asks for.
+  // A footpath or cycle path beside an anchor is walked round or taped off.
   const besideAnchors = [
     { from: 0, to: p.anchorZone },
     { from: length - p.anchorZone, to: length },
     ...noFall.filter((z) => z.from === 0 || z.to > length - 0.5),
   ]
   const crossings = (scene.roads?.crossings(a, b, p, { ground, surface }) ?? []).filter(
-    (x) => x.tier !== 'path' || !besideAnchors.some((z) => x.d >= z.from && x.d <= z.to),
+    (x) => (x.tier !== 'path' && x.tier !== 'cycle') || !besideAnchors.some((z) => x.d >= z.from && x.d <= z.to),
   )
   // Null means not one station along the span was measured, which for a tolerant caller is a line
   // whose figures are unknown rather than a line that does not exist. NaN says unknown where zero
