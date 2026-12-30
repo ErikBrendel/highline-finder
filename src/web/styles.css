@@ -1038,7 +1038,8 @@ header[data-measuring] .spacer { flex: none; }
 /* One tile per measured thing, in the colour the profile draws it in, so the tiles are its legend. */
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  /* Fixed, not 1fr: stretched tiles wobble in width while the panel is resized. */
+  grid-template-columns: repeat(auto-fill, 118px);
   gap: 6px;
   margin: 0;
   padding: 0;
