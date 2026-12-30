@@ -412,11 +412,15 @@ export function App() {
   const sagDefault = params ? fallDepthFor(line.a, line.b) : null
   const sagPct = sagDefault === null ? line.sag : Math.max(SAG_MIN_PCT, line.sag ?? sagDefault)
   const setSagPct = (pct: number) => setLine((l) => ({ ...l, sag: changed(pct, sagDefault) }))
-  /** Where a line's own fall depth starts: at the filter's, which it never moves in return. */
+  /**
+   * Where a line's own fall depth starts: at the filter's. A found line stays tied to it, and either
+   * slider moves both; a draft or kept line goes its own way from there.
+   */
   const startSag = (filterPct: number) => (DEV_MODE && filterPct > FILTER_DEFAULTS.minSag ? filterPct : null)
+  const foundOpen = DEV_MODE && spots.open.kind === 'found'
   const filterSag = (pct: number) => {
     setMinSag(pct)
-    if (spots.open.kind === 'found') setLine((l) => ({ ...l, sag: startSag(pct) }))
+    if (foundOpen) setLine((l) => ({ ...l, sag: startSag(pct) }))
   }
   const setRig = (r: RigHeights | null) => {
     if (spots.editable) setLine((l) => ({ ...l, rig: r }))
@@ -771,8 +775,8 @@ export function App() {
   }
 
   /**
-   * Only tightening the sag is offered, and it is a filter like the others: every line knows the
-   * loosest one it still clears the terrain at.
+   * The sag is a filter like the others: every line knows the loosest one it still clears the
+   * terrain at. Below the one the dataset was generated at, it hides nothing.
    */
   const visible = useMemo(() => {
     return found.filter((c) => passes(c, kinds, filters)).sort((a, b) => b.score - a.score)
@@ -1336,15 +1340,14 @@ export function App() {
                 )}
               </h2>
               <FallDepthSlider
-                value={Math.max(minSag, bounds.sagFloor)}
-                min={bounds.sagFloor}
+                value={minSag || bounds.sagFloor}
+                min={SAG_MIN_PCT}
                 lengthM={null}
-                onChange={(pct) => filterSag(pct <= bounds.sagFloor ? FILTER_DEFAULTS.minSag : pct)}
+                onChange={filterSag}
               />
               <div className="note">
-                Hides the found lines that would not clear the terrain at this depth.{' '}
-                Cannot go below {bounds.sagFloor.toFixed(1)} % &mdash; the dataset was generated
-                there, so shallower lines were never evaluated.
+                Hides the found lines that would not clear the terrain at this depth, and draws the
+                others at it. Up to {bounds.sagFloor.toFixed(1)} % nothing is hidden: every found line clears that.
               </div>
 
               <h2 style={{ marginTop: 14 }}>Anchors</h2>
@@ -1548,7 +1551,7 @@ export function App() {
               assumedRoof={assumedRoof}
               earthMoved={earthMoved}
               sag={sagPct !== null ? { pct: sagPct, floor: SAG_MIN_PCT } : null}
-              onSag={setSagPct}
+              onSag={foundOpen ? filterSag : setSagPct}
               full={full}
               onFull={setFull}
               onMoveAnchor={moveAnchor}

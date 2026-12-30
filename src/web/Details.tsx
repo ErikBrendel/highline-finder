@@ -225,8 +225,8 @@ interface Props {
   /** Whether terrain and surface model disagree under the line. See `earthMovedAlong`. */
   earthMoved: boolean
   /**
-   * The sag this line is measured at, and the lowest it may go. The filter panel's slider is a
-   * separate setting: that one hides found lines. Null until the parameters are known.
+   * The sag this line is measured at, and the lowest it may go. A found line shares
+   * it with the filter panel's slider. Null until the parameters are known.
    */
   sag: { pct: number; floor: number } | null
   onSag: (pct: number) => void
