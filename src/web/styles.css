@@ -438,7 +438,7 @@ header[data-measuring] .spacer { flex: none; }
  * Shrunk to a point at the corner rather than faded away in the middle of the screen.
  *
  * The distance is in `vw`/`vh` rather than in per cent of the card, because per cent of the card is
- * a different distance on every screen -- the card is 600 px wide until the window is narrower than
+ * a different distance on every screen -- the card is 920 px wide until the window is narrower than
  * that, so the same figure aimed at the corner on a laptop and somewhere near the middle on a
  * phone. Half the viewport from the centre is the corner, whatever the card happens to be.
  *
@@ -459,7 +459,7 @@ header[data-measuring] .spacer { flex: none; }
 }
 .guide {
   animation: guide-arrive 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
-  width: min(600px, 100%);
+  width: min(920px, 100%);
   max-height: 100%;
   display: flex;
   flex-direction: column;
@@ -487,30 +487,36 @@ header[data-measuring] .spacer { flex: none; }
   line-height: 1.65;
   color: var(--muted);
 }
-.guide .body h2 {
-  font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
-  color: var(--text); margin: 18px 0 4px;
+.guide .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 16px 4px 4px; }
+.guide .features section { font-size: 13px; line-height: 1.5; }
+.guide [data-kind='explore'] { --kind: #dc2626; }
+.guide [data-kind='plan'] { --kind: #16a34a; }
+.guide [data-kind='share'] { --kind: var(--accent); }
+.guide .features h2 { margin: 0 0 10px; font-size: 19px; line-height: 1.2; color: var(--text); }
+.guide .features svg {
+  display: block;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 10px;
+  padding: 11px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--kind) 12%, transparent);
+  fill: none;
+  stroke: var(--kind);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-/* Drawn bigger than the eleven-point capitals beside it, and outside their tracking, so the icon
-   reads as an icon rather than as a very small picture of one. */
-.guide .body h2 .ico {
-  font-size: 15px;
-  letter-spacing: normal;
-  margin-right: 6px;
-  vertical-align: -0.12em;
-}
+.guide .fineprint { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 14px 4px 0; font-size: 11px; line-height: 1.5; }
+.guide .fineprint h3 { margin: 0 0 2px; font-size: 11px; color: var(--text); }
 .guide .body p { margin: 0 0 8px; }
-/* The one sentence that says what the whole page is about, so it reads ahead of the sections. */
-.guide .body p.lead {
-  font-size: 13px;
-  color: var(--text);
-  margin: 8px 0 2px;
+@media (max-width: 720px) {
+  .guide .features, .guide .fineprint { grid-template-columns: 1fr; gap: 18px; }
+  .guide .fineprint { gap: 6px; }
+  .guide .features h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .guide .features svg { width: 36px; height: 36px; margin: 0; padding: 8px; border-radius: 9px; }
 }
-/* The line guide's second sentence: the same size, stepped back, because it qualifies the first
-   rather than adding to it. */
-.guide .body p.lead.quiet { color: var(--muted); margin: 2px 0 4px; }
-.guide .body ul { margin: 0; padding-left: 16px; }
-.guide .body li { margin-bottom: 3px; }
 /* The one thing on the page that is a caution rather than an instruction, so it is not prose. */
 .guide .warn {
   margin-top: 16px;
@@ -529,11 +535,11 @@ header[data-measuring] .spacer { flex: none; }
   border-top: 1px solid var(--border);
   font-size: 11px;
 }
-.guide .housekeeping button {
+.guide .housekeeping button, .guide .features button {
   background: transparent; border: 1px solid var(--border); color: var(--muted);
   border-radius: 5px; cursor: pointer; padding: 2px 8px; font-size: 11px; margin-right: 6px;
 }
-.guide .housekeeping button:hover { color: var(--text); }
+.guide .housekeeping button:hover, .guide .features button:hover { color: var(--text); }
 
 
 

@@ -1,88 +1,88 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { DEV_MODE, setDevMode } from './devMode.js'
 import { cacheStats, clearTileCache } from './tileCache.js'
 
 const REPO = 'https://github.com/ErikBrendel/highline-finder'
 
+const Feature = ({ kind, icon, title, children }: {
+  kind: 'explore' | 'plan' | 'share'
+  /** Path data for a 24 px box. */
+  icon: string
+  title: string
+  children: ReactNode
+}) => (
+  <section data-kind={kind}>
+    <h2>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+      {title}
+    </h2>
+    {children}
+  </section>
+)
+
 /**
- * What this is, for someone who arrived at the map.
+ * What this is, for someone who arrived at the map: what one can do here, large, and the small print below.
  *
- * What the lines on it are comes first, because they are what is on screen and explain nothing of
- * themselves: least of all that no person has looked at them.
+ * What the lines on the map are comes first, because they are what is on screen and explain nothing
+ * of themselves: least of all that no person has looked at them.
  */
-const About = () => (
+const About = ({ onImport }: { onImport: () => void }) => (
   <>
-    <p className="lead">
-      Highlines all over Germany, found by a program in public elevation data, and a tool to plan
-      your own and send it to someone as a link.
-    </p>
-
-    <h2><span className="ico">🔎</span>Found lines</h2>
-    <ul>
-      <li>
-        <b>Computed, not checked.</b> Nobody has looked at them, and many cannot be rigged.
-      </li>
-      <li>
-        Zoomed out they are drawn as heat: the brighter, the more and better ones are there. Zoom
-        in for the lines, and click one for its profile.
-      </li>
-      <li>
-        <b>Filters</b> narrow them by length, exposure, trees in the way or fall depth. The
-        eye hides them all.
-      </li>
-      <li>Both ends are on the ground. Lines from a roof you have to plan yourself.</li>
-    </ul>
-
-    <h2><span className="ico">✏️</span>Plan and share a line</h2>
-    <ul>
-      <li>
-        Find the spot with the <b>search field</b>, by name or by pasted coordinates. Then press{' '}
-        <b>Plan a line</b> and tap the map twice, once for each anchor.
-      </li>
-      <li>
-        Drag either anchor to move it, or let <b>optimise</b> walk both to a better spot nearby.{' '}
-        <b>Fall depth</b> and <b>rig height</b> are in the line&rsquo;s full view.
-      </li>
-      <li>
-        <b>share</b> sends exactly what you are looking at. Whoever opens it can move the anchors and
-        send their version back.
-      </li>
-    </ul>
-
-    <h2><span className="ico">🛰️</span>The data</h2>
-    <ul>
-      <li>
-        Terrain is the state surveys&rsquo; 1 m laser scan, everywhere in Germany. It can be years
-        old, and ground changes, in pits and quarries above all.
-      </li>
-      <li>
-        Trees and roofs are measured too, except in Thuringia and Schleswig-Holstein. There, and in
-        the filters everywhere, trees are estimated from satellite images and can be metres off.
-      </li>
-      <li>Roads, water and most building outlines come from OpenStreetMap.</li>
-    </ul>
-
-    <div className="warn">
-      <b>What it cannot tell you:</b> who owns the ground, whether it is protected, whether it has
-      changed since the survey, whether the tree is sound, or whether anyone may walk in. Access,
-      permission and the judgement to rig stay with you.
+    <div className="features">
+      <Feature kind="explore" title="Explore lines" icon="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15">
+        <p>
+          <b>Found lines</b> are computed from elevation data all over Germany. Nobody has checked
+          them, and many cannot be rigged.
+        </p>
+        <p><b>Public lines</b> were really rigged, at festivals for example.</p>
+        <p>Zoom in and click a line to see its profile.</p>
+      </Feature>
+      <Feature kind="plan" title="Plan your own" icon="M3 7q9 8 18 0M3 4v16M21 4v16">
+        <p>Press <b>Plan a line</b> and tap the map twice, once for each anchor.</p>
+        <p>You see length, height, trees and clearance, as a profile and in 3D.</p>
+        <p>Drag the anchors, or let <b>optimise</b> look for better ones nearby.</p>
+      </Feature>
+      <Feature kind="share" title="Save and share" icon="M8.6 10.7l6.8-4M8.6 13.3l6.8 4M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0">
+        <p>Keep your lines in this browser, grouped into spots.</p>
+        <p><b>share</b> makes a link to exactly what you see. Whoever opens it can change the line and send it back.</p>
+        <p>Lines exported from another browser? <button onClick={onImport}>Import them</button></p>
+      </Feature>
     </div>
 
-    <h2><span className="ico">💬</span>Feedback and privacy</h2>
-    <ul>
-      <li>
-        Something wrong, missing or confusing?{' '}
-        <a href={`${REPO}/issues`} target="_blank" rel="noreferrer">Open an issue on GitHub</a>, best
-        with the link to the line. Issues are public, so leave out spots you want to keep quiet.
-      </li>
-      <li>
-        No account, no cookies, no tracking. The lines you keep stay in this browser. Maps and
-        heights load from the state surveys and other public services, which see your IP address and
-        the area you look at. Some of it passes through a small server of this project, which keeps
-        no log. Place names you search for go to komoot&rsquo;s Photon.
-      </li>
-      <li>A shared link contains the line&rsquo;s coordinates, and so does the request that opens it.</li>
-    </ul>
+    <div className="warn">
+      <b>Not in the data:</b> who owns the ground, whether it is protected, whether a tree or rock
+      holds. Access, permission and the judgement to rig stay with you.
+    </div>
+
+    <div className="fineprint">
+      <section>
+        <h3>Data</h3>
+        <p>
+          Terrain is the state surveys&rsquo; 1 m laser scan. It can be years old, and quarries change.
+          Trees and roofs are measured too, except in Thuringia and Schleswig-Holstein. There, and in
+          the filters everywhere, trees are estimated from satellite images and can be metres off.
+          Roads, water and most buildings come from OpenStreetMap.
+        </p>
+      </section>
+      <section>
+        <h3>Privacy</h3>
+        <p>
+          No account, cookies or tracking. Maps and heights load from the state surveys and other
+          public services, which see your IP address and the area you look at. Some of it passes
+          through a small server of this project, which keeps no log. Place names you search for go to
+          komoot&rsquo;s Photon. A shared link contains the line&rsquo;s coordinates, and so does the
+          request that opens it.
+        </p>
+      </section>
+      <section>
+        <h3>Feedback</h3>
+        <p>
+          Something wrong, missing or confusing?{' '}
+          <a href={`${REPO}/issues`} target="_blank" rel="noreferrer">Open an issue on GitHub</a>, best
+          with the link to the line. Issues are public, so leave out spots you want to keep quiet.
+        </p>
+      </section>
+    </div>
   </>
 )
 
@@ -146,11 +146,7 @@ export function Guide({
           </button>
         </div>
         <div className="body">
-          <About />
-          <div className="housekeeping">
-            Lines exported from another browser?{' '}
-            <button onClick={() => { onOpenMine(); leave() }}>Import them</button>
-          </div>
+          <About onImport={() => { onOpenMine(); leave() }} />
           <TileCache />
           <div className="housekeeping">
             {DEV_MODE ? 'Developer mode is on: the filters can add urban lines, from a roof, near Berlin only. ' : ''}
