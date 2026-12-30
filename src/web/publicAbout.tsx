@@ -79,6 +79,9 @@ export const PUBLIC_ABOUT: Record<string, ReactNode> = {
         Nach ungefähren Karteneinträgen platziert und um einige Meter an die Felskante verschoben. Die Tal-Line
         und alle A-Frame-Höhen sind aus dem Gedächtnis.
       </p>
+      <p>
+        <Source href="https://ig-klettern-halle.de/verein/sommersonnenwende/554-sommersonnenwende-2025">IG Klettern Halle/Löbejün</Source>
+      </p>
     </>
   ),
   'Bergfest Brandenburg, Juli 2026': (
