@@ -736,7 +736,7 @@ export function Details({
             const rigged = rigAt(which)
             const ground = c?.[which].ground ?? NaN
             return (
-              <li key={which} data-tone="anchor">
+              <li key={which} data-tone="plain">
                 <span>Rig height {which.toUpperCase()}</span>
                 <b>{Number.isFinite(rigged) ? `${rigged.toFixed(1)} m` : DASH}</b>
                 <small>

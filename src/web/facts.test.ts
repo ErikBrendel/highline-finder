@@ -27,7 +27,7 @@ const fact = (l: PlannedLine, label: string, missing = measured) =>
 describe('lineFacts', () => {
   it('flags nothing on a clear line and says where a fall reaches the ground', () => {
     expect(lineFacts(line(), null, p, measured).filter((f) => f.flagged)).toEqual([])
-    expect(fact(line(), 'Fall reaches ground')).toMatchObject({ value: '33 m', detail: '9 m at A, 20 m from 90 m, 4 m at B' })
+    expect(fact(line(), 'No-fall zones')).toMatchObject({ value: '33 m', detail: '9 m at A, 20 m from 90 m, 4 m at B' })
   })
 
   it('names the place that falls short, not the lowest one', () => {
@@ -54,7 +54,7 @@ describe('lineFacts', () => {
   it('shows a dash for what was not measured', () => {
     const l = line({ canopyBlockedFraction: NaN, canopyClearanceMin: NaN, clearanceMin: NaN })
     const missing = { ground: true, anchor: true }
-    for (const label of ['Through trees', 'Lowest clearance', 'Fall reaches ground', 'Height difference']) {
+    for (const label of ['Through trees', 'Lowest clearance', 'No-fall zones', 'Height difference']) {
       expect(fact(l, label, missing)).toMatchObject({ value: DASH, flagged: false })
     }
   })

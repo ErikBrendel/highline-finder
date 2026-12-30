@@ -11,8 +11,8 @@ export interface Fact {
   label: string
   value: string
   detail: string
-  /** The colour the profile draws the same thing in. */
-  tone: 'air' | 'line' | 'ground' | 'canopy' | 'nofall' | 'level' | 'road' | 'water' | 'building'
+  /** The colour the profile draws the same thing in. The line's own is too close to the red of a flag. */
+  tone: 'plain' | 'air' | 'ground' | 'canopy' | 'nofall' | 'road' | 'water' | 'building'
   flagged: boolean
 }
 
@@ -81,11 +81,11 @@ export function lineFacts(
       label: 'Fall depth',
       value: metres(c.sag, oneDecimal),
       detail: `${((c.sag / c.length) * 100).toFixed(1)} % of the span`,
-      tone: 'line',
+      tone: 'plain',
       flagged: false,
     },
     {
-      label: 'Fall reaches ground',
+      label: 'No-fall zones',
       value: missing.ground ? DASH : `${(c.length - walk).toFixed(0)} m`,
       detail: missing.ground ? 'not measured' : noFallText(noFall, c.length),
       tone: 'nofall',
@@ -108,7 +108,7 @@ export function lineFacts(
       detail: missing.anchor
         ? 'not measured'
         : `${(c.offLevelRatio * 100).toFixed(1)} % of the span${steep ? `, search allows ${p.maxOffLevelRatio * 100} %` : ''}`,
-      tone: 'level',
+      tone: 'plain',
       flagged: steep && !missing.anchor,
     },
     ...(crossed

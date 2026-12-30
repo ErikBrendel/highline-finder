@@ -1058,7 +1058,6 @@ header[data-measuring] .spacer { flex: none; }
   background: color-mix(in srgb, var(--tone) 10%, var(--panel));
 }
 .facts [data-tone='air'] { --tone: var(--accent); }
-.facts [data-tone='line'] { --tone: var(--line); }
 .facts [data-tone='ground'] { --tone: var(--ground); }
 .facts [data-tone='canopy'] { --tone: var(--canopy); }
 .facts [data-tone='nofall'] { --tone: var(--nofall); }
