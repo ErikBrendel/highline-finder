@@ -412,6 +412,12 @@ export function App() {
   const sagDefault = params ? fallDepthFor(line.a, line.b) : null
   const sagPct = sagDefault === null ? line.sag : Math.max(SAG_MIN_PCT, line.sag ?? sagDefault)
   const setSagPct = (pct: number) => setLine((l) => ({ ...l, sag: changed(pct, sagDefault) }))
+  /** Where a line's own fall depth starts: at the filter's, which it never moves in return. */
+  const startSag = (filterPct: number) => (DEV_MODE && filterPct > FILTER_DEFAULTS.minSag ? filterPct : null)
+  const filterSag = (pct: number) => {
+    setMinSag(pct)
+    if (spots.open.kind === 'found') setLine((l) => ({ ...l, sag: startSag(pct) }))
+  }
   const setRig = (r: RigHeights | null) => {
     if (spots.editable) setLine((l) => ({ ...l, rig: r }))
   }
@@ -659,6 +665,7 @@ export function App() {
       a: { lat: found.a.lat, lon: found.a.lon },
       b: { lat: found.b.lat, lon: found.b.lon },
       rig: rigged ? { a: found.a.aFrame, b: found.b.aFrame } : null,
+      sag: startSag(minSag),
     })
   }
 
@@ -677,7 +684,7 @@ export function App() {
   const placeNext = (at: LatLon) => {
     if (placing === 'a') {
       spots.beginNewLine()
-      commit({ a: at, b: null, sag: null })
+      commit({ a: at, b: null, sag: startSag(minSag) })
       setPlacing('b')
     } else {
       commit({ a: line.a, b: at })
@@ -689,7 +696,7 @@ export function App() {
   const setCustomPoint = (which: 'a' | 'b', at: LatLon | null) => {
     if (spots.editable) return commit(place(line, which, at))
     spots.beginNewLine()
-    commit({ a: which === 'a' ? at : null, b: which === 'b' ? at : null, sag: null })
+    commit({ a: which === 'a' ? at : null, b: which === 'b' ? at : null, sag: startSag(minSag) })
   }
 
   // One call, not two setCustomPoint calls: both would read the same pre-update `custom`, so the
@@ -797,10 +804,10 @@ export function App() {
       if (Number.isNaN(anchorA + anchorB)) return []
       return [{
         id, a, b, anchorA, anchorB, kind: 'found' as const, color: scoreColor(score), noFall: [],
-        sagRatio: Math.max(SAG_MIN_PCT, defaultFallDepthPct(Math.hypot(b.e - a.e, b.n - a.n))) / 100,
+        sagRatio: Math.max(SAG_MIN_PCT, startSag(minSag) ?? defaultFallDepthPct(Math.hypot(b.e - a.e, b.n - a.n))) / 100,
       }]
     })
-  }, [foundNearby, terrainVersion])
+  }, [foundNearby, terrainVersion, minSag])
   const companions3d = [...companions, ...foundCompanions]
 
   /**
@@ -1173,7 +1180,7 @@ export function App() {
       ['minExposure', (v) => `≥ ${v} m air`, setMinExposure],
       ['maxCanopy', (v) => `≤ ${v} % blocked`, setMaxCanopy],
       ['maxOffLevel', (v) => `≤ ${v} % offlevel`, setMaxOffLevel],
-      ['minSag', (v) => `fall depth ${v} %`, setMinSag],
+      ['minSag', (v) => `fall depth ${v} %`, filterSag],
     ] satisfies [keyof typeof FILTER_DEFAULTS, (v: number) => string, (v: number) => void][]).flatMap(([field, label, set]) => {
       const v = moved[field]
       return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
@@ -1332,7 +1339,7 @@ export function App() {
                 value={Math.max(minSag, bounds.sagFloor)}
                 min={bounds.sagFloor}
                 lengthM={null}
-                onChange={(pct) => setMinSag(pct <= bounds.sagFloor ? FILTER_DEFAULTS.minSag : pct)}
+                onChange={(pct) => filterSag(pct <= bounds.sagFloor ? FILTER_DEFAULTS.minSag : pct)}
               />
               <div className="note">
                 Hides the found lines that would not clear the terrain at this depth.{' '}
