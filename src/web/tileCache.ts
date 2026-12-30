@@ -152,13 +152,16 @@ async function write(url: string, bytes: ArrayBuffer): Promise<void> {
 }
 
 /**
- * A reply's bytes, stored unless they are a page of text. A WMS that cannot draw a tile says so in
+ * A reply's bytes, stored, and an error if they are a page of text. A WMS that cannot draw a tile says so in
  * an XML exception report with status 200, and a server in trouble sends an HTML page the same way.
  * Cached, that answer would stand in for the tile for good, long after the server recovered.
  */
 async function kept(url: string, res: Response): Promise<ArrayBuffer> {
+  if (/xml|html|^text\//.test(res.headers.get('content-type') ?? '')) {
+    const said = new DOMParser().parseFromString(await res.text(), 'text/html').body.textContent ?? ''
+    throw new Error(`the server answered with a message instead: ${said.replace(/\s+/g, ' ').trim().slice(0, 200)}`)
+  }
   const bytes = await res.arrayBuffer()
-  if (/xml|html|^text\//.test(res.headers.get('content-type') ?? '')) return bytes
   void write(url, bytes).catch((e: unknown) => report('writing a tile to the cache', e))
   return bytes
 }
