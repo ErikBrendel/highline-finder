@@ -64,7 +64,8 @@ terrain, [`types.ts`](../src/shared/types.ts) for the output format.
 ## What comes out
 
 **Natural** lines only, with both ends on the ground. A line with an end on a roof is **urban** and has to be
-planned by hand. Trees are an estimate, so the canopy figures can be metres off. Elevation profiles are not in
+planned by hand; the ones developer mode shows (`src/web/public/urban.json`) are a fixed leftover of an
+earlier search over parts of Brandenburg that no longer exists. Trees are an estimate, so the canopy figures can be metres off. Elevation profiles are not in
 the files; the browser measures a line again when it is opened.
 
 The app loads one overview of every line, reduced to its rough place and what the filters read

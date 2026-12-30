@@ -311,6 +311,32 @@ header[data-measuring] .spacer { flex: none; }
   opacity: 0.5;
 }
 
+.kinds {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.kinds button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 2px;
+  cursor: pointer;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.kinds button b { font-size: 10px; font-weight: 600; text-transform: capitalize; }
+.kinds button span { font-size: 10px; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.kinds button:hover { color: var(--text); }
+.kinds button[data-active='true'] {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--accent);
+}
+
 .note {
   font-size: 10px;
   line-height: 1.5;

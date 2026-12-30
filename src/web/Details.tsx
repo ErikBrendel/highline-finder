@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
+import { DEV_MODE } from './devMode.js'
 import type { Candidate, LineKind, Params, ProfileSample } from '../shared/types.js'
 import type { PlannedLine, RigHeights } from '../shared/plan.js'
 import { TRUNK_FRACTION, rigMeans, rigRange, type Standing } from '../shared/anchoring.js'
@@ -559,7 +560,7 @@ export function Details({
           },
         ]),
     // What the score is made of, for tuning it.
-    ...(import.meta.env.DEV ? [{
+    ...(DEV_MODE ? [{
       label: 'Score: exp / len / canopy / clear / level',
       // Dashed per component rather than through `stat`, which blanks a whole row at the first
       // NaN: the canopy is unknown everywhere without a surface model, and the four parts that

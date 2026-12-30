@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { GuideKind } from './useGuide.js'
 import { CoverageMap } from './CoverageMap.js'
+import { DEV_MODE, setDevMode } from './devMode.js'
 import { cacheStats, clearTileCache } from './tileCache.js'
 
 /**
@@ -229,6 +230,10 @@ export function Guide({
             <button onClick={() => { onOpenMine(); leave() }}>Import them</button>
           </div>
           <TileCache />
+          <div className="housekeeping">
+            {DEV_MODE ? 'Developer mode is on: the filters can add urban lines, from a roof, near Berlin only. ' : ''}
+            <button onClick={() => setDevMode(!DEV_MODE)}>{DEV_MODE ? 'Turn off' : 'Developer mode (work in progress)'}</button>
+          </div>
         </div>
       </div>
     </div>

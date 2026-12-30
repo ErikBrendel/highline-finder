@@ -40,6 +40,8 @@ import { FallDepthSlider } from './FallDepth.js'
 import { RangeSlider, Slider } from './Slider.js'
 import { landAround, mayCross } from './patch3d.js'
 import { useNationwide } from './foundSquares.js'
+import { useUrbanLines } from './urbanLines.js'
+import { DEV_MODE } from './devMode.js'
 import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch } from './urlState.js'
 import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
 import { emitProbes } from './probeOverlay.js'
@@ -158,6 +160,9 @@ export function App() {
   // Closed by default: the control column is 288 px, which is most of a phone screen, and someone
   // arriving has a map to look at before they have anything to filter.
   const [showFilters, setShowFilters] = useRemembered('highline-finder.filters-open', false)
+  /** The two kinds of found lines, which only developer mode can tell apart. */
+  const [showNatural, setShowNatural] = useRemembered('highline-finder.natural', true)
+  const [showUrban, setShowUrban] = useRemembered('highline-finder.urban', false)
   /**
    * Whether elevation is still arriving, so a gap in the profile can be told apart from a hole the
    * survey does not fill. Driven by the events terrain.ts already emits for the map overlay rather
@@ -374,9 +379,15 @@ export function App() {
     () => ({ minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
     [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag],
   )
+  const urban = useUrbanLines(DEV_MODE && showFound)
+  const natural = !DEV_MODE || showNatural
+  const withUrban = DEV_MODE && showFound && showUrban
   const heat = useMemo(
-    () => heatOf([...(nationwide.overview?.values() ?? [])].flat().filter((l) => passes(l, filters))),
-    [nationwide.overview, filters],
+    () => heatOf([
+      ...(natural ? [...(nationwide.overview?.values() ?? [])].flat() : []),
+      ...(withUrban ? urban.overview : []),
+    ].filter((l) => passes(l, filters))),
+    [nationwide.overview, urban, natural, withUrban, filters],
   )
 
   /** Null for a line too long to measure as well, so that nothing is fetched for it. */
@@ -658,8 +669,10 @@ export function App() {
    * terrain at. Below the one the search ran at, it hides nothing.
    */
   const visible = useMemo(
-    () => nationwide.lines.filter((c) => passes(c, filters)).sort((a, b) => b.score - a.score),
-    [nationwide.lines, filters],
+    () => [...(natural ? nationwide.lines : []), ...(withUrban ? urban.lines : [])]
+      .filter((c) => passes(c, filters))
+      .sort((a, b) => b.score - a.score),
+    [nationwide.lines, urban, natural, withUrban, filters],
   )
 
   /** The found lines that may cross the ground of the 3D view, without the open one. */
@@ -997,9 +1010,18 @@ export function App() {
     offLevelCap: Math.ceil(params.maxOffLevelRatio * 100 * 10) / 10,
   }
 
+  const kinds = [
+    { name: 'natural', help: 'Both ends on the ground. Walk in and rig.', on: showNatural, set: setShowNatural,
+      count: Object.values(nationwide.index?.squares ?? {}).reduce((sum, n) => sum + n, 0) },
+    { name: 'urban', help: 'At least one end on a roof. Needs access to the building and permission to rig off it.',
+      on: showUrban, set: setShowUrban, count: urban.lines.length },
+  ]
+
   /** What is narrowing the map further than it is by default. */
   const moved = movedFilters(filters)
-  const activeFilters: ActiveFilter[] = ([
+  const activeFilters: ActiveFilter[] = [
+    ...(natural ? [] : [{ label: showUrban ? 'urban only' : 'no anchors allowed', clear: () => setShowNatural(true) }]),
+    ...([
       ['minScore', (v) => `score ≥ ${v}`, setMinScore],
       ['minLength', (v) => `≥ ${v} m long`, setMinLength],
       ['maxLength', (v) => `≤ ${v} m long`, setMaxLength],
@@ -1010,7 +1032,8 @@ export function App() {
     ] satisfies [keyof typeof FILTER_DEFAULTS, (v: number) => string, (v: number) => void][]).flatMap(([field, label, set]) => {
     const v = moved[field]
     return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
-  })
+    }),
+  ]
 
   return (
     <>
@@ -1157,6 +1180,20 @@ export function App() {
                 Hides the found lines that would not clear the terrain at this depth, and draws the
                 others at it. Up to {bounds.sagFloor.toFixed(1)} % nothing is hidden: every found line clears that.
               </div>
+
+              {DEV_MODE && (
+                <>
+                  <h2 style={{ marginTop: 14 }}>Anchors</h2>
+                  <div className="kinds">
+                    {kinds.map(({ name, help, on, set, count }) => (
+                      <button key={name} data-active={on} onClick={() => set(!on)} title={help}>
+                        <b>{name}</b>
+                        <span>{count.toLocaleString()}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
 
               <h2 style={{ marginTop: 14 }}>Filters</h2>
               <Slider label="Min score" value={Math.min(minScore, bounds.maxScore)} min={0} max={bounds.maxScore} step={1} unit="" onChange={setMinScore} />
