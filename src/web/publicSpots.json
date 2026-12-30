@@ -682,6 +682,65 @@
       ],
       "edited": 0,
       "secret": false
+    },
+    {
+      "id": "ab37d7a30488",
+      "name": "Leipzig-Grünau, Juni 2026",
+      "lines": [
+        {
+          "id": "db3d987a4efe",
+          "name": "Lange Line",
+          "a": {
+            "lat": 51.3157479,
+            "lon": 12.2924204
+          },
+          "b": {
+            "lat": 51.3170243,
+            "lon": 12.2888733
+          },
+          "rig": {
+            "a": 1.5,
+            "b": 1.6
+          },
+          "sag": null
+        },
+        {
+          "id": "1e97c4575be8",
+          "name": "Mittlere Line",
+          "a": {
+            "lat": 51.3166539,
+            "lon": 12.2920188
+          },
+          "b": {
+            "lat": 51.3176606,
+            "lon": 12.2902431
+          },
+          "rig": {
+            "a": 1.5,
+            "b": 1.5
+          },
+          "sag": null
+        },
+        {
+          "id": "3b8745a711c3",
+          "name": "Kurze Line",
+          "a": {
+            "lat": 51.3166,
+            "lon": 12.2920331
+          },
+          "b": {
+            "lat": 51.317258,
+            "lon": 12.2901599
+          },
+          "rig": {
+            "a": 1.5,
+            "b": 1.5
+          },
+          "sag": 4
+        }
+      ],
+      "edited": 0,
+      "secret": false
     }
   ]
 }

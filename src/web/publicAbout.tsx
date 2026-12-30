@@ -102,4 +102,25 @@ export const PUBLIC_ABOUT: Record<string, ReactNode> = {
       </p>
     </>
   ),
+  'Leipzig-Grünau, Juni 2026': (
+    <>
+      <p>
+        „Grünau verbindet“: drei Lines zwischen elfgeschossigen Wohnhäusern an der Stuttgarter Allee und der
+        Breisgaustraße, rund 33 m hoch, die längste 290 m. Aufgebaut vom Slacknetz Leipzig mit der
+        Wohnungsgenossenschaft WOGETRA zum 50. Geburtstag des Stadtteils und zur Eröffnung des Grünauer
+        Kultursommers am 13.06.2026.
+      </p>
+      <p>
+        Nach der Planung des Vereins an die Dachkanten gesetzt. Die Enden können einige Meter danebenliegen, die
+        Höhe der A-Frames ist geschätzt.
+      </p>
+      <p>
+        <Source href="https://www.leipzig.de/newsarchiv/news/gruenauer-kultursommer-eroeffnet-mit-stadtteilfest-und-spektakulaerer-highline-aktion">Stadt Leipzig</Source>
+        {' · '}
+        <Source href="https://www.wogetra.de/kultursommer-gruenau/">WOGETRA</Source>
+        {' · '}
+        <Source href="https://gruenauer-kultursommer.de/gruenauer-wirds-nicht-das-war-der-gruenauer-kultursommer-2026/">Grünauer Kultursommer</Source>
+      </p>
+    </>
+  ),
 }
