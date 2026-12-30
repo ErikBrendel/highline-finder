@@ -34,6 +34,7 @@
   --road: #a68a1f;
   /* Anything failing a hard constraint, so a too-low crossing reads as a problem at a glance. */
   --bad: #dc2626;
+  --warn: #e67e00;
   /* Secret spots: their tag, and the edge that marks them in the list while they are shown. */
   --secret: #7c3aed;
   /* Whatever is the reader's own: saved and draft lines, and every control for them. The map draws
@@ -1072,8 +1073,10 @@ header[data-measuring] .spacer { flex: none; }
 .facts small { font-size: 10px; line-height: 1.35; color: var(--muted); }
 .facts a { color: var(--accent); text-decoration: none; }
 .facts a:hover { text-decoration: underline; }
-.facts [data-flagged] { outline: 2px solid var(--bad); }
-.facts [data-flagged] small { color: var(--bad-text); }
+.facts [data-flagged] { --flag: var(--bad); outline: 2px solid var(--flag); }
+.facts [data-flagged='warn'] { --flag: var(--warn); }
+.facts [data-flagged='bad'] small { color: var(--bad-text); }
+.facts [data-flagged='warn'] small { color: var(--warn-text); }
 .facts [data-flagged]::after {
   content: '!';
   position: absolute;
@@ -1081,7 +1084,7 @@ header[data-measuring] .spacer { flex: none; }
   right: -7px;
   width: 16px;
   border-radius: 50%;
-  background: var(--bad);
+  background: var(--flag);
   color: #fff;
   font-size: 11px;
   font-weight: 700;

@@ -13,8 +13,13 @@ export interface Fact {
   detail: string
   /** The colour the profile draws the same thing in. The line's own is too close to the red of a flag. */
   tone: 'plain' | 'air' | 'ground' | 'canopy' | 'nofall' | 'road' | 'water' | 'building'
-  flagged: boolean
+  flagged: false | 'warn' | 'bad'
 }
+
+/** Share of the span in the trees up to which it is only a warning: a few crowns can be avoided or pruned. */
+const TREES_BAD = 0.3
+/** The same for the height difference, as a share of the span. */
+const STEEP_BAD = 0.06
 
 const ROAD_NAMES: Record<RoadTier, string> = {
   path: 'path',
@@ -75,7 +80,7 @@ export function lineFacts(
           `${m.clearanceMarginNeeded} m over ${m.clearanceMarginNeeded === p.waterClearance ? 'water' : 'ground'}`
         : 'outside the no-fall zones',
       tone: 'ground',
-      flagged: short,
+      flagged: short && 'bad',
     },
     {
       label: 'Fall depth',
@@ -100,7 +105,7 @@ export function lineFacts(
           ? `up to ${(-m.canopyClearanceMin).toFixed(1)} m below the treetops`
           : 'line stays above them',
       tone: 'canopy',
-      flagged: blocked > 0,
+      flagged: blocked > 0 && (blocked > TREES_BAD ? 'bad' : 'warn'),
     },
     {
       label: 'Height difference',
@@ -109,7 +114,7 @@ export function lineFacts(
         ? 'not measured'
         : `${(c.offLevelRatio * 100).toFixed(1)} % of the span${steep ? `, search allows ${p.maxOffLevelRatio * 100} %` : ''}`,
       tone: 'plain',
-      flagged: steep && !missing.anchor,
+      flagged: steep && !missing.anchor && (c.offLevelRatio > STEEP_BAD ? 'bad' : 'warn'),
     },
     ...(crossed
       ? [{
@@ -120,7 +125,7 @@ export function lineFacts(
             (m.crossingDeficit > 0 ? `, search asks ${requiredOver(crossed, p)} m` : '') +
             (crossings.length > 1 ? `, ${crossings.length - 1} more crossed` : ''),
           tone: 'road' as const,
-          flagged: m.crossingDeficit > 0,
+          flagged: m.crossingDeficit > 0 && ('bad' as const),
         }]
       : []),
     ...coverFact('Over water', COVER_WATER, 'from OpenStreetMap', 'water'),

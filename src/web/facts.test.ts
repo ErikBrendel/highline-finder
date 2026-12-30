@@ -34,7 +34,7 @@ describe('lineFacts', () => {
     // A metre over a lake is all that is asked there; the bank at the far end is what falls short.
     const overLake = line({ clearanceMin: 1.02, clearanceMargin: -0.65, clearanceMarginAt: 190 })
     expect(fact(overLake, 'Lowest clearance')).toMatchObject({
-      value: '1.0 m', detail: '2.3 m at 190 m, search asks 3 m over ground', flagged: true,
+      value: '1.0 m', detail: '2.3 m at 190 m, search asks 3 m over ground', flagged: 'bad',
     })
   })
 
@@ -44,10 +44,12 @@ describe('lineFacts', () => {
       { canopyBlockedFraction: 0.002, canopyClearanceMin: -0.3, crossingDeficit: 0.01, worstCrossing: 0, worstClearance: 10.99 },
       { offLevel: 30, offLevelRatio: 0.15, crossings },
     )
-    expect(fact(l, 'Through trees')).toMatchObject({ value: '1 %', flagged: true })
-    expect(fact(l, 'Height difference')).toMatchObject({ value: '30.0 m', flagged: true })
+    expect(fact(l, 'Through trees')).toMatchObject({ value: '1 %', flagged: 'warn' })
+    expect(fact(line({ canopyBlockedFraction: 0.31 }), 'Through trees')).toMatchObject({ flagged: 'bad' })
+    expect(fact(l, 'Height difference')).toMatchObject({ value: '30.0 m', flagged: 'bad' })
+    expect(fact(line({}, { offLevelRatio: 0.06 }), 'Height difference')).toMatchObject({ flagged: 'warn' })
     expect(fact(l, 'Over a street')).toMatchObject({
-      value: '10.9 m', detail: 'at 60 m, search asks 11 m, 1 more crossed', flagged: true,
+      value: '10.9 m', detail: 'at 60 m, search asks 11 m, 1 more crossed', flagged: 'bad',
     })
   })
 
