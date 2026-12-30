@@ -3,6 +3,7 @@ import { planLine } from './plan.js'
 import { Grid } from './grid.js'
 import type { Pos } from './grid.js'
 import type { Scene } from './scene.js'
+import type { Crossing, RoadTier } from './types.js'
 import type { Sampler } from './grid.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
 import { RIG_RATE } from './anchoring.js'
@@ -192,6 +193,18 @@ describe('planLine', () => {
       2 * 6.5 * (RIG_RATE.brought - RIG_RATE.trunk),
       4,
     )
+  })
+
+  it('leaves out footpaths beside an anchor, but not streets', () => {
+    const { ground, surface } = terrain(15)
+    const cross = (tier: RoadTier, d: number): Crossing =>
+      ({ d, from: d - 1, to: d + 1, offset: 0, kind: 'test', tier, onBridge: false })
+    const crossings = [cross('path', 9), cross('street', 9), cross('path', 40), cross('path', 100), cross('path', 205)]
+    const crossed = (from: Pos) =>
+      planLine(from, b, ground, surface, p.sagRatio, p, null, { roads: { crossings: () => crossings } })!.candidate.crossings
+    expect(crossed(a)).toEqual(crossings.slice(1, 4))
+    // From 40 m further back the plateau under the line keeps the no-fall zone going past the path at 40 m.
+    expect(crossed(at(5, 150))).toEqual([crossings[1], crossings[3], crossings[4]])
   })
 
   it('takes the A-frame away from an anchor that stands on a roof', () => {

@@ -39,6 +39,8 @@ A line is wrong, whatever its misfit, if it ends on the wrong side of an edge, c
 
 `export` writes the spot and prints a link that opens it in the dev server. Open it and look at the profile of a few lines.
 
+For a public spot, add a few words and its sources to `src/web/publicAbout.tsx`: what it was, how sure the ends are, links to published reports. These texts and the names of public spots and lines are in German.
+
 Tell the user which ends are measured, which are tuned guesses, and which names or ends the sources leave open. Never fill a gap silently.
 
 Lines become public only when the user says that the people who rig there agree. Until then, neither the JSON nor coordinates go into a commit.

@@ -5,7 +5,7 @@ import type { Params } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
 import { report } from './report.js'
 import {
-  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, OSM_ATTR, SCORE_COLOR, SPAN_CAPS,
+  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, OSM_ATTR, PUBLIC_COLOR, SCORE_COLOR, SPAN_CAPS,
   basemapOpacity, basemapVisible, lineOpacity, lineWidth, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
@@ -104,10 +104,10 @@ function bandFeature(a: LatLon, b: LatLon, p: Params): GeoJSON.FeatureCollection
 }
 
 export interface SavedDrawn {
-  /** A saved spot's id, or 'draft' or 'shared'. */
+  /** A saved or public spot's id, or 'draft' or 'shared'. */
   spot: string
   line: number
-  kind: 'saved' | 'draft' | 'shared'
+  kind: 'saved' | 'draft' | 'shared' | 'public'
   a: LatLon
   b: LatLon
   /** In the spot being worked in. */
@@ -117,7 +117,14 @@ export interface SavedDrawn {
 }
 
 /** Everything of one's own is in the one colour, a shared spot's lines violet until they are saved. */
-const KIND_COLOUR: maplibregl.ExpressionSpecification = ['match', ['get', 'kind'], 'shared', '#a78bfa', MINE_COLOR]
+const KIND_COLOUR: maplibregl.ExpressionSpecification = ['match', ['get', 'kind'], 'shared', '#a78bfa', 'public', PUBLIC_COLOR, MINE_COLOR]
+
+/** The open line and its casing, by whose it is. */
+const OPEN_COLOURS = {
+  other: ['#22c55e', '#052e16'],
+  mine: [MINE_COLOR, '#14124a'],
+  public: [PUBLIC_COLOR, '#431407'],
+} as const
 
 /** Metres of ground round a spot's outermost anchors, so they sit inside its circle rather than on it. */
 const SPOT_MARGIN = 15
@@ -246,8 +253,8 @@ interface Props {
   custom: CustomPoints
   /** The planned line's no-fall zones, as fractions of its span from A. */
   noFall: [number, number][]
-  /** Whether the open line is one of the reader's own, which decides its colour. */
-  mine: boolean
+  /** Whose the open line is, which decides its colour. */
+  whose: keyof typeof OPEN_COLOURS
   /** Whether the anchors may be dragged: only while the line is being edited. */
   editable: boolean
   /** Whether the open line may be closed from here; not while a saved line is held for editing. */
@@ -260,7 +267,7 @@ interface Props {
   onSetCustom: (which: 'a' | 'b', at: LatLon | null) => void
   onClearCustom: () => void
   onMoveAnchor: (which: 'a' | 'b', at: LatLon) => void
-  /** The kept lines other than the one being planned, drawn faintly. */
+  /** The kept and public lines other than the one being planned, drawn faintly. */
   saved: SavedDrawn[]
   /** A line is null where the circle round a spot was clicked, which opens the spot itself. */
   onOpenSaved: (spot: string, line: number | null) => void
@@ -290,7 +297,7 @@ export function MapView({
   onLocate,
   custom,
   noFall,
-  mine,
+  whose,
   editable,
   canClear,
   showLines,
@@ -800,9 +807,10 @@ export function MapView({
   useEffect(() => {
     const m = map.current
     if (!m || !ready) return
-    m.setPaintProperty('custom', 'line-color', mine ? MINE_COLOR : '#22c55e')
-    m.setPaintProperty('customCasing', 'line-color', mine ? '#14124a' : '#052e16')
-  }, [mine, ready])
+    const [line, casing] = OPEN_COLOURS[whose]
+    m.setPaintProperty('custom', 'line-color', line)
+    m.setPaintProperty('customCasing', 'line-color', casing)
+  }, [whose, ready])
 
   useEffect(() => {
     const m = map.current

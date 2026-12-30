@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RigHeights } from '../shared/plan.js'
 import type { LineSpec } from './planPoints.js'
+import { PUBLIC_SPOTS } from './publicSpots.js'
 import {
   exportText, titleOf, findLine, isShell, loadLibrary, merged, newId, normalized, opened, rebased, sameAnchors,
   sameLines, sealedForm, spotOfText, spotText, storeLibrary, watchLibrary, type ExportFile, type Library, type Spot,
@@ -15,7 +16,7 @@ import {
  * What the planner has open, and whether it may change it.
  *
  * Looking and editing are kept apart. A found line, a linked one, a saved one and the lines of a
- * shared spot are only looked at: their anchors and rig heights stay put, and the sag is a what-if
+ * shared or public spot are only looked at: their anchors and rig heights stay put, and the sag is a what-if
  * that is never stored. Only the draft line and a saved line opened for editing are written to.
  *
  * In a spot, `line` null is the spot with no line open. A new line is always placed as the draft
@@ -32,6 +33,7 @@ export type Open =
   | { kind: 'found'; name: string | null; linked: boolean }
   | { kind: 'spot'; spot: string; line: number | null; editing: boolean }
   | { kind: 'shared'; line: number | null }
+  | { kind: 'public'; spot: string; line: number | null }
 
 /** What the link the page was opened with brings: a line, maybe named, and maybe a whole spot. */
 export interface Arrival {
@@ -67,7 +69,7 @@ export function joined(s: Spot, line: SpotLine): Spot {
 }
 
 /** Where the page starts: on what the link names, or back on the draft line. */
-export function startingPoint(lib: Library, { line: { a, b }, name, spot: shared }: Arrival): {
+export function startingPoint(lib: Library, publicSpots: Spot[], { line: { a, b }, name, spot: shared }: Arrival): {
   open: Open
   shared: Spot | null
 } {
@@ -78,16 +80,22 @@ export function startingPoint(lib: Library, { line: { a, b }, name, spot: shared
   if (shared) {
     const held = lib.spots.find((s) => sameLines(s, shared))
     if (held) return { open: { kind: 'spot', spot: held.id, line: indexIn(held), editing: false }, shared: null }
+    const known = publicSpots.find((s) => sameLines(s, shared))
+    if (known) return { open: { kind: 'public', spot: known.id, line: indexIn(known) }, shared: null }
     return { open: { kind: 'shared', line: indexIn(shared) }, shared }
   }
   if (a && b) {
     const saved = findLine(lib.spots, a, b)
     if (saved) return { open: { kind: 'spot', spot: saved.spot.id, line: saved.index, editing: false }, shared: null }
     if (lib.draft && sameAnchors(lib.draft, a, b)) return { open: { kind: 'draft' }, shared: null }
+    const known = findLine(publicSpots, a, b)
+    if (known) return { open: { kind: 'public', spot: known.spot.id, line: known.index }, shared: null }
     return { open: { kind: 'found', name, linked: true }, shared: null }
   }
   return { open: lib.draft ? { kind: 'draft' } : { kind: 'none' }, shared: null }
 }
+
+const publicSpot = (id: string): Spot => PUBLIC_SPOTS.find((s) => s.id === id)!
 
 const same = (p: unknown, q: unknown) => JSON.stringify(p) === JSON.stringify(q)
 
@@ -182,7 +190,7 @@ export function reopened(o: Open, before: Library, after: Library): { open: Open
 export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void) {
   const [start] = useState(() => {
     const lib = loadLibrary()
-    return { lib, ...startingPoint(visibleOf(lib, false), arrival) }
+    return { lib, ...startingPoint(visibleOf(lib, false), PUBLIC_SPOTS, arrival) }
   })
   const [lib, setLib] = useState(start.lib)
   const [open, setOpen] = useState<Open>(start.open)
@@ -287,6 +295,7 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     if (o.kind === 'draft') return libRef.current.draft
     if (o.kind === 'spot') return o.line === null ? null : spotOf(o.spot)?.lines[o.line] ?? null
     if (o.kind === 'shared') return o.line === null ? null : sharedRef.current?.lines[o.line] ?? null
+    if (o.kind === 'public') return o.line === null ? null : publicSpot(o.spot).lines[o.line] ?? null
     return null
   }
   const go = (next: Open) => {
@@ -426,10 +435,14 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
   const key = undoKey(open)
   const h = key ? histories.current.get(key) : undefined
   const view = visibleOf(lib, shown)
-  const spot = open.kind === 'spot' ? spotOf(open.spot, lib) ?? null : open.kind === 'shared' ? shared : null
+  const spot =
+    open.kind === 'spot' ? spotOf(open.spot, lib) ?? null
+    : open.kind === 'shared' ? shared
+    : open.kind === 'public' ? publicSpot(open.spot)
+    : null
   const active =
     open.kind === 'draft' ? lib.draft
-    : open.kind === 'spot' || open.kind === 'shared' ? (open.line === null ? null : spot?.lines[open.line] ?? null)
+    : open.kind === 'spot' || open.kind === 'shared' || open.kind === 'public' ? (open.line === null ? null : spot?.lines[open.line] ?? null)
     : null
 
   return {
@@ -533,7 +546,7 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
       if (shownRef.current) changeSpot(id, (s) => ({ ...s, secret }))
     },
     shared,
-    /** The saved or shared spot that is open, if one is. */
+    /** The saved, shared or public spot that is open, if one is. */
     spot,
     /** The stored line that is open, if it is a stored one. */
     active,
@@ -561,6 +574,9 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     },
     openShared: (line: number | null) => {
       if (!held()) go({ kind: 'shared', line })
+    },
+    openPublic: (id: string, line: number | null) => {
+      if (!held()) go({ kind: 'public', spot: id, line })
     },
     /**
      * Starts changing what is open. A found line becomes the draft line, replacing it; a saved one
@@ -607,7 +623,7 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     close: () => {
       const o = openRef.current
       if (held()) return
-      go(o.kind === 'spot' || o.kind === 'shared' ? { ...o, line: null } : { kind: 'none' })
+      go(o.kind === 'spot' || o.kind === 'shared' || o.kind === 'public' ? { ...o, line: null } : { kind: 'none' })
     },
     /** Empties the draft line. Undoable. */
     discardDraft: () => {
@@ -663,15 +679,16 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
       commit({ ...libRef.current, spots: [...libRef.current.spots, saved] })
       show({ kind: 'spot', spot: saved.id, line: 0, editing: false })
     },
-    /** Keeps the shared spot as one of the saved ones. */
-    saveShared: () => {
-      const s = sharedRef.current
+    /** Keeps the open shared or public spot as one of the saved ones. */
+    saveCopy: () => {
       const o = openRef.current
+      if (o.kind !== 'shared' && o.kind !== 'public') return
+      const s = o.kind === 'shared' ? sharedRef.current : publicSpot(o.spot)
       if (!s) return
       const saved = { ...s, id: newId(), edited: Date.now() }
       commit({ ...libRef.current, spots: [...libRef.current.spots, saved] })
-      share(null)
-      show({ kind: 'spot', spot: saved.id, line: o.kind === 'shared' ? o.line : null, editing: false })
+      if (o.kind === 'shared') share(null)
+      show({ kind: 'spot', spot: saved.id, line: o.line, editing: false })
     },
     dismissShared: () => {
       share(null)

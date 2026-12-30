@@ -70,8 +70,9 @@ describe('startingPoint', () => {
   const saved = spot('s1', line(52), line(52.01))
   const draft = line(60)
   const lib = { spots: [saved], draft }
+  const known = spot('p1', line(52), line(48))
   const arrive = (l: SpotLine | null, name: string | null = null, shared: Spot | null = null) =>
-    startingPoint(lib, { line: l ?? { a: null, b: null, rig: null, sag: null }, name, spot: shared })
+    startingPoint(lib, [known], { line: l ?? { a: null, b: null, rig: null, sag: null }, name, spot: shared })
 
   it('opens the saved line a link names, to look at', () => {
     expect(arrive(line(52.01), 'ignored').open).toEqual({ kind: 'spot', spot: 's1', line: 1, editing: false })
@@ -79,6 +80,12 @@ describe('startingPoint', () => {
 
   it('looks at a line nobody saved under its name, leaving the draft alone', () => {
     expect(arrive(line(70), 'From a friend').open).toEqual({ kind: 'found', name: 'From a friend', linked: true })
+  })
+
+  it('opens a public spot from a link to one of its lines or to all of them, unless the line is saved', () => {
+    expect(arrive(line(48)).open).toEqual({ kind: 'public', spot: 'p1', line: 1 })
+    expect(arrive(null, null, { ...known, id: 'x' })).toEqual({ open: { kind: 'public', spot: 'p1', line: null }, shared: null })
+    expect(arrive(line(52)).open).toMatchObject({ kind: 'spot', spot: 's1' })
   })
 
   it('opens the draft line when the link is to it', () => {

@@ -1,0 +1,84 @@
+import type { ReactNode } from 'react'
+
+const Source = ({ href, children }: { href: string; children: string }) => (
+  <a href={href} target="_blank" rel="noreferrer">{children}</a>
+)
+
+/** What each public spot is and where its lines are known from, by the spot's name. */
+export const PUBLIC_ABOUT: Record<string, ReactNode> = {
+  Meisterstein: (
+    <>
+      <p>Das jährliche Highline-Festival des Deutschen Slacklineverbands, in einem Steinbruch bei Winterberg.</p>
+      <p>Nach dem Riggingplan des Festivals platziert und ans Gelände angepasst. Die Enden können einige Meter danebenliegen.</p>
+      <p><Source href="https://deutscherslacklineverband.org/meistersteinfestival/">Festivalseite</Source></p>
+    </>
+  ),
+  'Okertal, September 2025': (
+    <>
+      <p>
+        Zwei Lines von der Halleschen Hütte im Harz: 780 m Polyester zum Großen Romke, danach rund 1400 m zur
+        Feigenbaumklippe, laut Berichten die längste Highline Deutschlands.
+      </p>
+      <p>Belegt sind nur die Felsen. Die genauen Anker und die 1,5 m hohen A-Frames sind geschätzt.</p>
+      <p>
+        <Source href="https://slacklinebremen.de/deutscher-highline-rekord-1400-meter/">Slacklining Bremen</Source>
+        {' · '}
+        <Source href="https://slacklinemittelhessen.de/zwei-neue-deutsche-highline-rekorde-im-harz-marburger-dabei/">Slackline Mittelhessen</Source>
+      </p>
+    </>
+  ),
+  'Wendelstein, September 2020': (
+    <>
+      <p>
+        Vom Felsen unter dem Wendelsteinkircherl zum Gipfel der Kesselwand, laut Berichten rund 500 m lang und
+        damals die längste Highline Deutschlands.
+      </p>
+      <p>Die Anker sind nach den Berichten und ihren Fotos geschätzt.</p>
+      <p>
+        <Source href="https://www.lukas-irmler.com/2020-wendelstein/">Lukas Irmler</Source>
+        {' · '}
+        <Source href="http://outdoor-presse.blogspot.com/2020/09/neue-highline-am-wendelstein.html">Outdoor-Presse</Source>
+      </p>
+    </>
+  ),
+  'Hohnstein, August 2019': (
+    <>
+      <p>
+        Von der Aussicht auf dem Hockstein über das Polenztal zum Felsen unter der Burg Hohnstein, laut Berichten
+        360 m lang und 110 m hoch. Aufgebaut zum Elbsandstein Boulder Cup.
+      </p>
+      <p>Nach veröffentlichten Fotos platziert. Die Enden können rund 10 m danebenliegen.</p>
+      <p>
+        <Source href="https://www.konnektonauten.de/projects/">Konnektonauten</Source>
+        {' · '}
+        <Source href="https://www.vogels-perspektiven.de/video/slackline-rekord-%C3%BCber-dem-polenztal/">Vogels Perspektiven</Source>
+      </p>
+    </>
+  ),
+  'Geierlay, Mai 2025': (
+    <>
+      <p>
+        Vier Lines neben der Hängeseilbrücke Geierlay im Hunsrück: drei mit 320 m und eine mit 656 m, laut
+        Berichten damals die längste Highline Deutschlands.
+      </p>
+      <p>
+        Grob geschätzt: Die Berichte nennen nur die Hänge und die Längen, Fotos zeigen die Seite der Brücke. Die
+        Enden können mehrere zehn Meter danebenliegen.
+      </p>
+      <p>
+        <Source href="https://slacklinemittelhessen.de/neuer-deutscher-highline-langenrekord-aufgestellt-geierlay-goes-high-2025/">Slackline Mittelhessen</Source>
+        {' · '}
+        <Source href="https://www.slackline-koeln.org/2025/05/09/rekord-auf-deutschlands-laengster-highline-geierlay-goes-high/">Slackline Köln</Source>
+      </p>
+    </>
+  ),
+  'Löbejün, Sommersonnenwende 2025': (
+    <>
+      <p>Sieben Lines im Aktienbruch, einem alten Steinbruch, der heute Klettergebiet ist.</p>
+      <p>
+        Nach ungefähren Karteneinträgen platziert und um einige Meter an die Felskante verschoben. Die Tal-Line
+        und alle A-Frame-Höhen sind aus dem Gedächtnis.
+      </p>
+    </>
+  ),
+}

@@ -39,6 +39,8 @@
   /* Whatever is the reader's own: saved and draft lines, and every control for them. The map draws
      them in the same colour, see MINE_COLOR in mapStyle.ts. */
   --mine: #3b3be0;
+  /* The public spots, see PUBLIC_COLOR in mapStyle.ts. */
+  --public: #ea580c;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -136,9 +138,10 @@ header[data-measuring] .spacer { flex: none; }
   border-radius: 4px;
 }
 .layer .eye:hover { background: var(--panel-2); }
-/* Each in the colour it has on the map: the found lines' heat, and one's own. */
+/* Each in the colour it has on the map: the found lines' heat, one's own and the public ones. */
 .layer .eye svg { flex: none; color: var(--bad); }
 .layer .eye[data-mine] svg { color: var(--mine); }
+.layer .eye[data-public] svg { color: var(--public); }
 .layer .eye b { font-weight: 600; white-space: nowrap; }
 .layer .eye > span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .layer .eye[aria-checked='false'], .layer .eye[aria-checked='false'] svg { color: var(--muted); }
@@ -1431,12 +1434,16 @@ header .spotsbtn {
   border: 1px solid var(--border); border-radius: 5px; padding: 3px 7px;
   background: transparent; cursor: pointer; white-space: nowrap;
 }
-header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--mine); }
+header .spotsbtn[data-public] { color: var(--public); }
+header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: currentColor; }
+/* `--tone` is the colour the panel's lines have on the map. */
 .spots {
+  --tone: var(--mine);
   flex: none; width: 280px; display: flex; flex-direction: column; gap: 10px;
   padding: 10px 12px; overflow-y: auto;
-  background: var(--panel); border-right: 1px solid var(--border); font-size: 13px;
+  background: color-mix(in srgb, var(--tone) 7%, var(--panel)); border-right: 1px solid var(--border); font-size: 13px;
 }
+.spots[data-public] { --tone: var(--public); }
 @media (max-width: 720px) {
   .spots {
     /* Above the full line view too, which covers the map this panel lies over. */
@@ -1448,9 +1455,9 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--mine
   font: inherit; color: var(--text); background: var(--panel-2);
   border: 1px solid var(--border); border-radius: 5px; padding: 4px 9px; cursor: pointer;
 }
-.spots button:hover:not(:disabled) { border-color: var(--mine); }
+.spots button:hover:not(:disabled) { border-color: var(--tone); }
 .spots button:disabled { opacity: 0.45; cursor: default; }
-.spots button.primary { background: var(--mine); border-color: var(--mine); color: #fff; }
+.spots button.primary { background: var(--tone); border-color: var(--tone); color: #fff; }
 .spots button.danger { color: var(--bad-text); background: transparent; }
 .spots button.danger[data-asking] { background: var(--bad-wash); border-color: var(--bad-edge); }
 .spotshead { display: flex; align-items: center; gap: 8px; }
@@ -1461,13 +1468,15 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: var(--mine
   color: var(--warn-text); background: var(--warn-wash); border: 1px solid var(--warn-edge);
   border-radius: 4px; padding: 0 4px;
 }
+.spots .about { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.spots .about p { margin: 0 0 6px; }
 .spotlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .spotlist li { display: flex; gap: 4px; align-items: stretch; }
 .spotlist li > button:first-child {
   flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
   text-align: left; background: transparent;
 }
-.spotlist li > button:first-child[data-active] { border-color: var(--mine); background: var(--panel-2); }
+.spotlist li > button:first-child[data-active] { border-color: var(--tone); background: var(--panel); }
 .spotlist .title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spots .sub { font-size: 11px; color: var(--muted); }
 .spotlist select.move {

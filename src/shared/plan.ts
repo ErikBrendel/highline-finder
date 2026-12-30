@@ -199,7 +199,16 @@ export function planLine(
   if (!tolerateGaps && profile.some((s) => Number.isNaN(s.ground))) return null
 
   const stored = packProfile(profile, p)
-  const crossings = scene.roads?.crossings(a, b, p, { ground, surface }) ?? []
+  const noFall = noFallZones(stored, length, h.hA, h.hB, sagRatio, p)
+  // A footpath beside an anchor is walked round or taped off. Its clearance is no more than what open ground asks for.
+  const besideAnchors = [
+    { from: 0, to: p.anchorZone },
+    { from: length - p.anchorZone, to: length },
+    ...noFall.filter((z) => z.from === 0 || z.to > length - 0.5),
+  ]
+  const crossings = (scene.roads?.crossings(a, b, p, { ground, surface }) ?? []).filter(
+    (x) => x.tier !== 'path' || !besideAnchors.some((z) => x.d >= z.from && x.d <= z.to),
+  )
   // Null means not one station along the span was measured, which for a tolerant caller is a line
   // whose figures are unknown rather than a line that does not exist. NaN says unknown where zero
   // would say measured-and-fine, and the charges are zero because nothing seen is nothing to charge.
@@ -214,7 +223,6 @@ export function planLine(
   const m =
     canopyKnown ? raw : { ...raw, canopyClearanceMin: NaN, canopyBlockedFraction: NaN }
 
-  const noFall = noFallZones(stored, length, h.hA, h.hB, sagRatio, p)
   const r2 = (v: number) => Math.round(v * 100) / 100
   const { score, parts } = scoreOf(length, h.offLevel, m, p)
   // The one failure no anchor move can undo, so it is charged here rather than inside scoreOf: it

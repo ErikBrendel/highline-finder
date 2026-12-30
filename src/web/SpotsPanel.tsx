@@ -1,27 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { spanGeometry, type LatLon, type LineSpec } from './planPoints.js'
 import {
-  defaultLineName, lineTitle, linesInOrder, nearbySpots, spotsInOrder, parseExport, spotHash, spotTitle, type ExportFile, type Spot,
+  defaultLineName, lineTitle, nearbySpots, spotsInOrder, parseExport, spotHash, spotTitle, type ExportFile, type Spot,
 } from './spots.js'
 import { ShareButton } from './ShareButton.js'
+import { LineList, PanelHead, SpotRow, centreOf, km, spotSize, type Lit } from './spotLists.js'
 import type { Imported, MoveTarget, Spots } from './useSpots.js'
 import { failureText } from './report.js'
 import { useRemembered } from './remembered.js'
-
-export interface Lit {
-  spot: string
-  line: number | null
-}
-
-const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`)
-
-const centreOf = (s: Spot): LatLon => {
-  const ends = s.lines.flatMap((l) => [l.a, l.b])
-  return {
-    lat: ends.reduce((sum, p) => sum + p.lat, 0) / ends.length,
-    lon: ends.reduce((sum, p) => sum + p.lon, 0) / ends.length,
-  }
-}
 
 /** Enter keeps, Shift+Enter starts a new line of notes. */
 const enterTo = (done: () => void) => (e: KeyboardEvent) => {
@@ -257,7 +243,8 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
     if (!secrets.shown) setPane((p) => (p === 'password' || p === 'export' ? null : p))
   }, [secrets.shown])
   const file = useRef<HTMLInputElement>(null)
-  const { lib, spot, open, holding } = spots
+  const { lib, open, holding } = spots
+  const spot = open.kind === 'public' ? null : spots.spot
   const spotKey = spot?.id ?? null
   useEffect(() => setBrowsing(false), [spotKey])
   useEffect(() => () => onLit(null), [onLit])
@@ -289,12 +276,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
   }
 
   const head = (title: string, back?: () => void, tag?: string) => (
-    <div className="spotshead">
-      {back && <button className="back" onClick={back} disabled={holding} aria-label="All spots">&larr;</button>}
-      <strong>{title}</strong>
-      {tag && <span className="unsaved">{tag}</span>}
-      <button className="close" onClick={onClose} aria-label="Close">&times;</button>
-    </div>
+    <PanelHead title={title} back={back && { go: back, disabled: holding }} tag={tag} onClose={onClose} />
   )
 
   if (saving && line.a && line.b && (open.kind === 'draft' || open.kind === 'found')) {
@@ -308,30 +290,13 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
 
   if (!spot || browsing) {
     const row = (key: string, title: string, sub: ReactNode, active: boolean, onOpen: () => void, lit: Lit, secret = false) => (
-      <li key={key}>
-        <button
-          data-active={active || undefined}
-          data-secret={secret || undefined}
-          onClick={() => {
-            // Opening swaps this list for the spot's own, so the row is gone before the mouse leaves it.
-            onLit(null)
-            if (active) spots.leaveSpot()
-            else onOpen()
-          }}
-          title={active ? 'Click again to close' : undefined}
-          onMouseEnter={() => onLit(lit)}
-          onMouseLeave={() => onLit(null)}
-        >
-          <span className="title">{title}</span>
-          <span className="sub">{sub}</span>
-        </button>
-      </li>
+      <SpotRow key={key} {...{ title, sub, active, secret, lit, onLit, onOpen }} onLeave={spots.leaveSpot} />
     )
     return (
       <aside className="spots">
         {head('My lines')}
         <ul className="spotlist">
-          {spots.shared && row('shared', spotTitle(spots.shared), <><span className="unsaved">shared</span> · {spots.shared.lines.length} lines</>,
+          {spots.shared && row('shared', spotTitle(spots.shared), <><span className="unsaved">shared</span> · {spotSize(spots.shared)}</>,
             open.kind === 'shared', () => { spots.openShared(null); setBrowsing(false); onFocus(spots.shared!) }, { spot: 'shared', line: null })}
           {lib.draft && row('draft', lineTitle(lib.draft), <span className="draft">draft</span>,
             open.kind === 'draft', spots.openDraft, { spot: 'draft', line: null })}
@@ -340,7 +305,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
             spotTitle(s),
             <>
               {s.secret && <><SecretTag /> · </>}
-              {s.lines.length > 1 ? `${s.lines.length} lines` : `${Math.round(spanGeometry(s.lines[0]!.a, s.lines[0]!.b).length)} m`}
+              {spotSize(s)}
               {metres !== null && ` · ${km(metres)} away`}
             </>,
             s.id === spot?.id,
@@ -454,25 +419,22 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
           <Grow value={spot.name} onChange={(v) => spots.renameSpot(spot.id, v)} placeholder="Name of this spot" />
         </label>
       )}
-      <ul className="spotlist lines">
-        {linesInOrder(spot.lines).map(({ line: l, index: i, metres }) => (
-          <li key={l.id}>
-            <button
-              data-active={i === at || undefined}
-              disabled={holding && i !== at}
-              onClick={() => (i === at ? spots.close() : isShared ? spots.openShared(i) : spots.openLine(spot.id, i))}
-              title={i === at ? 'Click again to close this line' : undefined}
-              onMouseEnter={() => onLit({ spot: isShared ? 'shared' : spot.id, line: i })}
-              onMouseLeave={() => onLit(null)}
-            >
-              <span className="title">{lineTitle(l)}</span>
-              <span className="sub">{Math.round(metres)} m</span>
-            </button>
-            {!isShared && !holding && <MoveTo spots={spots} from={spot} index={i} />}
-            {!isShared && !holding && <Confirm label="&times;" sure="delete" onConfirm={() => spots.removeLine(spot.id, i)} />}
-          </li>
-        ))}
-      </ul>
+      <LineList
+        lines={spot.lines}
+        at={at}
+        holding={holding}
+        litAs={isShared ? 'shared' : spot.id}
+        onLit={onLit}
+        onOpen={(i) => (isShared ? spots.openShared(i) : spots.openLine(spot.id, i))}
+        onClose={spots.close}
+      >
+        {(i) => !isShared && !holding && (
+          <>
+            <MoveTo spots={spots} from={spot} index={i} />
+            <Confirm label="&times;" sure="delete" onConfirm={() => spots.removeLine(spot.id, i)} />
+          </>
+        )}
+      </LineList>
       {!isShared && (
         <label className="check" title={secrets.shown ? undefined : 'Show secret spots first, from the top bar'}>
           <input
@@ -496,7 +458,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
       )}
       {isShared ? (
         <div className="row">
-          <button className="primary" onClick={spots.saveShared}>Save spot</button>
+          <button className="primary" onClick={spots.saveCopy}>Save spot</button>
           <button onClick={spots.dismissShared}>Dismiss</button>
         </div>
       ) : (
