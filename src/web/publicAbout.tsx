@@ -81,4 +81,25 @@ export const PUBLIC_ABOUT: Record<string, ReactNode> = {
       </p>
     </>
   ),
+  'Bergfest Brandenburg, Juli 2026': (
+    <>
+      <p>
+        Zwei Lines mit rund 100 m vom Turm der Friedenswarte zum Weinberg auf dem Marienberg, aufgebaut zum
+        Bergfest 2025 und 2026. „Links“ und „rechts“ gelten vom Turm aus gesehen.
+      </p>
+      <p>
+        Am Turm hängen sie zwischen dem zweiten und dritten Ring von oben. Unter dem Weinberg liegt ein
+        Trinkwasserspeicher, deshalb laufen die Anker je 70 m weiter bis zu zwei Bäumen am Fuß des Hügels.
+      </p>
+      <p>
+        Nach veröffentlichten Fotos platziert. Die Enden können einige Meter danebenliegen, die Höhe am Turm
+        und die A-Frames sind geschätzt.
+      </p>
+      <p>
+        <Source href="https://slacklineverein-berlin.org/2026/07/03/bergfest-2026-wieder-hoch-hinaus-auf-dem-marienberg/">Slackline Berlin</Source>
+        {' · '}
+        <Source href="https://www.stadt-brandenburg.de/presse/grosses-lob-fuer-3-bergfest">Stadt Brandenburg</Source>
+      </p>
+    </>
+  ),
 }

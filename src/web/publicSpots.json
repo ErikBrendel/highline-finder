@@ -640,6 +640,48 @@
       ],
       "edited": 0,
       "secret": false
+    },
+    {
+      "id": "ce19eb709fc3",
+      "name": "Bergfest Brandenburg, Juli 2026",
+      "lines": [
+        {
+          "id": "6fb31aa469cb",
+          "name": "Rechte Line",
+          "a": {
+            "lat": 52.4150726,
+            "lon": 12.5487379
+          },
+          "b": {
+            "lat": 52.4157457,
+            "lon": 12.5478076
+          },
+          "rig": {
+            "a": 21,
+            "b": 2.7
+          },
+          "sag": null
+        },
+        {
+          "id": "7007279efffb",
+          "name": "Linke Line",
+          "a": {
+            "lat": 52.4150466,
+            "lon": 12.5486879
+          },
+          "b": {
+            "lat": 52.415726,
+            "lon": 12.5477679
+          },
+          "rig": {
+            "a": 21,
+            "b": 2.7
+          },
+          "sag": null
+        }
+      ],
+      "edited": 0,
+      "secret": false
     }
   ]
 }

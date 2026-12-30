@@ -82,7 +82,9 @@ async function main(): Promise<void> {
   const waterRelations: { outer: number[]; inner: number[] }[] = []
   const memberOf = new Set<number>()
   readWaysAndRelations(PBF, () => {}, (rel) => {
-    if (!waterKind(rel.tags)) return
+    // Not 'waterway': such a relation lists a river's centre lines, and where two arms meet again
+    // they close into a ring round whatever lies between, which can be a whole town.
+    if (waterKind(rel.tags) !== 'water') return
     const ways = rel.members.filter((m) => m.type === MEMBER_WAY)
     const outer = ways.filter((m) => m.role !== 'inner')
     if (!outer.length) return

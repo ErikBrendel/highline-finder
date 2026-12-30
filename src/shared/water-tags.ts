@@ -8,6 +8,8 @@ import type { OsmKind } from './osmBlocks.js'
  * place and dry land in another.
  */
 export function waterKind(tags: Record<string, string>): OsmKind | null {
+  // A drinking water tank under a hill is ground to stand on.
+  if (tags.location === 'underground' || tags.covered === 'yes') return null
   if (tags.natural === 'water') return 'water'
   if (tags.waterway === 'riverbank') return 'water'
   if (tags.landuse === 'reservoir' || tags.landuse === 'basin') return 'water'
