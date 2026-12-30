@@ -79,10 +79,22 @@ any of this:
 - **Share anchors between neighbouring squares.** About 23 % are scanned twice.
 - **Check the found lines**: the best ones against real surface models, and against highlines known to exist. On rock the score hardly tells good from
   very good.
+- **Newer terrain in open pits.** Mapterhorn can hold an older survey than the state's own service: at one sand pit in
+  Brandenburg 38 % of the cells were more than 1 m off, so lines are found across ground that has since moved.
+  Mapterhorn stays the only source, because one consistent terrain matters more. Marking or skipping active
+  pits would be the way out.
+- **Gaps in the canopy map.** A strip up to 1.5 km wide along 13.96° E, on and off from 51.4° to 53.9° N, has no
+  trees. The search patches it with ESA WorldCover and the surface model. Reported to Meta's Data for Good in
+  December 2026; once it is fixed there, the patch can go.
 - **Search in the browser**, for any area. The algorithms are platform-independent. Missing: running them
   off the main thread, and deciding how much to fetch.
 
 ## Hosting
 
+- **The proxy's daily limit.** Cloudflare's free plan allows 100,000 requests a day, for all visitors together; past
+  that, found lines, roads and water stop loading until the next day. The pipeline no longer uses the proxy.
+  If visitors alone come close: longer browser caching first, then the paid plan.
+- **A privacy note.** The proxy has request logging switched on (`proxy/wrangler.toml`), and nothing tells visitors.
+  Say so in the guide, or switch it off.
 - **Cache headers.** GitHub Pages allows ten minutes for everything. Cloudflare could keep hashed assets
   forever, but that alone is not worth a move.
