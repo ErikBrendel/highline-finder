@@ -800,6 +800,149 @@
       ],
       "edited": 0,
       "secret": false
+    },
+    {
+      "id": "583bb63d5a62",
+      "name": "Berlin, Westhafen 2023 und 2026",
+      "lines": [
+        {
+          "id": "20e2cd2b93e2",
+          "name": "Hauptgebäude – Getreidespeicher",
+          "a": {
+            "lat": 52.5367417,
+            "lon": 13.3403231
+          },
+          "b": {
+            "lat": 52.5368945,
+            "lon": 13.3358576
+          },
+          "rig": {
+            "a": 6.2,
+            "b": 0
+          },
+          "sag": null
+        }
+      ],
+      "edited": 0,
+      "secret": false
+    },
+    {
+      "id": "4a2d755fbbf8",
+      "name": "Berlin, Jahn-Sportpark, September 2024",
+      "lines": [
+        {
+          "id": "bc9eb7868eb2",
+          "name": "Wings of Desire",
+          "a": {
+            "lat": 52.5435122,
+            "lon": 13.4039913
+          },
+          "b": {
+            "lat": 52.5426046,
+            "lon": 13.4067919
+          },
+          "rig": {
+            "a": 40,
+            "b": 40.4
+          },
+          "sag": null
+        },
+        {
+          "id": "a3ecc842ec82",
+          "name": "OKIN",
+          "a": {
+            "lat": 52.5435122,
+            "lon": 13.4039913
+          },
+          "b": {
+            "lat": 52.5421912,
+            "lon": 13.4046694
+          },
+          "rig": {
+            "a": 40,
+            "b": 40.4
+          },
+          "sag": null
+        }
+      ],
+      "edited": 0,
+      "secret": false
+    },
+    {
+      "id": "b52a13648544",
+      "name": "Berlin, Teufelsberg",
+      "lines": [
+        {
+          "id": "74ad6ec2b126",
+          "name": "Line 1",
+          "a": {
+            "lat": 52.4980126,
+            "lon": 13.2410483
+          },
+          "b": {
+            "lat": 52.4977916,
+            "lon": 13.2411102
+          },
+          "rig": {
+            "a": 13.4,
+            "b": 1
+          },
+          "sag": null
+        },
+        {
+          "id": "038831006040",
+          "name": "Line 2",
+          "a": {
+            "lat": 52.4979839,
+            "lon": 13.2409821
+          },
+          "b": {
+            "lat": 52.4977817,
+            "lon": 13.2410631
+          },
+          "rig": {
+            "a": 13.6,
+            "b": 1
+          },
+          "sag": null
+        },
+        {
+          "id": "122cb62b62e5",
+          "name": "Line 3",
+          "a": {
+            "lat": 52.4979578,
+            "lon": 13.2409173
+          },
+          "b": {
+            "lat": 52.4977718,
+            "lon": 13.2410145
+          },
+          "rig": {
+            "a": 13.6,
+            "b": 1
+          },
+          "sag": null
+        },
+        {
+          "id": "330f24c96a84",
+          "name": "Line 4",
+          "a": {
+            "lat": 52.4979309,
+            "lon": 13.240854
+          },
+          "b": {
+            "lat": 52.497761,
+            "lon": 13.2409659
+          },
+          "rig": {
+            "a": 13.5,
+            "b": 1
+          },
+          "sag": null
+        }
+      ],
+      "edited": 0,
+      "secret": false
     }
   ]
 }

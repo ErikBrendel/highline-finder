@@ -263,4 +263,87 @@ export const publicAbout = (): Record<string, ReactNode> => ({
       </p>
     </>
   ),
+  'Berlin, Westhafen 2023 und 2026': (
+    <>
+      {t(
+        <>
+          <p>
+            300 m long and about 40 m high over the port, from the tower of the main building to the tower of the granary: on 03.09.2023 for the port’s 100th birthday and again in September 2026.
+          </p>
+          <p>
+            Placed from published photos and the surface model. The ends may be a few metres off.
+          </p>
+        </>,
+        <>
+          <p>
+            300 m lang und rund 40 m hoch über dem Hafen, vom Turm des Hauptgebäudes zum Turm des Getreidespeichers: am 03.09.2023 zum 100. Geburtstag des Westhafens und wieder im September 2026.
+          </p>
+          <p>
+            Nach veröffentlichten Fotos und dem Oberflächenmodell platziert, die Enden können einige Meter danebenliegen.
+          </p>
+        </>,
+      )}
+      <p>
+        <Source href="https://slacklineverein-berlin.org/2023/09/09/300-meter-lange-highline-zum-100-geburtstag-des-westhafens/">Slacklineverein Berlin 2023</Source>
+        {' · '}
+        <Source href="https://slacklineverein-berlin.org/2026/09/19/behala-westhafen-back-on-the-longest-line-in-berlin/">Slacklineverein Berlin 2026</Source>
+      </p>
+    </>
+  ),
+  'Berlin, Jahn-Sportpark, September 2024': (
+    <>
+      {t(
+        <>
+          <p>
+            Two lines between the floodlight masts of the stadium, on 28 and 29.09.2024: “Wings of Desire” (210 m) and “OKIN” (150 m), both 40 to 50 m above the stadium floor.
+          </p>
+          <p>
+            The two eastern masts were blown up in February 2026, so “Wings of Desire” can no longer be rigged there. None of the masts is in the elevation data: the ends seem to hang in the air. They are placed at the mast heads from older aerial photos, at a height estimated from the published one.
+          </p>
+        </>,
+        <>
+          <p>
+            Zwei Lines zwischen den Flutlichtmasten des Stadions, am 28. und 29.09.2024: „Wings of Desire“ (210 m) und „OKIN“ (150 m), beide 40 bis 50 m über dem Stadionboden.
+          </p>
+          <p>
+            Die beiden östlichen Masten wurden im Februar 2026 gesprengt, „Wings of Desire“ lässt sich dort also nicht mehr aufbauen. Keiner der Masten ist in den Höhendaten: Die Enden scheinen in der Luft zu hängen. Sie sind nach älteren Luftbildern an die Mastköpfe gesetzt, die Höhe ist aus der veröffentlichten Angabe geschätzt.
+          </p>
+        </>,
+      )}
+      <p>
+        <Source href="https://slacklineverein-berlin.org/2024/09/30/der-himmel-ueber-berlin/">Slacklineverein Berlin</Source>
+        {' · '}
+        <Source href="https://www.berliner-zeitung.de/article/sprengung-flutlichtmasten-im-jahn-sportpark-mit-verspaetung-abgerisseng-10018720">{t('Berliner Zeitung on the masts', 'Berliner Zeitung zu den Masten')}</Source>
+      </p>
+    </>
+  ),
+  'Berlin, Teufelsberg': (
+    <>
+      {t(
+        <>
+          <p>
+            Short lines of about 25 m, some 15 m high, between two buildings of the former listening station: from frames on the flat roof to the steel columns below the radomes. The club has rigged up to four at a time here, among others at Halloween 2024 and at Easter 2026.
+          </p>
+          <p>
+            Roof edge and columns are measured. Which column belonged to which frame is a guess from the photos, and it differed from time to time.
+          </p>
+        </>,
+        <>
+          <p>
+            Kurze Lines von etwa 25 m, rund 15 m hoch, zwischen zwei Gebäuden der ehemaligen Abhörstation: von Frames auf dem Flachdach zu den Stahlstützen unter den Radomen. Der Verein hat hier bis zu vier gleichzeitig aufgebaut, unter anderem an Halloween 2024 und Ostern 2026.
+          </p>
+          <p>
+            Dachkante und Stützen sind gemessen. Welche Stütze zu welchem Frame gehörte, ist nach den Fotos geschätzt und war nicht jedes Mal gleich.
+          </p>
+        </>,
+      )}
+      <p>
+        <Source href="https://slacklineverein-berlin.org/2022/06/16/helloween-2022/">Slacklineverein Berlin 2022</Source>
+        {' · '}
+        <Source href="https://slacklineverein-berlin.org/2024/11/10/halloween-highline-party-2024/">Halloween 2024</Source>
+        {' · '}
+        <Source href="https://slacklineverein-berlin.org/2026/04/03/slack-bounce-connect-easter-vibes-at-teufelsberg/">{t('Easter 2026', 'Ostern 2026')}</Source>
+      </p>
+    </>
+  ),
 })
