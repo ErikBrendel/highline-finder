@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { CloseButton } from './buttons.js'
 import { DEV_MODE, setDevMode } from './devMode.js'
 import { fixed, setLang, t, useLang, type Lang } from './i18n.js'
 import { cacheStats, clearTileCache } from './tileCache.js'
@@ -214,9 +215,7 @@ export function Guide({
               </button>
             ))}
           </div>
-          <button className="close" onClick={leave}>
-            {t('close', 'schließen')}
-          </button>
+          <CloseButton onClick={leave} />
         </div>
         <div className="body">
           <About onImport={() => { onOpenMine(); leave() }} />

@@ -1,4 +1,5 @@
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
+import { CloseButton } from './buttons.js'
 import { t } from './i18n.js'
 import { failureText, onFailure, type Failure } from './report.js'
 
@@ -170,7 +171,7 @@ function ErrorReport({ caught, onDismiss }: { caught: Caught; onDismiss: (() => 
           : t('blocked — select it instead', 'blockiert – bitte von Hand markieren')}
         </button>
         {onDismiss ? (
-          <button onClick={onDismiss}>{t('dismiss', 'schließen')}</button>
+          <CloseButton onClick={onDismiss} />
         ) : (
           <button onClick={() => location.reload()}>{t('reload', 'neu laden')}</button>
         )}

@@ -10,7 +10,7 @@ import type { Spots } from './useSpots.js'
 /** The public spots, and the lines of the open one: to look at, or to keep a copy of. */
 export function PublicPanel({ spots, fullView, centre, onLit, onFocus, onBack, onClose }: {
   spots: Spots
-  /** The button that shows the open spot in 3D. */
+  /** The button that shows the open line or spot in 3D. */
   fullView: ReactNode
   /** Where the map is looking, to tell how far each spot is. */
   centre: LatLon | null
@@ -64,7 +64,6 @@ export function PublicPanel({ spots, fullView, centre, onLit, onFocus, onBack, o
       <div className="row">
         <button className="primary" onClick={spots.saveCopy} title={t('Keep these lines among your own, where you can change them', 'Diese Lines zu deinen eigenen legen, wo du sie ändern kannst')}>{t('Save a copy', 'Kopie speichern')}</button>
         {fullView}
-        <button onClick={spots.leaveSpot}>{t('Close spot', 'Spot schließen')}</button>
       </div>
     </aside>
   )

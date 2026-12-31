@@ -238,7 +238,7 @@ const linkTo = (s: Spot) => `${location.origin}${location.pathname}#${spotHash(s
 
 export function SpotsPanel({ spots, fullView, line, lineUrl, centre, saving, onSaving, onLit, onFocus, onBack, onClose }: {
   spots: Spots
-  /** The button that shows the open spot in 3D. */
+  /** The button that shows the open line or spot in 3D. */
   fullView: ReactNode
   /** A link to the open line, which the address bar does not carry while it is a secret one. */
   lineUrl: () => string
@@ -514,7 +514,6 @@ export function SpotsPanel({ spots, fullView, line, lineUrl, centre, saving, onS
           </div>
           <div className="row">
             {fullView}
-            <button onClick={spots.leaveSpot} disabled={holding} title={t('Leave this spot; it stays saved', 'Diesen Spot verlassen; er bleibt gespeichert')}>{t('Close spot', 'Spot schließen')}</button>
             <Confirm label={t('Delete spot', 'Spot löschen')} sure={t('delete for good', 'endgültig löschen')} onConfirm={() => spots.removeSpot(spot.id)} />
           </div>
         </>

@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
+import { CloseButton, FullViewButton } from './buttons.js'
 import { DEV_MODE } from './devMode.js'
 import type { Candidate, Params, ProfileSample } from '../shared/types.js'
 import { DASH, lineFacts } from './facts.js'
@@ -623,28 +624,22 @@ export function Details({
         <span className="headbtns">
           {keep}
           {!full && (
-            <button
-              className="close"
+            <FullViewButton
               onClick={() => onFull(true)}
               title={t(
                 'Fill the window: the profile at full width, and the site in three dimensions',
                 'Ganzes Fenster: das Profil in voller Breite und das Gelände in 3D',
               )}
-            >
-              {t('full view', 'Vollbild')}
-            </button>
+            />
           )}
           {/* One way out, and it undoes one step: from the full view back to the card, and from the
               card back to the map. Two buttons side by side both saying close-ish is a choice
               nobody wants to have to read. */}
-          <button
-            className="close"
+          <CloseButton
             disabled={!full && holding}
             title={!full && holding ? t('Finish editing first', 'Erst das Bearbeiten beenden') : undefined}
             onClick={() => (full ? onFull(false) : onClose())}
-          >
-            {t('close', 'schließen')}
-          </button>
+          />
         </span>
       </div>
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   depths, HARNESS_ABOVE_M, LEASH_M, REFERENCE_WALKER_KG, REFERENCE_WEBBING, referencePretension, WEBBINGS, type Rig,
 } from './rig.js'
+import { CloseButton } from './buttons.js'
 import { decimal, fixed, t } from './i18n.js'
 import { Slider } from './Slider.js'
 
@@ -107,7 +108,7 @@ function RigCalculator({ pct, lengthM, onPlan, onClose }: {
       <div className="guide rigcalc" role="dialog" aria-modal="true" aria-label={t('Rig calculator', 'Rigg-Rechner')} onClick={(e) => e.stopPropagation()}>
         <div className="head">
           <strong>{t('Rig calculator', 'Rigg-Rechner')}</strong>
-          <button className="close" onClick={onClose}>{t('close', 'schließen')}</button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="body">
           {t(

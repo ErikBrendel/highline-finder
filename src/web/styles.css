@@ -487,7 +487,7 @@ header[data-measuring] .spacer { flex: none; }
 .guide .languages button[aria-pressed='true'] { border-color: var(--accent); color: var(--text); cursor: default; }
 .guide .close {
   margin-left: auto; background: transparent; border: 1px solid var(--border);
-  color: var(--muted); border-radius: 5px; cursor: pointer; padding: 2px 8px; font-size: 11px;
+  color: var(--muted); border-radius: 5px; cursor: pointer; padding: 1px 7px; font-size: 16px; line-height: 1.2;
 }
 .guide .languages + .close { margin-left: 0; }
 .guide .close:hover { color: var(--text); }
@@ -742,12 +742,16 @@ header[data-measuring] .spacer { flex: none; }
 .details .head strong { font-size: 13px; flex: none; white-space: nowrap; }
 .details .head .sub { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .details .headbtns { margin-left: auto; display: flex; gap: 6px; flex: none; }
-.details .close {
+.fullview svg { vertical-align: -1.5px; margin-right: 5px; }
+.details .close,
+.details .fullview {
   background: transparent; border: 1px solid var(--border);
   color: var(--muted); border-radius: 5px; cursor: pointer; padding: 2px 8px; font-size: 11px;
   white-space: nowrap;
 }
-.details .close:hover { color: var(--text); border-color: var(--accent); }
+.details .close { padding: 0 7px; font-size: 16px; line-height: 1.2; }
+.details .close:hover,
+.details .fullview:hover { color: var(--text); border-color: var(--accent); }
 
 /*
  * One line, in place of the map.

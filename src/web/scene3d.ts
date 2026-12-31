@@ -285,7 +285,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   scene.background = new Color('#dfe6ee')
   // Fades the square edge of the patch into the background, so what is drawn ends because the world
   // got far away rather than because the data stopped in a straight line.
-  scene.fog = new Fog('#dfe6ee', input.radius * 1.6, input.radius * 3.4)
+  scene.fog = new Fog('#dfe6ee', input.radius * 2.1, input.radius * 4.6)
 
   /**
    * The ground, built whole every time rather than attribute by attribute.

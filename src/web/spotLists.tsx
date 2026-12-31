@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { CloseButton } from './buttons.js'
 import { fixed, t } from './i18n.js'
 import { spanGeometry, type LatLon } from './planPoints.js'
 import { lineTitle, linesInOrder, type Spot, type SpotLine } from './spots.js'
@@ -38,7 +39,7 @@ export const PanelHead = ({ title, back, tag, onClose }: {
     {back && <button className="back" onClick={back.go} disabled={back.disabled} aria-label={t('All spots', 'Alle Spots')}>&larr;</button>}
     <strong>{title}</strong>
     {tag && <span className="unsaved">{tag}</span>}
-    <button className="close" onClick={onClose ?? undefined} disabled={!onClose} aria-label={t('Close', 'Schließen')}>&times;</button>
+    <CloseButton onClick={() => onClose?.()} disabled={!onClose} />
   </div>
 )
 

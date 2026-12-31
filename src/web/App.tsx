@@ -3,6 +3,7 @@ import type { Pos } from '../shared/grid.js'
 import type { Params } from '../shared/types.js'
 import { VIEWER_PROFILE, measuredHalfWidth, unpackProfile } from '../shared/profile.js'
 import { DEFAULT_PARAMS as params } from '../pipeline/params.js'
+import { FullViewButton } from './buttons.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
@@ -687,17 +688,17 @@ export function App() {
     commit({ a: which === 'a' ? at : null, b: which === 'b' ? at : null, sag: startSag(minSag) })
   }
 
-  /** The way into the full view of a spot; with a line open, that line's card has it. */
-  const spotFullView = !open && !whole && spotLines.length > 0 && (
-    <button
+  /** The sidebar's way into the full view: of the open line, or with none of the whole spot. */
+  const fullView = !full && (open || spotLines.length > 0) && (
+    <FullViewButton
       onClick={() => {
         setFull(true)
         setTucked(true)
       }}
-      title={t('Fill the window: all lines of this spot in three dimensions', 'Ganzes Fenster: alle Lines dieses Spots in 3D')}
-    >
-      {t('full view', 'Vollbild')}
-    </button>
+      title={open
+        ? t('Fill the window: this line in three dimensions', 'Ganzes Fenster: diese Line in 3D')
+        : t('Fill the window: all lines of this spot in three dimensions', 'Ganzes Fenster: alle Lines dieses Spots in 3D')}
+    />
   )
   const saveButton = (
     <button className="keep" onClick={() => setSaving(true)} title={t('Keep this line, on its own or with others nearby', 'Diese Line speichern, allein oder mit anderen in der Nähe')}>
@@ -1214,12 +1215,12 @@ export function App() {
 
       <div className="layout">
         {panel === 'public' && (
-          <PublicPanel spots={spots} fullView={spotFullView} centre={centre} onLit={setLit} onFocus={focusOn} onBack={backToList} onClose={closePanel} />
+          <PublicPanel spots={spots} fullView={fullView} centre={centre} onLit={setLit} onFocus={focusOn} onBack={backToList} onClose={closePanel} />
         )}
         {panel === 'mine' && (
           <SpotsPanel
             spots={spots}
-            fullView={spotFullView}
+            fullView={fullView}
             line={line}
             lineUrl={lineUrl}
             centre={centre}
