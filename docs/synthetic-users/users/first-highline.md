@@ -49,7 +49,7 @@ here is the tool handing them lines they cannot rig.
 - **Device:** Pixel 7
 - **Wants:** "Hide everything I cannot physically rig."
 - **Done when:** they have set an upper length bound and are looking only at lines that fit the
-  gear. Many found lines are that short, so there is plenty to find.
+  gear. Many potential lines are that short, so there is plenty to find.
 - **Gives up when:** the upper bound cannot be found. Length is one track with two handles, and
   whether the second handle is grabbable with a thumb is the thing to watch.
 - **Without the tool:** a rule of thumb, and disappointment on arrival.

@@ -9,13 +9,13 @@ a program in public elevation data, and a planner that measures any span between
 - `npm run dev` → <http://localhost:5173/highline-finder/>. Developer mode is on there by default; set
   `localStorage['highline-finder.dev'] = '0'` to see what a visitor sees.
 - No accounts, nothing to install. Everything is in the URL or in the browser's local storage.
-- The found lines are published separately from the site and can change between runs. The version is in
+- The potential lines are published separately from the site and can change between runs. The version is in
   <https://highline-finder-proxy.erik-brendel.workers.dev/lines/index.json>.
 - A shared link to one line:
   `?at=51.876,14.565,51.884,14.575&a=51.8780907,14.5703238&b=51.8821804,14.5675244&rig=1.50,1.40&full=1`
 
 ## Main features (as a user sees them)
-- **Found lines:** about 890,000, computed and checked by nobody. Zoomed out they are heat, zoomed in single
+- **Potential lines:** about 890,000, computed and checked by nobody. Zoomed out they are heat, zoomed in single
   lines. A switch hides them; filters narrow them by score, length, exposure, canopy, offlevel, fall depth.
 - **Planning a line:** "Plan a line", then two taps on the map. Anchors can be dragged; "optimise" looks for
   something better nearby.

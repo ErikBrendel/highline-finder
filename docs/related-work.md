@@ -116,4 +116,4 @@ Surveyed October 2026: tools from other fields that solve part of the same probl
   (<https://data.slacklineinternational.org/publications/highline/backup-fall/>) knows how far you fall,
   but takes the ground as one flat number. It has no licence, so nothing may be copied from it.
 - **CalTopo** has the 1 m terrain for part of Germany, but no canopy heights. It accepts external map
-  sources, so found lines could be published into it.
+  sources, so potential lines could be published into it.

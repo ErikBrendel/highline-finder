@@ -31,7 +31,7 @@ const About = ({ onImport }: { onImport: () => void }) => (
     <div className="features">
       <Feature kind="explore" title="Explore lines" icon="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15">
         <p>
-          <b>Found lines</b> are computed from elevation data all over Germany. Nobody has checked
+          <b>Potential lines</b> are computed from elevation data all over Germany. Nobody has checked
           them, and many cannot be rigged.
         </p>
         <p><b>Public lines</b> were really rigged, at festivals for example.</p>

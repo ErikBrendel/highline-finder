@@ -37,7 +37,7 @@ behind its "?" derives it from webbing, pretension, walker and backup slack; see
 [`rig.ts`](../src/web/rig.ts).
 
 The dataset was searched at 5 %, and every line opens at that. It is the tight end of what people rig: the
-calculator gives lines under about 200 m more. A found line stores the largest sag it
+calculator gives lines under about 200 m more. A potential line stores the largest sag it
 still clears, so the slider filters all of them exactly. Going below 5 % would not add lines: those were
 never searched.
 
@@ -74,7 +74,7 @@ rules: [`roads.ts`](../src/shared/roads.ts).
 
 ## Reading the results
 
-**Terrain clearance is enforced, canopy is only scored.** In closed forest most found lines have a high
+**Terrain clearance is enforced, canopy is only scored.** In closed forest most potential lines have a high
 "canopy blocked" figure and cannot be walked as they are. Look at that before the score.
 
 **A planned line is never hidden.** If it does not work, the panel says why.

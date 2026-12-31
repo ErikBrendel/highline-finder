@@ -30,7 +30,7 @@ npm run build         # static bundle in dist/
 ```
 
 A push to `main` deploys the site to GitHub Pages, and the proxy in `proxy/` to Cloudflare when it
-changed. The found lines are published separately, so none of this needs the search pipeline.
+changed. The potential lines are published separately, so none of this needs the search pipeline.
 
 ## Documentation
 

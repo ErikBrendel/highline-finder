@@ -41,7 +41,7 @@ place where a tool can beat the status quo outright.
 - **Arrives:** the bare tool, on a laptop in the evening. `https://erikbrendel.github.io/highline-finder/`
 - **Device:** desktop
 - **Wants:** "I rig in a city. Is any of this about buildings, or is it all forest?"
-- **Done when:** they have understood that the found lines are natural ones only, and that a line from a
+- **Done when:** they have understood that the potential lines are natural ones only, and that a line from a
   roof can be planned by hand.
 - **Gives up when:** nothing says so and they conclude the tool is a forest tool.
 - **Without the tool:** Google Earth, which at least shows every city.

@@ -110,7 +110,7 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
     void Promise.allSettled(key.split(',').map(square)).then((results) => {
       if (stale) return
       const failure = results.find((r) => r.status === 'rejected')
-      if (failure) report('loading found lines around the view', failure.reason)
+      if (failure) report('loading potential lines around the view', failure.reason)
       setError(failure?.reason ?? null)
       setHeld({ key, lines: results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])) })
     })

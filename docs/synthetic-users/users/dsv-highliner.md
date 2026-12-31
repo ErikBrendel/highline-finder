@@ -6,7 +6,7 @@ any tool of this kind; the instinct that a spot is found by walking to it is str
 proposed by a computer starts out suspect. Curious about the project all the same.
 
 - **Why this persona:** the only one who asks "should I believe this?" before "should I go?", and the
-  only one who can hold the found lines against ground they know well, far from Brandenburg.
+  only one who can hold the potential lines against ground they know well, far from Brandenburg.
 - **Merged from:** interview with Erik Brendel, 2026-11-02
 - **Device:** a proper look on a laptop, later, rather than in the chat. Emulate as `desktop`.
 - **Tech comfort:** unknown — find out in the test.
@@ -14,7 +14,7 @@ proposed by a computer starts out suspect. Curious about the project all the sam
 
 ## Context
 Part of the wider DSV-level community Erik shares plans with, "concrete or wish-lines only". Lives on
-the edge of the Swabian Alb, where highlines are common and the found lines are dense.
+the edge of the Swabian Alb, where highlines are common and the potential lines are dense.
 
 ## How they do it today
 Years of rigging and a memory full of spots, plus the people who know them. It works. Said plainly
@@ -41,7 +41,7 @@ quo is fine is a real result here, not a gap.
 - **Arrives:** continuing from S1, panning the map towards their own part of Germany.
 - **Device:** desktop
 - **Wants:** "Is there anything here for me?"
-- **Done when:** they have looked at a few found lines on their own ground and can say whether these are
+- **Done when:** they have looked at a few potential lines on their own ground and can say whether these are
   worth anything to someone who knows the area — or conclude the tool is not for them, also an answer.
 - **Gives up when:** there are so many lines that none stands out, or the first ones they open are nonsense.
 - **Without the tool:** their existing spots and the people who know them.

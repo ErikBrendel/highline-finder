@@ -67,7 +67,7 @@ any of this:
   at each end and ranks by span. `maxSagRatio` then has to be bisected against measured zones, and the
   score's margin term needs a new definition.
 - **Search at the depth a line of that length really falls.** Search and planner both use 5 %; the rig calculator gives
-  about 8 % at 50 m and 3 % from 600 m, so found lines under about 200 m can fall short once planned for real.
+  about 8 % at 50 m and 3 % from 600 m, so potential lines under about 200 m can fall short once planned for real.
 - **A real sag model** in place of a fixed fraction of span. SEILAPLAN
   (<https://github.com/piMoll/SEILAPLAN>) has published, open maths for cable cranes.
 - **Attachment height from the terrain.** Every ground anchor gets 0 to 1.5 m. A clean edge needs nothing, a
@@ -87,7 +87,7 @@ any of this:
 
 - **Reuse the nearby roads** across a refinement's steps, instead of looking them up at each one.
 - **Share anchors between neighbouring squares.** About 23 % are scanned twice.
-- **Check the found lines**: the best ones against real surface models, and against highlines known to exist. On rock the score hardly tells good from
+- **Check the potential lines**: the best ones against real surface models, and against highlines known to exist. On rock the score hardly tells good from
   very good.
 - **Newer terrain in open pits.** Mapterhorn can hold an older survey than the state's own service: at one sand pit in
   Brandenburg 38 % of the cells were more than 1 m off, so lines are found across ground that has since moved.
@@ -102,7 +102,7 @@ any of this:
 ## Hosting
 
 - **The proxy's daily limit.** Cloudflare's free plan allows 100,000 requests a day, for all visitors together; past
-  that, found lines, roads and water stop loading until the next day. The pipeline no longer uses the proxy.
+  that, potential lines, roads and water stop loading until the next day. The pipeline no longer uses the proxy.
   If visitors alone come close: longer browser caching first, then the paid plan.
 - **Cache headers.** GitHub Pages allows ten minutes for everything. Cloudflare could keep hashed assets
   forever, but that alone is not worth a move.

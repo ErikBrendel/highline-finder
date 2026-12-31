@@ -706,7 +706,7 @@ export function App() {
   }, [foundIn3d, full, customUtm, land, visible])
   useEffect(() => {
     for (const p of foundNearby.flatMap((c) => [c.a, c.b])) {
-      ensureTerrain(p, p, 1).catch((e: unknown) => report('fetching elevation for the found lines near this one', e))
+      ensureTerrain(p, p, 1).catch((e: unknown) => report('fetching elevation for the potential lines near this one', e))
     }
   }, [foundNearby])
   /** Not measured, only hung over the ground: there can be two hundred of them. */
@@ -1176,7 +1176,7 @@ export function App() {
                 {/* Pointing at the count is the natural gesture when hunting for the lines it
                     counts, so it is also what swells them. Focus as well as hover, for a keyboard. */}
                 <Layer
-                  name="Found lines"
+                  name="Potential lines"
                   note={
                     !showFound ? ''
                     : zoom < LINES_FROM ? (
@@ -1205,6 +1205,7 @@ export function App() {
             </div>
           {showFound && showFilters && bounds && (
             <div className="filters">
+              <div className="note">Computed from elevation data, not checked on site.</div>
               <h2>
                 Rigging
                 {activeFilters.length > 0 && (
@@ -1218,8 +1219,8 @@ export function App() {
                 onChange={filterSag}
               />
               <div className="note">
-                Hides the found lines that would not clear the terrain at this depth, and draws the
-                others at it. Up to {bounds.sagFloor.toFixed(1)} % nothing is hidden: every found line clears that.
+                Hides the potential lines that would not clear the terrain at this depth, and draws the
+                others at it. Up to {bounds.sagFloor.toFixed(1)} % nothing is hidden: every potential line clears that.
               </div>
 
               {DEV_MODE && (
@@ -1285,7 +1286,7 @@ export function App() {
             </div>
           )}
           {nationwide.error !== null && (
-            <div className="togglenote">found lines: {failureText(nationwide.error)}</div>
+            <div className="togglenote">potential lines: {failureText(nationwide.error)}</div>
           )}
           {locateError && <div className="togglenote">{locateError}</div>}
 
@@ -1422,7 +1423,7 @@ export function App() {
                     <Layer name="Public lines" note={showPublic && `${publicNearby} more here`} on={showPublic} onToggle={togglePublic} data-public />
                   )}
                   <Layer
-                    name="Found lines"
+                    name="Potential lines"
                     note={foundIn3d && (nationwide.loading ? <Spinner label="loading" /> : `${foundNearby.length.toLocaleString()} here`)}
                     on={foundIn3d}
                     onToggle={atPublic ? setFoundByPublic : setShowFound}
