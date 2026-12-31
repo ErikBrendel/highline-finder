@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import type { Candidate, Params, ProfileSample, RoadTier } from '../shared/types.js'
 import { waivedAt, type Stretch } from '../shared/scoring.js'
 import { roadHeightAt } from '../shared/roads.js'
-import { COVER_BUILDING, type Cover, coverRuns } from './landcover.js'
+import { COVER_BUILDING, COVER_WATER, type Cover, coverRuns } from './landcover.js'
 import { emitHoverPoint } from './hoverMarker.js'
 import { fixed, t } from './i18n.js'
 import { toWgs84 } from '../shared/geo.js'
@@ -386,6 +386,7 @@ export function ProfileChart({
   }
 
   const hover = hoverIndex === null ? null : p[hoverIndex]!
+  const hoverWater = hoverIndex !== null && runs.some((r) => r.kind === COVER_WATER && r.from <= hoverIndex && hoverIndex <= r.to)
   /** Whether the station under the pointer was measured, or is bridged over a gap. */
   const hoverKnown = hoverIndex === null || measured[hoverIndex]!
 
@@ -666,7 +667,7 @@ export function ProfileChart({
               x={readoutFlipped ? hoverX - 140 : hoverX + 14} y={PAD.top + 15}
               fill="var(--text)" fontSize="11"
             >
-              {fixed(hover.line - hover.ground, 1)} m {t('above ground', 'über Boden')}
+              {fixed(hover.line - hover.ground, 1)} m {hoverWater ? t('above water', 'über Wasser') : t('above ground', 'über Boden')}
             </text>
           )}
           {hoverKnown && (
@@ -674,7 +675,7 @@ export function ProfileChart({
               x={readoutFlipped ? hoverX - 140 : hoverX + 14} y={PAD.top + 29}
               fill="var(--muted)" fontSize="11"
             >
-              {t('ground at', 'Boden auf')} {fixed(hover.ground, 1)} m
+              {hoverWater ? t('water at', 'Wasser auf') : t('ground at', 'Boden auf')} {fixed(hover.ground, 1)} m
             </text>
           )}
           {hoverKnown && hover.halfWidth > 0 && (
