@@ -599,6 +599,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companionKey, customUtm && Math.round(customUtm.a.e / 50), customUtm && Math.round(customUtm.a.n / 50), whole?.id])
   const publicNearby = nearbyLines.filter((c) => c.kind === 'public').length
+  const mineNearby = nearbyLines.filter((c) => c.kind === 'saved' || c.kind === 'draft').length
   const companionLines = useMemo(
     () => nearbyLines.filter((c) => shows(c.kind)),
     [nearbyLines, showMine, showPublic],
@@ -1539,14 +1540,8 @@ export function App() {
               lineSwitches={land && !land.rough && (
                 <>
                   {/* Not the open spot's own kind: hiding that closes the spot, and with it this view. */}
-                  {mineCount > 0 && spots.open.kind !== 'spot' && (
-                    <Layer
-                      name={t('My lines', 'Meine Lines')}
-                      note={showMine && `${nearbyLines.filter((c) => c.kind === 'saved' || c.kind === 'draft').length} ${moreHere()}`}
-                      on={showMine}
-                      onToggle={setShowMine}
-                      data-mine
-                    />
+                  {mineNearby > 0 && spots.open.kind !== 'spot' && (
+                    <Layer name={t('My lines', 'Meine Lines')} note={showMine && `${mineNearby} ${moreHere()}`} on={showMine} onToggle={setShowMine} data-mine />
                   )}
                   {publicNearby > 0 && !atPublic && (
                     <Layer name={t('Public lines', 'Öffentliche Lines')} note={showPublic && `${publicNearby} ${moreHere()}`} on={showPublic} onToggle={setShowPublic} data-public />
