@@ -75,8 +75,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     if (!this.state.caught) this.setState({ caught })
   }
 
-  private readonly onWindowError = (e: ErrorEvent) =>
+  private readonly onWindowError = (e: ErrorEvent) => {
+    // Nothing was thrown: a resize handler changed a size again, and the browser delivers that a frame later.
+    if (e.message.startsWith('ResizeObserver loop')) return
     this.show({ error: e.error ?? e.message, fatal: false })
+  }
 
   private readonly onRejection = (e: PromiseRejectionEvent) =>
     this.show({ error: e.reason, fatal: false })
