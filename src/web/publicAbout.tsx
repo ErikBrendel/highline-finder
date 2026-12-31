@@ -9,7 +9,7 @@ export const PUBLIC_ABOUT: Record<string, ReactNode> = {
   Meisterstein: (
     <>
       <p>Das jährliche Highline-Festival des Deutschen Slacklineverbands, in einem Steinbruch bei Winterberg.</p>
-      <p>Nach dem Riggingplan des Festivals platziert und ans Gelände angepasst. Die Enden können einige Meter danebenliegen.</p>
+      <p>Die Enden können einige Meter danebenliegen.</p>
       <p><Source href="https://deutscherslacklineverband.org/meistersteinfestival/">Festivalseite</Source></p>
     </>
   ),
