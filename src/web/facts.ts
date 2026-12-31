@@ -2,6 +2,7 @@ import { requiredOver } from '../shared/roads.js'
 import type { PlannedLine } from '../shared/plan.js'
 import type { Stretch } from '../shared/scoring.js'
 import type { Params, RoadTier } from '../shared/types.js'
+import { decimal, fixed, t } from './i18n.js'
 import { COVER_BUILDING, COVER_WATER, type Cover } from './landcover.js'
 
 export const DASH = '—'
@@ -22,29 +23,29 @@ const TREES_BAD = 0.3
 const STEEP_BAD = 0.06
 
 const ROAD_NAMES: Record<RoadTier, string> = {
-  path: 'path',
-  cycle: 'cycle path',
-  street: 'street',
-  road: 'road',
-  highway: 'major road or railway',
+  path: t('a path', 'einem Weg'),
+  cycle: t('a cycle path', 'einem Radweg'),
+  street: t('a street', 'einer Nebenstraße'),
+  road: t('a road', 'einer Straße'),
+  highway: t('a major road or railway', 'einer Hauptstraße oder Bahnstrecke'),
 }
 
 /** Rounded down, so that what is just under a limit never reads as the limit itself. */
-const down = (v: number) => (Math.floor(v * 10) / 10).toFixed(1)
+const down = (v: number) => fixed(Math.floor(v * 10) / 10, 1)
 /** NaN is a figure nobody measured, which must not read as one that came out well. */
 const metres = (v: number, format = down) => (Number.isFinite(v) ? `${format(v)} m` : DASH)
-const oneDecimal = (v: number) => v.toFixed(1)
+const oneDecimal = (v: number) => fixed(v, 1)
 /** To the whole metre or per cent, but never down to a zero that says "none". */
 const some = (v: number) => Math.max(1, Math.round(v)).toFixed(0)
 
 function noFallText(zones: Stretch[], length: number): string {
-  if (zones.length === 0) return 'nowhere on this line'
+  if (zones.length === 0) return t('nowhere on this line', 'nirgends auf dieser Line')
   return zones
     .map((z) => {
       const atA = z.from < 0.5
       const atB = z.to > length - 0.5
-      if (atA && atB) return 'the whole line'
-      const where = atA ? 'at A' : atB ? 'at B' : `from ${z.from.toFixed(0)} m`
+      if (atA && atB) return t('the whole line', 'die ganze Line')
+      const where = atA ? t('at A', 'bei A') : atB ? t('at B', 'bei B') : t(`from ${z.from.toFixed(0)} m`, `ab ${z.from.toFixed(0)} m`)
       return `${some(z.to - z.from)} m ${where}`
     })
     .join(', ')
@@ -71,64 +72,84 @@ export function lineFacts(
     over(kind) > 0 ? [{ label, value: `${some(over(kind))} m`, detail, tone, flagged: false }] : []
 
   return [
-    { label: 'Max air', value: metres(c.exposure, oneDecimal), detail: 'highest point over ground', tone: 'air', flagged: false },
     {
-      label: 'Lowest clearance',
+      label: t('Max air', 'Max. Luft'),
+      value: metres(c.exposure, oneDecimal),
+      detail: t('highest point over ground', 'höchster Punkt über dem Boden'),
+      tone: 'air',
+      flagged: false,
+    },
+    {
+      label: t('Lowest clearance', 'Kleinster Abstand'),
       value: metres(m.clearanceMin),
       detail: short
-        ? `${metres(m.clearanceMarginNeeded + m.clearanceMargin)} at ${m.clearanceMarginAt.toFixed(0)} m, search asks ` +
-          `${m.clearanceMarginNeeded} m over ${m.clearanceMarginNeeded === p.waterClearance ? 'water' : 'ground'}`
-        : 'outside the no-fall zones',
+        ? t(
+            `${metres(m.clearanceMarginNeeded + m.clearanceMargin)} at ${m.clearanceMarginAt.toFixed(0)} m, search asks ` +
+              `${m.clearanceMarginNeeded} m over ${m.clearanceMarginNeeded === p.waterClearance ? 'water' : 'ground'}`,
+            `${metres(m.clearanceMarginNeeded + m.clearanceMargin)} bei ${m.clearanceMarginAt.toFixed(0)} m, die Suche verlangt ` +
+              `${decimal(m.clearanceMarginNeeded)} m über ${m.clearanceMarginNeeded === p.waterClearance ? 'Wasser' : 'Boden'}`,
+          )
+        : t('outside the no-fall zones', 'außerhalb der No-Fall-Zonen'),
       tone: 'ground',
       flagged: short && 'bad',
     },
     {
-      label: 'Fall depth',
+      label: t('Fall depth', 'Falltiefe'),
       value: metres(c.sag, oneDecimal),
-      detail: `${((c.sag / c.length) * 100).toFixed(1)} % of the span`,
+      detail: `${fixed((c.sag / c.length) * 100, 1)} % ${t('of the span', 'der Länge')}`,
       tone: 'plain',
       flagged: false,
     },
     {
-      label: 'No-fall zones',
+      label: t('No-fall zones', 'No-Fall-Zonen'),
       value: missing.ground ? DASH : `${(c.length - walk).toFixed(0)} m`,
-      detail: missing.ground ? 'not measured' : noFallText(noFall, c.length),
+      detail: missing.ground ? t('not measured', 'nicht gemessen') : noFallText(noFall, c.length),
       tone: 'nofall',
       flagged: false,
     },
     {
-      label: 'Through trees',
+      label: t('Through trees', 'Durch Bäume'),
       value: Number.isNaN(blocked) ? DASH : `${blocked > 0 ? some(blocked * 100) : 0} %`,
       detail: Number.isNaN(blocked)
-        ? 'not measured'
+        ? t('not measured', 'nicht gemessen')
         : blocked > 0
-          ? `up to ${(-m.canopyClearanceMin).toFixed(1)} m below the treetops`
-          : 'line stays above them',
+          ? t(
+              `up to ${fixed(-m.canopyClearanceMin, 1)} m below the treetops`,
+              `bis zu ${fixed(-m.canopyClearanceMin, 1)} m unter den Baumspitzen`,
+            )
+          : t('line stays above them', 'die Line bleibt darüber'),
       tone: 'canopy',
       flagged: blocked > 0 && (blocked > TREES_BAD ? 'bad' : 'warn'),
     },
     {
-      label: 'Height difference',
+      label: t('Height difference', 'Höhenunterschied'),
       value: missing.anchor ? DASH : metres(c.offLevel, oneDecimal),
       detail: missing.anchor
-        ? 'not measured'
-        : `${(c.offLevelRatio * 100).toFixed(1)} % of the span${steep ? `, search allows ${p.maxOffLevelRatio * 100} %` : ''}`,
+        ? t('not measured', 'nicht gemessen')
+        : t(
+            `${fixed(c.offLevelRatio * 100, 1)} % of the span${steep ? `, search allows ${p.maxOffLevelRatio * 100} %` : ''}`,
+            `${fixed(c.offLevelRatio * 100, 1)} % der Länge${steep ? `, die Suche erlaubt ${decimal(p.maxOffLevelRatio * 100)}\u00a0%` : ''}`,
+          ),
       tone: 'plain',
       flagged: steep && !missing.anchor && (c.offLevelRatio > STEEP_BAD ? 'bad' : 'warn'),
     },
     ...(crossed
       ? [{
-          label: `${crossed.offset > 0 ? 'Beside' : 'Over'} a ${ROAD_NAMES[crossed.tier]}`,
+          label: `${crossed.offset > 0 ? t('Beside', 'Neben') : t('Over', 'Über')} ${ROAD_NAMES[crossed.tier]}`,
           value: metres(m.worstClearance),
           detail:
-            `at ${crossed.d.toFixed(0)} m` +
-            (m.crossingDeficit > 0 ? `, search asks ${requiredOver(crossed, p)} m` : '') +
-            (crossings.length > 1 ? `, ${crossings.length - 1} more crossed` : ''),
+            t(`at ${crossed.d.toFixed(0)} m`, `bei ${crossed.d.toFixed(0)} m`) +
+            (m.crossingDeficit > 0
+              ? t(`, search asks ${requiredOver(crossed, p)} m`, `, die Suche verlangt ${decimal(requiredOver(crossed, p))} m`)
+              : '') +
+            (crossings.length > 1
+              ? t(`, ${crossings.length - 1} more crossed`, `, ${crossings.length - 1} weitere gequert`)
+              : ''),
           tone: 'road' as const,
           flagged: m.crossingDeficit > 0 && ('bad' as const),
         }]
       : []),
-    ...coverFact('Over water', COVER_WATER, 'from OpenStreetMap', 'water'),
-    ...coverFact('Over buildings', COVER_BUILDING, 'roofs count as ground', 'building'),
+    ...coverFact(t('Over water', 'Über Wasser'), COVER_WATER, t('from OpenStreetMap', 'laut OpenStreetMap'), 'water'),
+    ...coverFact(t('Over buildings', 'Über Gebäuden'), COVER_BUILDING, t('roofs count as ground', 'Dächer zählen als Boden'), 'building'),
   ]
 }

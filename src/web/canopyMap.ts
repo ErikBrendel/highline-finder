@@ -2,6 +2,7 @@ import type { GeoTIFFImage } from 'geotiff'
 import type { Grid } from '../shared/grid.js'
 import { latticeProjector, MERCATOR_HALF as HALF, toMercator } from '../shared/geo.js'
 import { proxied } from './hosts.js'
+import { t } from './i18n.js'
 
 /**
  * Canopy height where no survey's surface model can be read: Meta and WRI's global map, v2.
@@ -16,7 +17,7 @@ import { proxied } from './hosts.js'
  * bucket sends no CORS header.
  */
 
-export const CANOPY_MAP_ATTRIBUTION = 'Canopy &copy; Meta, WRI (CC BY 4.0), &copy; ESA WorldCover 2021 (CC BY 4.0)'
+export const CANOPY_MAP_ATTRIBUTION = t('Canopy', 'Bäume') + ' &copy; Meta, WRI (CC BY 4.0), &copy; ESA WorldCover 2021 (CC BY 4.0)'
 
 const ZOOM = 10
 const TILE = (2 * HALF) / 2 ** ZOOM

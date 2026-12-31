@@ -11,6 +11,8 @@
  * the toggle off and says what happened, and pressing it again asks again.
  */
 
+import { t } from './i18n.js'
+
 export interface Fix {
   lat: number
   lon: number
@@ -27,17 +29,20 @@ export interface Fix {
  */
 export function locateFailure(e: GeolocationPositionError): string {
   if (e.code === e.PERMISSION_DENIED) {
-    return 'Location permission was refused. Allow it for this site in the browser’s settings, then try again.'
+    return t(
+      'Location permission was refused. Allow it for this site in the browser’s settings, then try again.',
+      'Der Zugriff auf deinen Standort wurde abgelehnt. Erlaube ihn für diese Seite in den Browser-Einstellungen und versuch es noch einmal.',
+    )
   }
-  if (e.code === e.POSITION_UNAVAILABLE) return 'No position available here — no GPS or network fix.'
-  if (e.code === e.TIMEOUT) return 'Locating took too long. Try again, ideally outdoors.'
-  return e.message || 'Locating failed.'
+  if (e.code === e.POSITION_UNAVAILABLE) return t('No position available here — no GPS or network fix.', 'Hier ist kein Standort verfügbar – weder über GPS noch über das Netz.')
+  if (e.code === e.TIMEOUT) return t('Locating took too long. Try again, ideally outdoors.', 'Die Ortung hat zu lange gedauert. Versuch es noch einmal, am besten im Freien.')
+  return e.message || t('Locating failed.', 'Die Ortung ist fehlgeschlagen.')
 }
 
 /** Follows the device until the returned function is called. */
 export function watchLocation(onFix: (f: Fix) => void, onFail: (why: string) => void): () => void {
   if (!navigator.geolocation) {
-    onFail('This browser does not offer a location.')
+    onFail(t('This browser does not offer a location.', 'Dieser Browser gibt keinen Standort her.'))
     return () => {}
   }
   const id = navigator.geolocation.watchPosition(

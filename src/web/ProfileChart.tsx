@@ -4,6 +4,7 @@ import { waivedAt, type Stretch } from '../shared/scoring.js'
 import { roadHeightAt } from '../shared/roads.js'
 import { COVER_BUILDING, type Cover, coverRuns } from './landcover.js'
 import { emitHoverPoint } from './hoverMarker.js'
+import { fixed, t } from './i18n.js'
 import { toWgs84 } from '../shared/geo.js'
 import { bridgeGaps, steppedOutline, type Vertex } from './profileShape.js'
 
@@ -412,7 +413,7 @@ export function ProfileChart({
       viewBox={`0 0 ${W} ${H}`}
       width="100%"
       role="img"
-      aria-label="elevation profile"
+      aria-label={t('elevation profile', 'Höhenprofil')}
       style={{ cursor: 'crosshair' }}
       onMouseMove={trackPointer}
       onMouseLeave={() => {
@@ -510,7 +511,7 @@ export function ProfileChart({
             stroke="var(--accent)" strokeWidth="1" strokeDasharray="3 2"
           />
           <text x={x(deepest.d) + 5} y={(y(deepest.line) + y(deepest.ground)) / 2} fill="var(--accent)" fontSize="10">
-            {c.exposure.toFixed(1)} m air
+            {fixed(c.exposure, 1)} m {t('air', 'Luft')}
           </text>
         </>
       )}
@@ -522,7 +523,7 @@ export function ProfileChart({
             stroke="#b45309" strokeWidth="1" strokeDasharray="3 2"
           />
           <text x={x(tightest.d) + 5} y={y(tightest.groundMax) - 4} fill="#b45309" fontSize="10">
-            {c.clearanceMin.toFixed(1)} m
+            {fixed(c.clearanceMin, 1)} m
           </text>
         </>
       )}
@@ -591,7 +592,7 @@ export function ProfileChart({
           x={x((gaps[0]![0] + gaps[0]![1]) / 2)} y={PAD.top + ih / 2}
           fill="var(--muted)" fontSize="10" textAnchor="middle"
         >
-          {fetching ? 'loading…' : 'not surveyed'}
+          {fetching ? t('loading…', 'lädt …') : t('not surveyed', 'nicht vermessen')}
         </text>
       )}
 
@@ -657,7 +658,7 @@ export function ProfileChart({
               x={readoutFlipped ? hoverX - 140 : hoverX + 14} y={PAD.top + 15}
               fill="var(--muted)" fontSize="11"
             >
-              ground not surveyed here
+              {t('ground not surveyed here', 'Boden hier nicht vermessen')}
             </text>
           )}
           {hoverKnown && (
@@ -665,7 +666,7 @@ export function ProfileChart({
               x={readoutFlipped ? hoverX - 140 : hoverX + 14} y={PAD.top + 15}
               fill="var(--text)" fontSize="11"
             >
-              {(hover.line - hover.ground).toFixed(1)} m above ground
+              {fixed(hover.line - hover.ground, 1)} m {t('above ground', 'über Boden')}
             </text>
           )}
           {hoverKnown && (
@@ -673,7 +674,7 @@ export function ProfileChart({
               x={readoutFlipped ? hoverX - 140 : hoverX + 14} y={PAD.top + 29}
               fill="var(--muted)" fontSize="11"
             >
-              ground at {hover.ground.toFixed(1)} m
+              {t('ground at', 'Boden auf')} {fixed(hover.ground, 1)} m
             </text>
           )}
           {hoverKnown && hover.halfWidth > 0 && (
@@ -681,8 +682,8 @@ export function ProfileChart({
               x={readoutFlipped ? hoverX - 140 : hoverX + 14} y={PAD.top + 43}
               fill="var(--muted)" fontSize="11"
             >
-              {(hover.line - hover.groundMax).toFixed(1)} m within &plusmn;
-              {hover.halfWidth.toFixed(1)} m
+              {fixed(hover.line - hover.groundMax, 1)} m {t('within', 'innerhalb')} &plusmn;
+              {fixed(hover.halfWidth, 1)} m
             </text>
           )}
         </g>

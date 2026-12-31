@@ -1,4 +1,5 @@
 import type { IControl, Map as MlMap } from 'maplibre-gl'
+import { t } from './i18n.js'
 
 /**
  * The "where am I" button, in the map's own control stack beside the zoom buttons.
@@ -21,9 +22,9 @@ const ICON = `
 export type LocateState = 'off' | 'busy' | 'on'
 
 const LABEL: Record<LocateState, string> = {
-  off: 'Show where I am',
-  busy: 'Finding your position…',
-  on: 'Stop following your position',
+  off: t('Show where I am', 'Meinen Standort zeigen'),
+  busy: t('Finding your position…', 'Standort wird gesucht …'),
+  on: t('Stop following your position', 'Standort nicht mehr verfolgen'),
 }
 
 export class LocateControl implements IControl {

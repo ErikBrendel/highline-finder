@@ -25,8 +25,9 @@
  * the logo beside it already says. Then the Google Maps link. The title disappears altogether only
  * at the end, because the links are the only way to reach what they point at and the title is not
  * a way to reach anything. The kept lines' toggle shortens last, since it is the most used of them.
+ * After the words come the gaps, and then the logo: German on a phone needs both.
  */
-const LADDER = ['gh', 'hf', 'gm', 'notitle', 'mine'] as const
+const LADDER = ['gh', 'hf', 'gm', 'notitle', 'mine', 'tight', 'nologo'] as const
 
 /** Room to keep between the two halves of the row, so a fit is not a collision. */
 const SLACK = 24
@@ -46,12 +47,11 @@ export function fitHeader(header: HTMLElement): () => void {
   const apply = () => {
     const last = header.lastElementChild
     if (!last) return
-    const padRight = parseFloat(getComputedStyle(header).paddingRight) || 0
     header.dataset.measuring = '1'
-    // The inside of the right padding: where the row runs out of room.
-    const edge = header.getBoundingClientRect().right - padRight
     const level = fitLevel(LADDER.length, (i) => {
       header.dataset.fit = LADDER.slice(0, i).join(' ')
+      // The inside of the right padding: where the row runs out of room.
+      const edge = header.getBoundingClientRect().right - (parseFloat(getComputedStyle(header).paddingRight) || 0)
       return last.getBoundingClientRect().right + SLACK <= edge
     })
     delete header.dataset.measuring

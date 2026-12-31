@@ -9,7 +9,7 @@ import { MapView } from './MapView.js'
 import { BASEMAPS, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, scoreColor } from './mapStyle.js'
 import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
-import { loadLibrary, spotFromHash, type Spot, type SpotLine } from './spots.js'
+import { loadLibrary, spotFromHash, spotHash, type Spot, type SpotLine } from './spots.js'
 import { PUBLIC_SPOTS } from './publicSpots.js'
 import { PublicPanel } from './PublicPanel.js'
 import type { Lit } from './spotLists.js'
@@ -24,13 +24,14 @@ import {
 } from './terrain.js'
 import { stateInView } from './coverage.js'
 import { inGermany } from './ground.js'
+import { decimal, fixed, grouped, setLang, t } from './i18n.js'
 import { sourceFor } from './sources.js'
 import { coverAlong, coverFailed, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
 
 import { Details } from './Details.js'
 import type { WingSample } from './ProfileChart.js'
 import { Guide } from './Guide.js'
-import { useGuide } from './useGuide.js'
+import { reopenGuideOnce, useGuide } from './useGuide.js'
 import { fitHeader } from './headerFit.js'
 import { ShareButton } from './ShareButton.js'
 import { useRemembered } from './remembered.js'
@@ -95,9 +96,11 @@ const utmOf = (p: LatLon): Pos => {
 /** The open spot's other lines in the 3D view: the open one's colour, paler. */
 const SPOT_COLOR = '#fda4af'
 
+const MORE_HERE = t('more here', 'weitere hier')
+
 const PUBLIC_COUNT = PUBLIC_SPOTS.reduce((n, s) => n + s.lines.length, 0)
 
-const roughly = (count: number) => Number(count.toPrecision(2)).toLocaleString()
+const roughly = (count: number) => grouped(Number(count.toPrecision(2)))
 
 /** A button's label while what it counts is still on the wire. */
 const Spinner = ({ label }: { label: string }) => (
@@ -619,8 +622,8 @@ export function App() {
   }
 
   const saveButton = (
-    <button className="keep" onClick={() => { setPanel('mine'); setSaving(true); setShowMine(true) }} title="Keep this line, on its own or with others nearby">
-      save
+    <button className="keep" onClick={() => { setPanel('mine'); setSaving(true); setShowMine(true) }} title={t('Keep this line, on its own or with others nearby', 'Diese Line speichern, allein oder mit anderen in der Nähe')}>
+      {t('save', 'speichern')}
     </button>
   )
   const editButton = (label: string, title: string) => (
@@ -633,8 +636,8 @@ export function App() {
       return (
         <>
           {saveButton}
-          <button className="keep" data-saved="true" onClick={spots.discardDraft} title="Throw this draft line away (undo brings it back)">
-            discard
+          <button className="keep" data-saved="true" onClick={spots.discardDraft} title={t('Throw this draft line away (undo brings it back)', 'Diesen Entwurf wegwerfen (rückgängig holt ihn zurück)')}>
+            {t('discard', 'verwerfen')}
           </button>
         </>
       )
@@ -644,8 +647,17 @@ export function App() {
         <>
           {saveButton}
           {spots.lib.draft
-            ? editButton('edit (replaces draft)', 'Move its anchors and rig: it becomes your draft line, in place of the one you have (undo brings that back)')
-            : editButton('edit', 'Move its anchors and rig: it becomes your draft line')}
+            ? editButton(
+                t('edit (replaces draft)', 'bearbeiten (ersetzt Entwurf)'),
+                t(
+                  'Move its anchors and rig: it becomes your draft line, in place of the one you have (undo brings that back)',
+                  'Anker und Rigg verschieben: Sie wird dein Entwurf und ersetzt den bisherigen (rückgängig holt ihn zurück)',
+                ),
+              )
+            : editButton(
+                t('edit', 'bearbeiten'),
+                t('Move its anchors and rig: it becomes your draft line', 'Anker und Rigg verschieben: Sie wird dein Entwurf'),
+              )}
         </>
       )
     }
@@ -653,11 +665,14 @@ export function App() {
     return (
       <>
         {o.editing ? (
-          <button className="keep" data-edit="true" onClick={spots.done} title="Stop editing; the line is saved as it is">
-            done editing
+          <button className="keep" data-edit="true" onClick={spots.done} title={t('Stop editing; the line is saved as it is', 'Bearbeiten beenden; die Line ist so gespeichert')}>
+            {t('done editing', 'fertig')}
           </button>
         ) : (
-          editButton('edit', 'Move its anchors and rig; every change is saved as you make it')
+          editButton(
+            t('edit', 'bearbeiten'),
+            t('Move its anchors and rig; every change is saved as you make it', 'Anker und Rigg verschieben; jede Änderung wird sofort gespeichert'),
+          )
         )}
       </>
     )
@@ -1026,9 +1041,13 @@ export function App() {
   }
 
   const kinds = [
-    { name: 'natural', help: 'Both ends on the ground. Walk in and rig.', on: showNatural, set: setShowNatural,
+    { name: t('natural', 'natürlich'), help: t('Both ends on the ground. Walk in and rig.', 'Beide Enden am Boden. Hingehen und riggen.'), on: showNatural, set: setShowNatural,
       count: Object.values(nationwide.index?.squares ?? {}).reduce((sum, n) => sum + n, 0) },
-    { name: 'urban', help: 'At least one end on a roof. Needs access to the building and permission to rig off it.',
+    { name: t('urban', 'urban'),
+      help: t(
+        'At least one end on a roof. Needs access to the building and permission to rig off it.',
+        'Mindestens ein Ende auf einem Dach. Braucht Zugang zum Gebäude und die Erlaubnis, dort zu riggen.',
+      ),
       on: showUrban, set: setShowUrban, count: urban.lines.length },
   ]
 
@@ -1041,15 +1060,15 @@ export function App() {
   /** What is narrowing the map further than it is by default. */
   const moved = movedFilters(filters)
   const activeFilters: ActiveFilter[] = [
-    ...(natural ? [] : [{ label: showUrban ? 'urban only' : 'no anchors allowed', clear: () => setShowNatural(true) }]),
+    ...(natural ? [] : [{ label: showUrban ? t('urban only', 'nur urban') : t('no anchors allowed', 'keine Anker erlaubt'), clear: () => setShowNatural(true) }]),
     ...([
-      ['minScore', (v) => `score ≥ ${v}`, setMinScore],
-      ['minLength', (v) => `≥ ${v} m long`, setMinLength],
-      ['maxLength', (v) => `≤ ${v} m long`, setMaxLength],
-      ['minExposure', (v) => `≥ ${v} m air`, setMinExposure],
-      ['maxCanopy', (v) => `≤ ${v} % blocked`, setMaxCanopy],
-      ['maxOffLevel', (v) => `≤ ${v} % offlevel`, setMaxOffLevel],
-      ['minSag', (v) => `fall depth ${v} %`, filterSag],
+      ['minScore', (v) => t(`score ≥ ${v}`, `Score ≥ ${v}`), setMinScore],
+      ['minLength', (v) => `≥ ${v} m ${t('long', 'lang')}`, setMinLength],
+      ['maxLength', (v) => `≤ ${v} m ${t('long', 'lang')}`, setMaxLength],
+      ['minExposure', (v) => `≥ ${v} m ${t('air', 'Luft')}`, setMinExposure],
+      ['maxCanopy', (v) => `≤ ${v} % ${t('blocked', 'in Bäumen')}`, setMaxCanopy],
+      ['maxOffLevel', (v) => `≤ ${decimal(v)} % ${t('offlevel', 'Offlevel')}`, setMaxOffLevel],
+      ['minSag', (v) => `${t('fall depth', 'Falltiefe')} ${decimal(v)} %`, filterSag],
     ] satisfies [keyof typeof FILTER_DEFAULTS, (v: number) => string, (v: number) => void][]).flatMap(([field, label, set]) => {
     const v = moved[field]
     return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
@@ -1064,9 +1083,9 @@ export function App() {
             className="spotsbtn"
             data-active={panel === 'mine' || undefined}
             onClick={() => setPanel(panel === 'mine' ? null : 'mine')}
-            title="Lines you have kept"
+            title={t('Lines you have kept', 'Deine gespeicherten Lines')}
           >
-            ☰ <Label full={`My lines${mineCount ? ` (${mineCount})` : ''}`} short="Mine" />
+            ☰ <Label full={`${t('My lines', 'Meine Lines')}${mineCount ? ` (${mineCount})` : ''}`} short={t('Mine', 'Meine')} />
           </button>
         )}
         {PUBLIC_COUNT > 0 && (
@@ -1078,9 +1097,9 @@ export function App() {
               if (panel !== 'public') setShowPublic(true)
               setPanel(panel === 'public' ? null : 'public')
             }}
-            title="Documented lines everybody can see"
+            title={t('Documented lines everybody can see', 'Dokumentierte Lines, die alle sehen können')}
           >
-            ☰ <Label full={`Public lines (${PUBLIC_COUNT})`} short="Public" />
+            ☰ <Label full={`${t('Public lines', 'Öffentliche Lines')} (${PUBLIC_COUNT})`} short={t('Public', 'Öffentliche')} />
           </button>
         )}
         <img className="logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
@@ -1093,7 +1112,7 @@ export function App() {
             ).toFixed(6)},${zoom.toFixed(2)}z/data=!3m1!1e3`}
             target="_blank"
             rel="noreferrer"
-            title="Open this view in Google Maps satellite imagery"
+            title={t('Open this view in Google Maps satellite imagery', 'Diesen Ausschnitt im Satellitenbild von Google Maps öffnen')}
           >
             <Label full="Google Maps ↗" short="GM ↗" />
           </a>
@@ -1104,7 +1123,7 @@ export function App() {
           href="https://github.com/ErikBrendel/highline-finder"
           target="_blank"
           rel="noreferrer"
-          title="Source code, and how the search works"
+          title={t('Source code, and how the search works', 'Quellcode, und wie die Suche funktioniert')}
         >
           <Label full="GitHub ↗" short="GH ↗" />
         </a>
@@ -1113,8 +1132,8 @@ export function App() {
         <button
           className="guidebtn"
           onClick={guide.show}
-          title="What this is, where the data comes from, and how to use it"
-          aria-label="About Highline Finder"
+          title={t('What this is, where the data comes from, and how to use it', 'Was das ist, woher die Daten kommen und wie man es benutzt')}
+          aria-label={t('About Highline Finder', 'Über Highline Finder')}
         >
           i
         </button>
@@ -1150,7 +1169,7 @@ export function App() {
               max={MIX_MAX}
               step={0.1}
               value={basemapMix}
-              aria-label="basemap blend"
+              aria-label={t('basemap blend', 'Kartenhintergrund überblenden')}
               onChange={(e) => setBasemapMix(Number(e.target.value))}
             />
             <div className="ticks">
@@ -1168,23 +1187,23 @@ export function App() {
 
             <div className="layers">
               {mineCount > 0 && (
-                <Layer name="My lines" note={mineCount} on={showMine} onToggle={setShowMine} data-mine />
+                <Layer name={t('My lines', 'Meine Lines')} note={mineCount} on={showMine} onToggle={setShowMine} data-mine />
               )}
               {PUBLIC_COUNT > 0 && (
-                <Layer name="Public lines" note={`${PUBLIC_COUNT} lines`} on={showPublic} onToggle={togglePublic} data-public />
+                <Layer name={t('Public lines', 'Öffentliche Lines')} note={`${PUBLIC_COUNT} ${t('lines', 'Lines')}`} on={showPublic} onToggle={togglePublic} data-public />
               )}
                 {/* Pointing at the count is the natural gesture when hunting for the lines it
                     counts, so it is also what swells them. Focus as well as hover, for a keyboard. */}
                 <Layer
-                  name="Potential lines"
+                  name={t('Potential lines', 'Potenzielle Lines')}
                   note={
                     !showFound ? ''
                     : zoom < LINES_FROM ? (
-                      nationwide.overview ? `~${roughly(aboutLinesHere)} here`
-                      : !nationwide.error && <Spinner label="loading" />
+                      nationwide.overview ? `~${roughly(aboutLinesHere)} ${t('here', 'hier')}`
+                      : !nationwide.error && <Spinner label={t('loading', 'lädt')} />
                     )
-                    : nationwide.loading ? <Spinner label="loading" />
-                    : `${linesHere.toLocaleString()} here`
+                    : nationwide.loading ? <Spinner label={t('loading', 'lädt')} />
+                    : `${grouped(linesHere)} ${t('here', 'hier')}`
                   }
                   on={showFound}
                   onToggle={setShowFound}
@@ -1195,7 +1214,7 @@ export function App() {
                 >
                   {showFound && (
                     <button className="more" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
-                      filters
+                      {t('filters', 'Filter')}
                       {activeFilters.length > 0 && <span className="count">{activeFilters.length}</span>}
                       <i aria-hidden="true" />
                     </button>
@@ -1205,11 +1224,11 @@ export function App() {
             </div>
           {showFound && showFilters && bounds && (
             <div className="filters">
-              <div className="note">Computed from elevation data, not checked on site.</div>
+              <div className="note">{t('Computed from elevation data, not checked on site.', 'Aus Höhendaten berechnet, nicht vor Ort geprüft.')}</div>
               <h2>
-                Rigging
+                {t('Rigging', 'Rigg')}
                 {activeFilters.length > 0 && (
-                  <button onClick={() => activeFilters.forEach((f) => f.clear())}>reset all</button>
+                  <button onClick={() => activeFilters.forEach((f) => f.clear())}>{t('reset all', 'alle zurücksetzen')}</button>
                 )}
               </h2>
               <FallDepthSlider
@@ -1219,32 +1238,40 @@ export function App() {
                 onChange={filterSag}
               />
               <div className="note">
-                Hides the potential lines that would not clear the terrain at this depth, and draws the
-                others at it. Up to {bounds.sagFloor.toFixed(1)} % nothing is hidden: every potential line clears that.
+                {t(
+                  <>
+                    Hides the potential lines that would not clear the terrain at this depth, and draws the
+                    others at it. Up to {fixed(bounds.sagFloor, 1)} % nothing is hidden: every potential line clears that.
+                  </>,
+                  <>
+                    Blendet potenzielle Lines aus, die bei dieser Tiefe zu nah ans Gelände kämen, und zeichnet die
+                    anderen mit ihr. Bis {fixed(bounds.sagFloor, 1)} % wird nichts ausgeblendet: So viel Platz hat jede potenzielle Line.
+                  </>,
+                )}
               </div>
 
               {DEV_MODE && (
                 <>
-                  <h2 style={{ marginTop: 14 }}>Anchors</h2>
+                  <h2 style={{ marginTop: 14 }}>{t('Anchors', 'Anker')}</h2>
                   <div className="kinds">
                     {kinds.map(({ name, help, on, set, count }) => (
                       <button key={name} data-active={on} onClick={() => set(!on)} title={help}>
                         <b>{name}</b>
-                        <span>{count.toLocaleString()}</span>
+                        <span>{grouped(count)}</span>
                       </button>
                     ))}
                   </div>
                 </>
               )}
 
-              <h2 style={{ marginTop: 14 }}>Filters</h2>
-              <Slider label="Min score" value={Math.min(minScore, bounds.maxScore)} min={0} max={bounds.maxScore} step={1} unit="" onChange={setMinScore} />
+              <h2 style={{ marginTop: 14 }}>{t('Filters', 'Filter')}</h2>
+              <Slider label={t('Min score', 'Min. Score')} value={Math.min(minScore, bounds.maxScore)} min={0} max={bounds.maxScore} step={1} unit="" onChange={setMinScore} />
               {/* Logarithmic, because the search spans a decade and the short end is where the
                   choices are: half the found lines are under 150 m, which is a fifth of a linear track.
                   The floor is the shortest line the pipeline will report rather than zero, both
                   because a ratio needs a positive end and because nothing exists below it. */}
               <RangeSlider
-                label="Length"
+                label={t('Length', 'Länge')}
                 from={minLength}
                 to={Math.min(maxLength, bounds.maxLen)}
                 min={bounds.minLen}
@@ -1259,15 +1286,15 @@ export function App() {
                   setMaxLength(to >= bounds.maxLen ? Infinity : to)
                 }}
               />
-              <Slider label="Min exposure (air below)" value={minExposure} min={0} max={bounds.maxExp} step={1} unit=" m" onChange={setMinExposure} />
-              <Slider label="Max canopy blocked, estimated" value={maxCanopy} min={0} max={100} step={1} unit=" %" onChange={setMaxCanopy} />
+              <Slider label={t('Min exposure (air below)', 'Min. Luft unter der Line')} value={minExposure} min={0} max={bounds.maxExp} step={1} unit=" m" onChange={setMinExposure} />
+              <Slider label={t('Max canopy blocked, estimated', 'Max. Anteil in Bäumen, geschätzt')} value={maxCanopy} min={0} max={100} step={1} unit=" %" onChange={setMaxCanopy} />
               <Slider
-                label="Max offlevel"
+                label={t('Max offlevel', 'Max. Offlevel')}
                 value={Math.min(maxOffLevel, bounds.offLevelCap)}
                 min={0}
                 max={bounds.offLevelCap}
                 step={0.1}
-                unit=" % of span"
+                unit={t(' % of span', ' % der Länge')}
                 // At the top of the track the filter stops filtering, the way Length does at either
                 // end. The track's ceiling is the cap the pipeline already applied, so a thumb
                 // parked there is asking for every line there is -- and holding 3 rather than the
@@ -1278,15 +1305,25 @@ export function App() {
                 }
               />
               <div className="note">
-                Terrain clearance is enforced; canopy is only scored. A line with a high
-                &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is. The
-                filter only knows the search&rsquo;s estimate of the trees; an open line has them
-                measured in most states, and can turn out worse.
+                {t(
+                  <>
+                    Terrain clearance is enforced; canopy is only scored. A line with a high
+                    &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is. The
+                    filter only knows the search&rsquo;s estimate of the trees; an open line has them
+                    measured in most states, and can turn out worse.
+                  </>,
+                  <>
+                    Der Abstand zum Gelände ist Bedingung, Bäume zählen nur im Score. Eine Line mit hohem
+                    Anteil „in Bäumen“ läuft durch die Bäume und ist so nicht begehbar. Der Filter kennt nur
+                    die Schätzung der Suche. Bei einer geöffneten Line sind die Bäume in den meisten
+                    Bundesländern gemessen, und der Anteil kann höher ausfallen.
+                  </>,
+                )}
               </div>
             </div>
           )}
           {nationwide.error !== null && (
-            <div className="togglenote">potential lines: {failureText(nationwide.error)}</div>
+            <div className="togglenote">{t('potential lines', 'Potenzielle Lines')}: {failureText(nationwide.error)}</div>
           )}
           {locateError && <div className="togglenote">{locateError}</div>}
 
@@ -1300,19 +1337,22 @@ export function App() {
               setPlacing('a')
             }}
             title={
-              placing ? 'Stop placing'
-              : spots.holding ? 'Stop editing this line; it is saved as it is'
-              : spots.lib.draft ? 'Place two anchors for a new draft line; the first one replaces the draft line you have (undo brings it back)'
-              : 'Place two anchors on the map'
+              placing ? t('Stop placing', 'Setzen abbrechen')
+              : spots.holding ? t('Stop editing this line; it is saved as it is', 'Bearbeiten beenden; die Line ist so gespeichert')
+              : spots.lib.draft ? t(
+                  'Place two anchors for a new draft line; the first one replaces the draft line you have (undo brings it back)',
+                  'Zwei Anker für einen neuen Entwurf setzen; der erste ersetzt deinen bisherigen (rückgängig holt ihn zurück)',
+                )
+              : t('Place two anchors on the map', 'Zwei Anker auf der Karte setzen')
             }
           >
             {placing
-              ? `Tap the map for point ${placing.toUpperCase()} — cancel`
+              ? t(`Tap the map for point ${placing.toUpperCase()} — cancel`, `Punkt ${placing.toUpperCase()} auf der Karte antippen – abbrechen`)
               : spots.holding
-                ? 'Done editing'
+                ? t('Done editing', 'Bearbeiten beenden')
                 : spots.lib.draft
-                  ? 'Plan a new line (replaces draft)'
-                  : 'Plan a line'}
+                  ? t('Plan a new line (replaces draft)', 'Neue Line planen (ersetzt Entwurf)')
+                  : t('Plan a line', 'Line planen')}
           </button>
 
         </div>
@@ -1352,16 +1392,29 @@ export function App() {
           {offMap && (
             <div className="offmap" data-where={offMap}>
               {offMap === 'estimated' ? (
-                <>
-                  <b>Canopy estimated here:</b> the trees come from a satellite canopy map that
-                  can be metres off, and buildings are as high as OpenStreetMap says.
-                </>
+                t(
+                  <>
+                    <b>Canopy estimated here:</b> the trees come from a satellite canopy map that
+                    can be metres off, and buildings are as high as OpenStreetMap says.
+                  </>,
+                  <>
+                    <b>Bäume hier geschätzt:</b> Sie stammen aus einer Satellitenkarte, die um Meter
+                    danebenliegen kann. Gebäudehöhen kommen aus OpenStreetMap.
+                  </>,
+                )
               ) : (
-                <>
-                  Nothing to measure here. Every height this tool reads comes from a German state
-                  survey, so outside Germany there is nothing to fetch. Zoom out to find your
-                  way back.
-                </>
+                t(
+                  <>
+                    Nothing to measure here. Every height this tool reads comes from a German state
+                    survey, so outside Germany there is nothing to fetch. Zoom out to find your
+                    way back.
+                  </>,
+                  <>
+                    Hier gibt es nichts zu messen. Alle Höhen kommen von den deutschen
+                    Landesvermessungsämtern, außerhalb Deutschlands gibt es keine. Zoom heraus, um
+                    zurückzufinden.
+                  </>,
+                )
               )}
             </div>
           )}
@@ -1412,19 +1465,19 @@ export function App() {
                 <>
                   {mineCount > 0 && (
                     <Layer
-                      name="My lines"
-                      note={showMine && `${nearbyLines.filter((c) => !c.working && (c.kind === 'saved' || c.kind === 'draft')).length} more here`}
+                      name={t('My lines', 'Meine Lines')}
+                      note={showMine && `${nearbyLines.filter((c) => !c.working && (c.kind === 'saved' || c.kind === 'draft')).length} ${MORE_HERE}`}
                       on={showMine}
                       onToggle={setShowMine}
                       data-mine
                     />
                   )}
                   {publicNearby > 0 && (
-                    <Layer name="Public lines" note={showPublic && `${publicNearby} more here`} on={showPublic} onToggle={togglePublic} data-public />
+                    <Layer name={t('Public lines', 'Öffentliche Lines')} note={showPublic && `${publicNearby} ${MORE_HERE}`} on={showPublic} onToggle={togglePublic} data-public />
                   )}
                   <Layer
-                    name="Potential lines"
-                    note={foundIn3d && (nationwide.loading ? <Spinner label="loading" /> : `${foundNearby.length.toLocaleString()} here`)}
+                    name={t('Potential lines', 'Potenzielle Lines')}
+                    note={foundIn3d && (nationwide.loading ? <Spinner label={t('loading', 'lädt')} /> : `${grouped(foundNearby.length)} ${t('here', 'hier')}`)}
                     on={foundIn3d}
                     onToggle={atPublic ? setFoundByPublic : setShowFound}
                   />
@@ -1443,6 +1496,12 @@ export function App() {
         <Guide
           onClose={guide.close}
           onOpenMine={() => setPanel('mine')}
+          onLanguage={(lang) => {
+            // The address bar no longer says which shared spot came with the link, and the reload would lose it.
+            if (spots.shared) history.replaceState(null, '', `${location.search}#${spotHash(spots.shared)}`)
+            reopenGuideOnce()
+            setLang(lang)
+          }}
         />
       )}
     </>

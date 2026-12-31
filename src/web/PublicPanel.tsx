@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { t } from './i18n.js'
 import { spanGeometry, type LatLon } from './planPoints.js'
 import { PUBLIC_ABOUT } from './publicAbout.js'
 import { PUBLIC_SPOTS } from './publicSpots.js'
-import { LineList, PanelHead, SpotRow, centreOf, km, spotSize, type Lit } from './spotLists.js'
+import { LineList, PanelHead, SpotRow, away, centreOf, spotSize, type Lit } from './spotLists.js'
 import { spotTitle, spotsInOrder, type Spot } from './spots.js'
 import type { Spots } from './useSpots.js'
 
@@ -24,13 +25,13 @@ export function PublicPanel({ spots, centre, onLit, onFocus, onClose }: {
   if (!spot || open.kind !== 'public' || browsing) {
     return (
       <aside className="spots" data-public>
-        <PanelHead title="Public lines" onClose={onClose} />
+        <PanelHead title={t('Public lines', 'Öffentliche Lines')} onClose={onClose} />
         <ul className="spotlist">
           {spotsInOrder(PUBLIC_SPOTS).map((s) => (
             <SpotRow
               key={s.id}
               title={spotTitle(s)}
-              sub={`${spotSize(s)}${centre ? ` · ${km(spanGeometry(centre, centreOf(s)).length)} away` : ''}`}
+              sub={`${spotSize(s)}${centre ? ` · ${away(spanGeometry(centre, centreOf(s)).length)}` : ''}`}
               active={s.id === spot?.id}
               secret={false}
               lit={{ spot: s.id, line: null }}
@@ -51,7 +52,7 @@ export function PublicPanel({ spots, centre, onLit, onFocus, onClose }: {
   return (
     <aside className="spots" data-public>
       <PanelHead title={spotTitle(spot)} back={{ go: () => setBrowsing(true), disabled: false }} onClose={onClose} />
-      <div className="about" lang="de">{PUBLIC_ABOUT[spot.name]}</div>
+      <div className="about">{PUBLIC_ABOUT[spot.name]}</div>
       <LineList
         lines={spot.lines}
         at={open.line}
@@ -62,8 +63,8 @@ export function PublicPanel({ spots, centre, onLit, onFocus, onClose }: {
         onClose={spots.close}
       />
       <div className="row">
-        <button className="primary" onClick={spots.saveCopy} title="Keep these lines among your own, where you can change them">Save a copy</button>
-        <button onClick={spots.leaveSpot}>Close spot</button>
+        <button className="primary" onClick={spots.saveCopy} title={t('Keep these lines among your own, where you can change them', 'Diese Lines zu deinen eigenen legen, wo du sie ändern kannst')}>{t('Save a copy', 'Kopie speichern')}</button>
+        <button onClick={spots.leaveSpot}>{t('Close spot', 'Spot schließen')}</button>
       </div>
     </aside>
   )

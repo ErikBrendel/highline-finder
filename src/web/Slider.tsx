@@ -1,3 +1,4 @@
+import { decimal, t } from './i18n.js'
 import { linearTrack, logTrack } from './track.js'
 
 /**
@@ -43,11 +44,11 @@ export function Slider({
         <span>
           {label}
           {onHelp && (
-            <button type="button" className="helpbtn" aria-label={`About ${label}`} onClick={onHelp}>?</button>
+            <button type="button" className="helpbtn" aria-label={t(`About ${label}`, `Mehr zu: ${label}`)} onClick={onHelp}>?</button>
           )}
         </span>
         <span className={derived ? 'derived' : undefined}>
-          {format ? format(value) : value}{unit}{derived ? ' auto' : ''}
+          {format ? format(value) : decimal(value)}{unit}{derived ? ' auto' : ''}
         </span>
       </label>
       {bands ? (
@@ -116,7 +117,7 @@ export function RangeSlider({
       <label>
         <span>{label}</span>
         <span>
-          {shown(from)}&ndash;{shown(to)}
+          {decimal(shown(from))}&ndash;{decimal(shown(to))}
           {unit}
         </span>
       </label>

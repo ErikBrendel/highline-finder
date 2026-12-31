@@ -2,10 +2,11 @@ import { toWgs84 } from '../shared/geo.js'
 import { Grid, type Pos } from '../shared/grid.js'
 import { TERRAIN_ZOOM, decodeTerrarium, fillTerrain, terrainTileUrl, type TileHeights } from '../shared/mapterhorn.js'
 import { nearState } from './coverage.js'
+import { t } from './i18n.js'
 import { fetchIfThere, persistently } from './layers.js'
 
 export const TERRAIN_ATTRIBUTION =
-  'Terrain: the state survey offices, via <a href="https://mapterhorn.com/attribution" target="_blank" rel="noreferrer">Mapterhorn</a>'
+  `${t('Terrain: the state survey offices, via', 'Gelände: Landesvermessungsämter, über')} <a href="https://mapterhorn.com/attribution" target="_blank" rel="noreferrer">Mapterhorn</a>`
 
 /** Decoded tiles held at once, a megabyte each. */
 const HELD = 40

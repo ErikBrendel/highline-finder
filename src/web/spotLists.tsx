@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { fixed, t } from './i18n.js'
 import { spanGeometry, type LatLon } from './planPoints.js'
 import { lineTitle, linesInOrder, type Spot, type SpotLine } from './spots.js'
 
@@ -10,7 +11,9 @@ export interface Lit {
   line: number | null
 }
 
-export const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`)
+export const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${fixed(m / 1000, m < 10_000 ? 1 : 0)} km`)
+
+export const away = (m: number) => t(`${km(m)} away`, `${km(m)} entfernt`)
 
 export const centreOf = (s: Spot): LatLon => {
   const ends = s.lines.flatMap((l) => [l.a, l.b])
@@ -22,7 +25,7 @@ export const centreOf = (s: Spot): LatLon => {
 
 /** How many lines a spot has, or how long its only one is. */
 export const spotSize = ({ lines }: Spot) =>
-  lines.length > 1 ? `${lines.length} lines` : `${Math.round(spanGeometry(lines[0]!.a, lines[0]!.b).length)} m`
+  lines.length > 1 ? `${lines.length} ${t('lines', 'Lines')}` : `${Math.round(spanGeometry(lines[0]!.a, lines[0]!.b).length)} m`
 
 export const PanelHead =({ title, back, tag, onClose }: {
   title: string
@@ -31,10 +34,10 @@ export const PanelHead =({ title, back, tag, onClose }: {
   onClose: () => void
 }) => (
   <div className="spotshead">
-    {back && <button className="back" onClick={back.go} disabled={back.disabled} aria-label="All spots">&larr;</button>}
+    {back && <button className="back" onClick={back.go} disabled={back.disabled} aria-label={t('All spots', 'Alle Spots')}>&larr;</button>}
     <strong>{title}</strong>
     {tag && <span className="unsaved">{tag}</span>}
-    <button className="close" onClick={onClose} aria-label="Close">&times;</button>
+    <button className="close" onClick={onClose} aria-label={t('Close', 'Schließen')}>&times;</button>
   </div>
 )
 
@@ -58,7 +61,7 @@ export const SpotRow = ({ title, sub, active, secret, lit, onLit, onOpen, onLeav
         if (active) onLeave()
         else onOpen()
       }}
-      title={active ? 'Click again to close' : undefined}
+      title={active ? t('Click again to close', 'Zum Schließen noch einmal klicken') : undefined}
       onMouseEnter={() => onLit(lit)}
       onMouseLeave={() => onLit(null)}
     >
@@ -87,7 +90,7 @@ export const LineList = ({ lines, at, holding, litAs, onLit, onOpen, onClose, ch
           data-active={i === at || undefined}
           disabled={holding && i !== at}
           onClick={() => (i === at ? onClose() : onOpen(i))}
-          title={i === at ? 'Click again to close this line' : undefined}
+          title={i === at ? t('Click again to close this line', 'Zum Schließen der Line noch einmal klicken') : undefined}
           onMouseEnter={() => onLit({ spot: litAs, line: i })}
           onMouseLeave={() => onLit(null)}
         >

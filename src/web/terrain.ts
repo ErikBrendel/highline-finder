@@ -8,6 +8,7 @@ import { footprintsIn, rasteriseFootprints } from './footprints.js'
 import { inGermany, loadGround } from './ground.js'
 import { HOLES, readSurface, type CityModel } from './sources.js'
 import { toWgs84 } from '../shared/geo.js'
+import { t } from './i18n.js'
 import { report } from './report.js'
 import { surfaceAt, type CellReader } from './cellSurface.js'
 import { estimateCanopy } from './canopyMap.js'
@@ -219,10 +220,10 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
   const cells = ground.data.length
 
   const mid = { e: e0 + WINDOW / 2, n: n0 + WINDOW / 2 }
-  if (!inGermany(mid.e, mid.n)) throw new Error('no elevation source covers this ground')
+  if (!inGermany(mid.e, mid.n)) throw new Error(t('no elevation source covers this ground', 'für dieses Gelände gibt es keine Höhendaten'))
   const [, sources] = await Promise.all([loadGround(ground), readSurface(surface)])
   const models = sources.flatMap((s) => s.cityModel ?? [])
-  if (ground.data.every(Number.isNaN)) throw new Error(`no terrain in the window at ${e0},${n0}`)
+  if (ground.data.every(Number.isNaN)) throw new Error(t(`no terrain in the window at ${e0},${n0}`, `keine Geländehöhen im Ausschnitt bei ${e0},${n0}`))
 
   const bare = (i: number) => Number.isNaN(surface.data[i]!) && !Number.isNaN(ground.data[i]!)
   const unseen = surface.data.reduce((sum, _, i) => sum + (bare(i) ? 1 : 0), 0)

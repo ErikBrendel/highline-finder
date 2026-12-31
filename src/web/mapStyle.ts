@@ -8,6 +8,7 @@ import {
   SHADE_SURVEYS,
 } from './surveys.js'
 import { integration } from './integration.js'
+import { t } from './i18n.js'
 import { SOURCES, brandenburg } from './sources.js'
 import { CANOPY_MAP_ATTRIBUTION } from './canopyMap.js'
 import { TERRAIN_ATTRIBUTION } from './ground.js'
@@ -17,12 +18,12 @@ import { TERRAIN_ATTRIBUTION } from './ground.js'
  * {bbox-epsg-3857} raster template works without a reprojecting proxy. Attribution is not
  * decoration here: dl-de/by-2.0 requires naming GeoBasis-DE/LGB wherever the data is shown.
  */
-export const OSM_ATTR = '&copy; OpenStreetMap contributors (ODbL)'
+export const OSM_ATTR = `&copy; OpenStreetMap${t(' contributors', '-Mitwirkende')} (ODbL)`
 /** Every survey whose imagery can appear in a stacked basemap, since any of them may be on screen. */
 const BASEMAP_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS, FEDERAL_SHADE, ...SHADE_SURVEYS])
 
 /** The surveys the surface models come from, except Brandenburg's, whose credit is the basemap's own. */
-const SURFACE_ATTR = `Surface models: ${SOURCES.filter((s) => s !== brandenburg)
+const SURFACE_ATTR = `${t('Surface models', 'Oberflächenmodelle')}: ${SOURCES.filter((s) => s !== brandenburg)
   .map((s) => s.attribution)
   .join(' &middot; ')}`
 
@@ -71,7 +72,7 @@ export const CANOPY_STATES = integration()
 /** The three maps the slider is labelled with, and which its whole numbers land on. */
 export const BASEMAPS = [
   { id: 'ortho', label: 'Ortho' },
-  { id: 'hillshade', label: 'Hillshade' },
+  { id: 'hillshade', label: t('Hillshade', 'Relief') },
   { id: 'osm', label: 'OSM' },
 ] as const
 

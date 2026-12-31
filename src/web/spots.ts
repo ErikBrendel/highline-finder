@@ -1,4 +1,5 @@
 import type { RigHeights } from '../shared/plan.js'
+import { t } from './i18n.js'
 import { spanGeometry, type LatLon, type LineSpec } from './planPoints.js'
 import { report } from './report.js'
 import { parseVault, type Vault } from './vault.js'
@@ -65,7 +66,10 @@ export const opened = (lib: Library, known: Map<string, Spot>): Library => ({
 
 export const titleOf = (text: string) => text.split('\n')[0]!.trim()
 
-export const defaultLineName = (a: LatLon, b: LatLon) => `${Math.round(spanGeometry(a, b).length)} m line`
+export const defaultLineName = (a: LatLon, b: LatLon) => {
+  const metres = Math.round(spanGeometry(a, b).length)
+  return t(`${metres} m line`, `${metres}-m-Line`)
+}
 
 /** A line without a name of its own is called by its length, worked out each time so it stays true. */
 export const lineTitle = (l: Pick<SpotLine, 'name' | 'a' | 'b'>) => titleOf(l.name) || defaultLineName(l.a, l.b)
@@ -75,7 +79,7 @@ export const lineTitle = (l: Pick<SpotLine, 'name' | 'a' | 'b'>) => titleOf(l.na
  * a spot of one line is that line, and the name given when it was saved is the spot's.
  */
 export function spotTitle(s: Spot): string {
-  return titleOf(s.name) || (s.lines[0] ? lineTitle(s.lines[0]) : 'Untitled')
+  return titleOf(s.name) || (s.lines[0] ? lineTitle(s.lines[0]) : t('Untitled', 'Ohne Namen'))
 }
 
 const byPlace = (p: LatLon, q: LatLon) => p.lat - q.lat || p.lon - q.lon
@@ -151,7 +155,7 @@ export function merged(mine: Spot[], incoming: Spot[]): { spots: Spot[]; added: 
       out.push(spot)
       continue
     }
-    out.push({ ...spot, id: newId(), name: retitled(spot.name || spotTitle(spot), ' (imported)') })
+    out.push({ ...spot, id: newId(), name: retitled(spot.name || spotTitle(spot), t(' (imported)', ' (importiert)')) })
   }
   return { spots: out, added }
 }
@@ -206,7 +210,7 @@ export interface ExportFile {
 /** Spots out of an export file. Throws on anything that is not one. */
 export function parseExport(text: string): ExportFile {
   const raw = JSON.parse(text) as { spots?: unknown; sealed?: { vault?: unknown; spots?: unknown } }
-  if (!Array.isArray(raw?.spots)) throw new Error('not a Highline Finder export')
+  if (!Array.isArray(raw?.spots)) throw new Error(t('not a Highline Finder export', 'kein Export aus dem Highline Finder'))
   const vault = parseVault(raw.sealed?.vault)
   const sealed = Array.isArray(raw.sealed?.spots)
     ? (raw.sealed.spots as { id?: unknown; data?: unknown }[]).filter(

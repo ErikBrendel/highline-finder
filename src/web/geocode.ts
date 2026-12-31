@@ -5,6 +5,8 @@
  * typing instead of asking on every letter.
  */
 
+import { t } from './i18n.js'
+
 type Bbox = [south: number, west: number, north: number, east: number]
 
 export interface Place {
@@ -42,7 +44,7 @@ export function parseCoordinates(text: string): Place | null {
   if (!m) return null
   const [lat, lon] = [Number(m[1]), Number(m[2])]
   if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return null
-  return { name: `${lat}, ${lon}`, detail: 'Coordinates', bbox: around(lat, lon) }
+  return { name: `${lat}, ${lon}`, detail: t('Coordinates', 'Koordinaten'), bbox: around(lat, lon) }
 }
 
 export function toPlaces(features: PhotonFeature[]): Place[] {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { t } from './i18n.js'
 
 /**
  * Hands over the address bar: the native share sheet on a touch device, the clipboard everywhere
@@ -10,7 +11,11 @@ import { useEffect, useRef, useState } from 'react'
  * hand -- which on the phone, in the chat app, is where most links to this thing start.
  */
 
-const WORDS = { copied: 'copied', failed: 'copy failed', asking: 'secret! share?' } as const
+const WORDS = {
+  copied: t('copied', 'kopiert'),
+  failed: t('copy failed', 'Kopieren fehlgeschlagen'),
+  asking: t('secret! share?', 'geheim! teilen?'),
+}
 
 // The sheet is the better path only where the targets are chat apps and the alternative is copy,
 // switch app, paste. Desktop Chrome and Safari also offer `share`, but there it opens a Mail and
@@ -21,8 +26,8 @@ const wantsSheet = () =>
 
 export function ShareButton({
   className,
-  label = 'share',
-  title = 'Send a link to exactly this view',
+  label = t('share', 'teilen'),
+  title = t('Send a link to exactly this view', 'Einen Link zu genau dieser Ansicht schicken'),
   url = () => location.href,
   secret = false,
 }: {
@@ -73,7 +78,14 @@ export function ShareButton({
     <button
       className={className}
       onClick={() => (secret && state !== 'asking' ? say('asking') : void share())}
-      title={secret ? 'This is a secret spot: the link carries its exact anchors. Click again to share it.' : title}
+      title={
+        secret
+          ? t(
+              'This is a secret spot: the link carries its exact anchors. Click again to share it.',
+              'Das ist ein geheimer Spot: Der Link enthält die genauen Anker. Zum Teilen noch einmal klicken.',
+            )
+          : title
+      }
       data-state={state}
     >
       {state === 'idle' ? label : WORDS[state]}

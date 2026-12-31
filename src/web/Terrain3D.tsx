@@ -14,6 +14,7 @@ import {
   COVER, EMPTY_MESH, coverOf, drape, extentOf, fillGaps, fineSquaresAround, groundAround, latticeOf, meshOf, samplePatch, withFineGround, type CoverClass, type MeshData, standingHeight, type Patch, type Readers,
 } from './terrainMesh.js'
 import { buildingMesh, type BuildingCells } from './buildingMesh.js'
+import { decimal, t } from './i18n.js'
 import { failureText, report } from './report.js'
 import type { LatLon } from './planPoints.js'
 import type { NoFall, Scene3D } from './scene3d.js'
@@ -741,7 +742,7 @@ export function Terrain3D({
       clearTimeout(refreshing)
 
       const fine = samplePatch(g.centre, finely.halfSide, finely.side, readers)
-      if (!fine.measured) throw refused[0]?.reason ?? new Error('no elevation for the ground around this line')
+      if (!fine.measured) throw refused[0]?.reason ?? new Error(t('no elevation for the ground around this line', 'keine Höhendaten für das Gelände um diese Line'))
       for (const r of refused) console.warn('[highline] part of the 3D view has no ground:', r.reason)
       provisional.current = false
       patch.current = fine
@@ -869,36 +870,41 @@ export function Terrain3D({
       <div className="canvas" ref={host} />
       {state === 'loading' && (
         <div className="scenenote" role="status">
-          <b>{fetching?.rough ? 'Blue: rough ground' : 'Blue: heights are guessed'}</b>
+          <b>{fetching?.rough ? t('Blue: rough ground', 'Blau: grobes Gelände') : t('Blue: heights are guessed', 'Blau: Höhen sind geraten')}</b>
           <span>
             {fetching && fetching.done < fetching.total
-              ? `loading exact ground and trees: ${fetching.done} of ${fetching.total}`
-              : 'drawing the ground…'}
+              ? t(
+                  `loading exact ground and trees: ${fetching.done} of ${fetching.total}`,
+                  `genaues Gelände und Bäume laden: ${fetching.done} von ${fetching.total}`,
+                )
+              : t('drawing the ground…', 'Gelände wird gezeichnet …')}
           </span>
           <i className="bar" style={{ '--done': fetching ? fetching.done / (fetching.total || 1) : 0 } as CSSProperties} />
         </div>
       )}
       {state === 'rough' && (
         <div className="scenenote" data-corner="true">
-          <span>Rough ground only: this line is too long for the exact one</span>
+          <span>{t('Rough ground only: this line is too long for the exact one', 'Nur grobes Gelände: Für das genaue ist diese Line zu lang')}</span>
         </div>
       )}
       {state === 'failed' && (
         <div className="scenenote" data-corner="true" data-bad="true">
-          <span>No measured ground for the 3D view &mdash; {failed}</span>
+          <span>{t('No measured ground for the 3D view —', 'Kein vermessenes Gelände für die 3D-Ansicht –')} {failed}</span>
         </div>
       )}
       {textured && <span className="scenecredit">{IMAGERY_SHORT}</span>}
       {drawn && (
         <div className="switches3d">
-          <Switch on={trees} onToggle={setTrees} title={trees ? 'Hide the trees' : 'Show the trees'}>
+          <Switch on={trees} onToggle={setTrees} title={trees ? t('Hide the trees', 'Bäume ausblenden') : t('Show the trees', 'Bäume einblenden')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 16h14zM12 16v5" /></svg>
           </Switch>
           {state === 'ready' && (
             <Switch
               on={fitWalls}
               onToggle={setFitWalls}
-              title={fitWalls ? 'Show buildings as the raw 1 m height cells' : 'Show buildings with walls fitted to the cells'}
+              title={fitWalls
+                ? t('Show buildings as the raw 1 m height cells', 'Gebäude als rohe 1-m-Höhenzellen zeigen')
+                : t('Show buildings with walls fitted to the cells', 'Gebäude mit angepassten Wänden zeigen')}
             >
               &#x25b1;
             </Switch>
@@ -906,7 +912,7 @@ export function Terrain3D({
           <Switch
             on={spin}
             onToggle={setSpin}
-            title={spin ? 'Stop the camera circling' : 'Let the camera circle on its own'}
+            title={spin ? t('Stop the camera circling', 'Kamera nicht mehr kreisen lassen') : t('Let the camera circle on its own', 'Kamera von selbst kreisen lassen')}
           >
             &#x27f3;
           </Switch>
@@ -914,14 +920,14 @@ export function Terrain3D({
       )}
       {drawn && lineSwitches && <div className="layers">{lineSwitches}</div>}
       {drawn && picked && (
-        <div className="nudge" role="group" aria-label={`Anchor ${picked.toUpperCase()}`}>
+        <div className="nudge" role="group" aria-label={`${t('Anchor', 'Anker')} ${picked.toUpperCase()}`}>
           <div className="which">
             {(['a', 'b'] as const).map((end) => (
               <button
                 key={end}
                 data-active={end === picked}
                 onClick={() => setPicked(end)}
-                aria-label={`Look at anchor ${end.toUpperCase()}`}
+                aria-label={t(`Look at anchor ${end.toUpperCase()}`, `Anker ${end.toUpperCase()} ansehen`)}
               >
                 {end.toUpperCase()}
               </button>
@@ -930,10 +936,10 @@ export function Terrain3D({
           {onMoveAnchor && (
             <>
               <div className="pad">
-                <button onClick={() => nudge(0, 1)} aria-label="Away from you" style={{ gridArea: 'up' }}>&#9650;</button>
-                <button onClick={() => nudge(-1, 0)} aria-label="Left" style={{ gridArea: 'left' }}>&#9664;</button>
-                <button onClick={() => nudge(1, 0)} aria-label="Right" style={{ gridArea: 'right' }}>&#9654;</button>
-                <button onClick={() => nudge(0, -1)} aria-label="Towards you" style={{ gridArea: 'down' }}>&#9660;</button>
+                <button onClick={() => nudge(0, 1)} aria-label={t('Away from you', 'Von dir weg')} style={{ gridArea: 'up' }}>&#9650;</button>
+                <button onClick={() => nudge(-1, 0)} aria-label={t('Left', 'Links')} style={{ gridArea: 'left' }}>&#9664;</button>
+                <button onClick={() => nudge(1, 0)} aria-label={t('Right', 'Rechts')} style={{ gridArea: 'right' }}>&#9654;</button>
+                <button onClick={() => nudge(0, -1)} aria-label={t('Towards you', 'Zu dir hin')} style={{ gridArea: 'down' }}>&#9660;</button>
               </div>
               <div className="steps">
                 {STEPS.map((m) => (
@@ -944,16 +950,19 @@ export function Terrain3D({
               </div>
             </>
           )}
-          <button className="done" onClick={() => setPicked(null)}>{onMoveAnchor ? 'done' : 'back'}</button>
+          <button className="done" onClick={() => setPicked(null)}>{onMoveAnchor ? t('done', 'fertig') : t('back', 'zurück')}</button>
         </div>
       )}
       {drawn && (
         <div className="scenelegend">
           <span className="ref">
-            for scale: {state === 'ready' ? 'a person, and a 7 m camper' : state === 'rough' ? '50 m squares' : '10 m squares'}
+            {t('for scale:', 'zum Vergleich:')}{' '}
+            {state === 'ready' ? t('a person, and a 7 m camper', 'ein Mensch und ein 7-m-Wohnmobil')
+              : state === 'rough' ? t('50 m squares', '50-m-Quadrate')
+              : t('10 m squares', '10-m-Quadrate')}
           </span>
           <span className="heights">
-            heights
+            {t('heights', 'Höhen')}
             {FACTORS.map((k) => (
               <button
                 key={k}
@@ -961,19 +970,22 @@ export function Terrain3D({
                 onClick={() => setExaggeration(k)}
                 title={
                   k === 1
-                    ? 'True to life. Brandenburg is flat, and this is how flat.'
-                    : `Every height ${k} times life size, the span and its sag included`
+                    ? t('True to life. Brandenburg is flat, and this is how flat.', 'Maßstabsgetreu. Brandenburg ist flach, und zwar so flach.')
+                    : t(`Every height ${k} times life size, the span and its sag included`, `Alle Höhen ${decimal(k)}-fach, auch die Line und ihr Durchhang`)
                 }
               >
-                &times;{k}
+                &times;{decimal(k)}
               </button>
             ))}
           </span>
-          {coverPending && ' finding water and roads…'}
-          {measured < 0.995 && ` ${Math.round((1 - measured) * 100)} % without heights ·`}
+          {coverPending && t(' finding water and roads…', ' Wasser und Straßen werden gesucht …')}
+          {measured < 0.995 && ` ${Math.round((1 - measured) * 100)} % ${t('without heights', 'ohne Höhen')} ·`}
           {onMoveAnchor
-            ? ' tap an anchor to pick it, then drag it or step it · drag elsewhere to turn'
-            : ' drag to turn'}
+            ? t(
+                ' tap an anchor to pick it, then drag it or step it · drag elsewhere to turn',
+                ' Anker antippen, dann ziehen oder schrittweise verschieben · daneben ziehen zum Drehen',
+              )
+            : t(' drag to turn', ' ziehen zum Drehen')}
         </div>
       )}
     </div>

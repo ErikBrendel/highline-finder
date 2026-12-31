@@ -1,4 +1,5 @@
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
+import { t } from './i18n.js'
 import { failureText, onFailure, type Failure } from './report.js'
 
 /**
@@ -144,30 +145,30 @@ function SoftFailures() {
 
 function ErrorReport({ caught, onDismiss }: { caught: Caught; onDismiss: (() => void) | null }) {
   const text = describe(caught)
-  const [copyLabel, setCopyLabel] = useState('copy')
+  const [copyLabel, setCopyLabel] = useState(t('copy', 'kopieren'))
 
   // The clipboard API needs a secure context and a permission, and this is the moment least worth
   // failing silently at -- so say which happened, and leave the text selectable either way.
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
-      setCopyLabel('copied')
+      setCopyLabel(t('copied', 'kopiert'))
     } catch {
-      setCopyLabel('blocked — select it instead')
+      setCopyLabel(t('blocked — select it instead', 'blockiert – bitte von Hand markieren'))
     }
-    setTimeout(() => setCopyLabel('copy'), 2500)
+    setTimeout(() => setCopyLabel(t('copy', 'kopieren')), 2500)
   }
 
   return (
     <div className="crash" data-fatal={caught.fatal}>
       <div className="crash-head">
-        <strong>{caught.fatal ? 'The app crashed' : 'Something failed in the background'}</strong>
+        <strong>{caught.fatal ? t('The app crashed', 'Die App ist abgestürzt') : t('Something failed in the background', 'Im Hintergrund ist etwas schiefgegangen')}</strong>
         <span className="spacer" />
         <button onClick={copy}>{copyLabel}</button>
         {onDismiss ? (
-          <button onClick={onDismiss}>dismiss</button>
+          <button onClick={onDismiss}>{t('dismiss', 'schließen')}</button>
         ) : (
-          <button onClick={() => location.reload()}>reload</button>
+          <button onClick={() => location.reload()}>{t('reload', 'neu laden')}</button>
         )}
       </div>
       <pre>{text}</pre>

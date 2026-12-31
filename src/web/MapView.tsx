@@ -3,6 +3,7 @@ import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
 import type { Params } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
+import { t } from './i18n.js'
 import { report } from './report.js'
 import {
   BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, OSM_ATTR, PUBLIC_COLOR, SCORE_COLOR, SPAN_CAPS,
@@ -217,7 +218,9 @@ function lockMarker(marker: maplibregl.Marker, editable: boolean) {
   marker.setDraggable(editable)
   const node = marker.getElement()
   node.dataset.editing = String(editable)
-  node.title = editable ? 'Drag to move this anchor' : 'Edit the line to move this anchor'
+  node.title = editable
+    ? t('Drag to move this anchor', 'Ziehen, um diesen Anker zu verschieben')
+    : t('Edit the line to move this anchor', 'Line bearbeiten, um diesen Anker zu verschieben')
 }
 
 function lineFeature(a: LatLon, b: LatLon): GeoJSON.FeatureCollection {
@@ -385,6 +388,13 @@ export function MapView({
        * Compact keeps every credit a click away at every width, which is what the licences ask for.
        */
       attributionControl: { customAttribution: DATA_ATTRIBUTION, compact: true },
+      locale: t<Record<string, string>>({}, {
+        'AttributionControl.ToggleAttribution': 'Quellen ein- oder ausblenden',
+        'Map.Title': 'Karte',
+        'Marker.Title': 'Markierung auf der Karte',
+        'NavigationControl.ZoomIn': 'Vergrößern',
+        'NavigationControl.ZoomOut': 'Verkleinern',
+      }),
       style: {
         version: 8,
         sources: Object.fromEntries(
@@ -967,7 +977,7 @@ export function MapView({
               setMenu(null)
             }}
           >
-            Set point A
+            {t('Set point A', 'Punkt A setzen')}
           </button>
           <button
             onClick={() => {
@@ -975,7 +985,7 @@ export function MapView({
               setMenu(null)
             }}
           >
-            Set point B
+            {t('Set point B', 'Punkt B setzen')}
           </button>
           {canClear && (custom.a || custom.b) && (
             <button
@@ -984,7 +994,7 @@ export function MapView({
                 setMenu(null)
               }}
             >
-              Close line
+              {t('Close line', 'Line schließen')}
             </button>
           )}
           <div className="coord">

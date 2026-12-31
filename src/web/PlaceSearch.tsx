@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { parseCoordinates, searchPlaces, type Place } from './geocode.js'
+import { t } from './i18n.js'
 
 const PAUSE_MS = 300
 const MIN_LETTERS = 3
@@ -73,8 +74,8 @@ export function PlaceSearch({ onPick }: { onPick: (place: Place) => void }) {
         enterKeyHint="search"
         autoComplete="off"
         value={text}
-        placeholder="Find a place, or paste coordinates"
-        aria-label="Find a place"
+        placeholder={t('Find a place, or paste coordinates', 'Ort oder Koordinaten suchen')}
+        aria-label={t('Find a place', 'Ort suchen')}
         onChange={(e) => type(e.target.value)}
       />
       {asked && (
@@ -85,9 +86,9 @@ export function PlaceSearch({ onPick }: { onPick: (place: Place) => void }) {
               <span>{p.detail}</span>
             </button>
           ))}
-          {!answer && <p>Searching…</p>}
-          {answer && 'failed' in answer && <p>The place search did not answer. Try again in a moment.</p>}
-          {answer && 'places' in answer && !places.length && <p>No place of that name in Germany.</p>}
+          {!answer && <p>{t('Searching…', 'Suche läuft …')}</p>}
+          {answer && 'failed' in answer && <p>{t('The place search did not answer. Try again in a moment.', 'Die Ortssuche hat nicht geantwortet. Versuch es gleich noch einmal.')}</p>}
+          {answer && 'places' in answer && !places.length && <p>{t('No place of that name in Germany.', 'Kein Ort mit diesem Namen in Deutschland.')}</p>}
         </div>
       )}
     </form>

@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react'
+import { t } from './i18n.js'
 
 const Eye = ({ open }: { open: boolean }) => (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -18,7 +19,7 @@ export function Layer({ name, note, on, onToggle, children, ...rest }: {
 } & Omit<HTMLAttributes<HTMLButtonElement>, 'onToggle'>) {
   return (
     <div className="layer">
-      <button className="eye" role="switch" aria-checked={on} onClick={() => onToggle(!on)} title={`${on ? 'Hide' : 'Show'} ${name.toLowerCase()}`} {...rest}>
+      <button className="eye" role="switch" aria-checked={on} onClick={() => onToggle(!on)} title={t(`${on ? 'Hide' : 'Show'} ${name.toLowerCase()}`, `${name} ${on ? 'ausblenden' : 'einblenden'}`)} {...rest}>
         <Eye open={on} />
         <b>{name}</b>
         <span>{note}</span>
@@ -37,7 +38,7 @@ export interface ActiveFilter {
 export const FilterChips = ({ active }: { active: ActiveFilter[] }) => (
   <div className="chips">
     {active.map(({ label, clear }) => (
-      <button key={label} onClick={clear} title="Remove this filter">{label} &times;</button>
+      <button key={label} onClick={clear} title={t('Remove this filter', 'Diesen Filter entfernen')}>{label} &times;</button>
     ))}
   </div>
 )

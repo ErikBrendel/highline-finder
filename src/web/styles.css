@@ -477,10 +477,18 @@ header[data-measuring] .spacer { flex: none; }
   border-bottom: 1px solid var(--border);
 }
 .guide .head strong { font-size: 14px; }
+.guide .languages { display: flex; gap: 4px; margin-left: auto; margin-right: 12px; }
+.guide .languages button {
+  background: transparent; border: 1px solid transparent; color: var(--muted);
+  border-radius: 5px; cursor: pointer; padding: 2px 8px; font-size: 11px;
+}
+.guide .languages button:hover { color: var(--text); }
+.guide .languages button[aria-pressed='true'] { border-color: var(--accent); color: var(--text); cursor: default; }
 .guide .close {
   margin-left: auto; background: transparent; border: 1px solid var(--border);
   color: var(--muted); border-radius: 5px; cursor: pointer; padding: 2px 8px; font-size: 11px;
 }
+.guide .languages + .close { margin-left: 0; }
 .guide .close:hover { color: var(--text); }
 .guide .body {
   overflow-y: auto;
@@ -1258,6 +1266,7 @@ header[data-measuring] .spacer { flex: none; }
   /* Full width and no resizing: there is nothing to drag it into. */
   .details { width: calc(100% - 20px); max-height: 55%; }
   .details .grip { display: none; }
+  .details .head { flex-wrap: wrap; row-gap: 6px; }
   .details .show,
   .details .read { gap: 6px; }
   /* A third of the screen, because the first one should reach the profile and the first figures.
@@ -1338,6 +1347,10 @@ header[data-fit~='hf'] h1 .abbr,
 header[data-fit~='gm'] .gm .abbr,
 header[data-fit~='mine'] .spotsbtn .abbr { display: inline; }
 header[data-fit~='notitle'] h1 { display: none; }
+header[data-fit~='tight'] { gap: 4px; padding-left: 8px; padding-right: 8px; }
+header[data-fit~='tight'] :is(.spotsbtn, .external, .share) { padding-left: 5px; padding-right: 5px; }
+header[data-fit~='tight'] .logo { margin-right: 0; }
+header[data-fit~='nologo'] .logo { display: none; }
 
 
 /* Crash report. Fixed and on top of everything, because whatever it is reporting has already gone
@@ -1493,6 +1506,7 @@ header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: currentCol
   flex: none; width: 52px; font: inherit; font-size: 11px; color: var(--muted);
   border: 1px solid var(--border); border-radius: 5px; background: var(--panel-2); cursor: pointer;
 }
+.spotlist select.move:lang(de) { width: 82px; }
 .spots .note { color: var(--muted); font-size: 12px; margin: 0; }
 .spots label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
 .spots textarea.grow {
