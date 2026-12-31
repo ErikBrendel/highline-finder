@@ -1200,8 +1200,8 @@ export function App() {
                       <i aria-hidden="true" />
                     </button>
                   )}
+                  {showFound && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
                 </Layer>
-              {showFound && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
             </div>
           {showFound && showFilters && bounds && (
             <div className="filters">

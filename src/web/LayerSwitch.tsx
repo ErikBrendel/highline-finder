@@ -8,7 +8,7 @@ const Eye = ({ open }: { open: boolean }) => (
   </svg>
 )
 
-/** One thing the map shows, and whether it does. `children` sit beside the switch, in the same row. */
+/** One thing the map shows, and whether it does. `children` sit beside the switch, chips below it. */
 export function Layer({ name, note, on, onToggle, children, ...rest }: {
   name: string
   note: ReactNode
@@ -33,7 +33,7 @@ export interface ActiveFilter {
   clear: () => void
 }
 
-/** What a shut filter panel is hiding, each removable without opening it. */
+/** The filters in use, each removable without looking for its slider. */
 export const FilterChips = ({ active }: { active: ActiveFilter[] }) => (
   <div className="chips">
     {active.map(({ label, clear }) => (
