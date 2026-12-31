@@ -27,21 +27,22 @@ export const centreOf = (s: Spot): LatLon => {
 export const spotSize = ({ lines }: Spot) =>
   lines.length > 1 ? `${lines.length} ${t('lines', 'Lines')}` : `${Math.round(spanGeometry(lines[0]!.a, lines[0]!.b).length)} m`
 
-export const PanelHead =({ title, back, tag, onClose }: {
+export const PanelHead = ({ title, back, tag, onClose }: {
   title: string
   back?: { go: () => void; disabled: boolean }
   tag?: string
-  onClose: () => void
+  /** Null while an edited line holds the panel open. */
+  onClose: (() => void) | null
 }) => (
   <div className="spotshead">
     {back && <button className="back" onClick={back.go} disabled={back.disabled} aria-label={t('All spots', 'Alle Spots')}>&larr;</button>}
     <strong>{title}</strong>
     {tag && <span className="unsaved">{tag}</span>}
-    <button className="close" onClick={onClose} aria-label={t('Close', 'Schließen')}>&times;</button>
+    <button className="close" onClick={onClose ?? undefined} disabled={!onClose} aria-label={t('Close', 'Schließen')}>&times;</button>
   </div>
 )
 
-export const SpotRow = ({ title, sub, active, secret, lit, onLit, onOpen, onLeave }: {
+export const SpotRow = ({ title, sub, active, secret, lit, onLit, onOpen }: {
   title: string
   sub: ReactNode
   active: boolean
@@ -49,7 +50,6 @@ export const SpotRow = ({ title, sub, active, secret, lit, onLit, onOpen, onLeav
   lit: Lit
   onLit: (lit: Lit | null) => void
   onOpen: () => void
-  onLeave: () => void
 }) => (
   <li>
     <button
@@ -58,8 +58,7 @@ export const SpotRow = ({ title, sub, active, secret, lit, onLit, onOpen, onLeav
       onClick={() => {
         // Opening swaps this list for the spot's own, so the row is gone before the mouse leaves it.
         onLit(null)
-        if (active) onLeave()
-        else onOpen()
+        onOpen()
       }}
       title={active ? t('Click again to close', 'Zum Schließen noch einmal klicken') : undefined}
       onMouseEnter={() => onLit(lit)}

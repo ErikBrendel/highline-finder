@@ -3,7 +3,7 @@ import {
   exportText, linesInOrder, merged, nearbySpots, opened, parseExport, rebased, sealedForm, spotFromHash, spotHash, spotOfText,
   spotsInOrder, spotText, spotTitle, type Spot, type SpotLine,
 } from './spots.js'
-import { joined, movedLine, reopened, startingPoint, visibleOf } from './useSpots.js'
+import { closed, joined, movedLine, reopened, startingPoint, visibleOf } from './useSpots.js'
 import { newVault, openVault, seal, unseal } from './vault.js'
 
 const line = (lat: number, name = 'a line'): SpotLine => ({
@@ -118,6 +118,15 @@ describe('rebased', () => {
     expect(out.spots.map((s) => [s.id, s.name])).toEqual([['s1', 'mine'], ['s3', '']])
     expect(out.draft).toEqual(line(61))
     expect(out.spots[0]).toBe(next.spots[0])
+  })
+})
+
+describe('closed', () => {
+  it('goes from a line to its spot, and from there to nothing', () => {
+    const atSpot = { kind: 'spot', spot: 's1', line: null, editing: false } as const
+    expect(closed({ ...atSpot, line: 1 })).toEqual(atSpot)
+    expect(closed(atSpot)).toEqual({ kind: 'none' })
+    expect(closed({ kind: 'found', name: null, linked: false })).toEqual({ kind: 'none' })
   })
 })
 

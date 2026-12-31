@@ -315,7 +315,9 @@ interface Props {
   onRig: (r: RigHeights | null) => void
   /** Swap which end is A. See flipAnchors in App. */
   onFlip: () => void
-  guideOpen: boolean
+  /** The anchor the 3D view looks at. */
+  picked: 'a' | 'b' | null
+  onPick: (end: 'a' | 'b' | null) => void
   onClose: () => void
   /** Saving the line, or where it is saved, and getting it into edit mode. */
   keep: ReactNode
@@ -363,7 +365,7 @@ const KEEP_VISIBLE = 40
 export function Details({
   c, profile, wings, cover, params, roadState, onRoof, planned, at, tooLong, failed, fetching,
   found, canopy, assumedRoof, earthMoved, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
-  rig, onRig, onFlip, guideOpen, onClose, keep, editable, holding, companions, onCompanion, lineSwitches,
+  rig, onRig, onFlip, picked, onPick, onClose, keep, editable, holding, companions, onCompanion, lineSwitches,
 }: Props) {
   /**
    * How much room the profile has, which is the only thing that decides how it is drawn.
@@ -373,30 +375,6 @@ export function Details({
    * and the labels were the same four pixels tall there.
    */
   const chartBox = useMedia('(max-width: 720px)') ? CHART_NARROW : CHART_WIDE
-
-  /**
-   * The full-screen view of one line.
-   *
-   * Not remembered between lines. It is a thing you go into to look at one place and come out of,
-   * like a photograph you hold up, and a panel that opened full every time would be in the way of
-   * the map that got you here.
-   */
-  useEffect(() => {
-    if (!full) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      // One Escape undoes one thing, topmost first. The guide listens on the window as well, so
-      // without this the key would shut the guide and drop the full view out from behind it in the
-      // same stroke. `guideOpen` stays true through the closing animation, which is what keeps a
-      // second press from landing before the dialog is actually gone.
-      if (guideOpen) return
-      // Otherwise it leaves the full view rather than closing the line, which is the smaller undo
-      // and so the one a key with no label should do.
-      onFull(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [full, guideOpen])
 
   /**
    * Where the pointer is on the profile, shared with the 3D view below it.
@@ -687,6 +665,8 @@ export function Details({
             onOtherTapped={holding ? undefined : onCompanion}
             lineSwitches={lineSwitches}
             hoverAt={hoverAt}
+            picked={picked}
+            setPicked={onPick}
             noFall={planned?.noFall ?? []}
             onMoveAnchor={editable && c ? onMoveAnchor : undefined}
           />

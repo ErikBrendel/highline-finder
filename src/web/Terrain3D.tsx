@@ -208,7 +208,7 @@ const Switch = ({ on, onToggle, title, children }: {
 )
 
 export function Terrain3D({
-  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, onMoveAnchor, onOtherTapped, noFall, lineSwitches,
+  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, picked, setPicked, onMoveAnchor, onOtherTapped, noFall, lineSwitches,
 }: {
   a: Pos
   b: Pos
@@ -222,6 +222,9 @@ export function Terrain3D({
   onOtherTapped?: (index: number) => void
   /** Where along the span the profile chart's pointer is, in metres, or null when it has left. */
   hoverAt?: number | null
+  /** The anchor looked at. Tapping one brings the camera to it, and while editing offers steps. */
+  picked: 'a' | 'b' | null
+  setPicked: (end: 'a' | 'b' | null) => void
   /** Omit to make the view read-only; with it, a tapped anchor can be stepped or dragged. */
   onMoveAnchor?: (which: 'a' | 'b', at: LatLon) => void
   /** In metres from A, as the planner measures them. */
@@ -307,13 +310,9 @@ export function Terrain3D({
   /** Whether the imagery landed, since the credit is owed only once its pixels are on screen. */
   const [textured, setTextured] = useState(false)
 
-  /**
-   * The anchor looked at, and how far one press of an arrow moves it. Tapping an anchor brings the
-   * camera to it, and while editing offers steps: exact, and as small as a decimetre.
-   */
-  const [picked, setPicked] = useState<'a' | 'b' | null>(null)
   const pickedRef = useRef(picked)
   pickedRef.current = picked
+  /** How far one press of an arrow moves the picked anchor: exact, and as small as a decimetre. */
   const [step, setStep] = useState(0.5)
   useEffect(() => {
     scene.current?.focus(picked === null ? null : picked === 'a' ? 0 : 1)
@@ -339,11 +338,6 @@ export function Terrain3D({
     const onKey = (e: KeyboardEvent) => {
       // A focused slider owns its own arrow keys.
       if (e.target instanceof HTMLInputElement) return
-      if (e.key === 'Escape') {
-        // Captured ahead of the full view's own Escape, which would otherwise leave the view too.
-        e.stopImmediatePropagation()
-        return setPicked(null)
-      }
       const dir = KEYS[e.key]
       if (!dir) return
       e.preventDefault()
@@ -719,7 +713,7 @@ export function Terrain3D({
         movable: () => !!moveRef.current,
         onAnchorTapped: (which) => {
           const end = which === 0 ? 'a' : 'b'
-          setPicked((cur) => (cur === end ? null : end))
+          setPicked(pickedRef.current === end ? null : end)
         },
         onAnchorMoved: (which, x, z) => moveRef.current?.(which === 0 ? 'a' : 'b', toWgs84(g.centre.e + x, g.centre.n - z)),
         onElsewhereTapped: () => setPicked(null),

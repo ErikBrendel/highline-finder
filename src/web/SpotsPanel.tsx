@@ -236,7 +236,7 @@ const importNote = (r: Exclude<Imported, 'password' | 'wrong password'>) =>
 
 const linkTo = (s: Spot) => `${location.origin}${location.pathname}#${spotHash(s)}`
 
-export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onLit, onFocus, onClose }: {
+export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onLit, onFocus, onBack, onClose }: {
   spots: Spots
   /** A link to the open line, which the address bar does not carry while it is a secret one. */
   lineUrl: () => string
@@ -248,9 +248,10 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
   onSaving: (on: boolean) => void
   onLit: (lit: Lit | null) => void
   onFocus: (spot: Spot) => void
-  onClose: () => void
+  /** Out of the open spot, to the list. */
+  onBack: () => void
+  onClose: (() => void) | null
 }) {
-  const [browsing, setBrowsing] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   /** What the foot of the list is asking about, if anything. */
   const [pane, setPane] = useState<null | 'export' | 'password' | { file: ExportFile }>(null)
@@ -263,8 +264,6 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
   const file = useRef<HTMLInputElement>(null)
   const { lib, open, holding } = spots
   const spot = open.kind === 'public' ? null : spots.spot
-  const spotKey = spot?.id ?? null
-  useEffect(() => setBrowsing(false), [spotKey])
   useEffect(() => () => onLit(null), [onLit])
 
   const sorted = spotsInOrder(lib.spots).map((s) => ({ s, metres: centre ? spanGeometry(centre, centreOf(s)).length : null }))
@@ -306,18 +305,18 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
     )
   }
 
-  if (!spot || browsing) {
+  if (!spot) {
     const row = (key: string, title: string, sub: ReactNode, active: boolean, onOpen: () => void, lit: Lit, secret = false) => (
-      <SpotRow key={key} {...{ title, sub, active, secret, lit, onLit, onOpen }} onLeave={spots.leaveSpot} />
+      <SpotRow key={key} {...{ title, sub, active, secret, lit, onLit, onOpen }} />
     )
     return (
       <aside className="spots">
         {head(t('My lines', 'Meine Lines'))}
         <ul className="spotlist">
           {spots.shared && row('shared', spotTitle(spots.shared), <><span className="unsaved">{t('shared', 'geteilt')}</span> · {spotSize(spots.shared)}</>,
-            open.kind === 'shared', () => { spots.openShared(null); setBrowsing(false); onFocus(spots.shared!) }, { spot: 'shared', line: null })}
+            false, () => { spots.openShared(null); onFocus(spots.shared!) }, { spot: 'shared', line: null })}
           {lib.draft && row('draft', lineTitle(lib.draft), <span className="draft">{t('draft', 'Entwurf')}</span>,
-            open.kind === 'draft', spots.openDraft, { spot: 'draft', line: null })}
+            open.kind === 'draft', open.kind === 'draft' ? spots.leaveSpot : spots.openDraft, { spot: 'draft', line: null })}
           {sorted.map(({ s, metres }) => row(
             s.id,
             spotTitle(s),
@@ -326,8 +325,8 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
               {spotSize(s)}
               {metres !== null && ` · ${away(metres)}`}
             </>,
-            s.id === spot?.id,
-            () => { spots.openSpot(s.id); setBrowsing(false); onFocus(s) },
+            false,
+            () => { spots.openSpot(s.id, null); onFocus(s) },
             { spot: s.id, line: null },
             s.secret,
           ))}
@@ -446,7 +445,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
   const active = spots.active
   return (
     <aside className="spots">
-      {head(spotTitle(spot), () => setBrowsing(true), isShared ? t('shared, not saved', 'geteilt, nicht gespeichert') : undefined)}
+      {head(spotTitle(spot), onBack, isShared ? t('shared, not saved', 'geteilt, nicht gespeichert') : undefined)}
       {!isShared && (
         <label className="spotname">
           Spot
@@ -459,7 +458,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
         holding={holding}
         litAs={isShared ? 'shared' : spot.id}
         onLit={onLit}
-        onOpen={(i) => (isShared ? spots.openShared(i) : spots.openLine(spot.id, i))}
+        onOpen={(i) => (isShared ? spots.openShared(i) : spots.openSpot(spot.id, i))}
         onClose={spots.close}
       >
         {(i) => !isShared && !holding && (

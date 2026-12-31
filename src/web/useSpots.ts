@@ -97,6 +97,11 @@ export function startingPoint(lib: Library, publicSpots: Spot[], { line: { a, b 
 
 const publicSpot = (id: string): Spot => PUBLIC_SPOTS.find((s) => s.id === id)!
 
+/** One step out: from a line of a spot to the spot, from anything else to nothing. */
+export const closed = (o: Open): Open => ('line' in o && o.line !== null ? { ...o, line: null } as Open : { kind: 'none' })
+
+const placeOf = (o: Open) => [o.kind, 'spot' in o ? o.spot : null, 'line' in o ? o.line : null].join()
+
 const same = (p: unknown, q: unknown) => JSON.stringify(p) === JSON.stringify(q)
 
 /** The library without the secret spots, unless they are shown. A shell is never shown. */
@@ -181,13 +186,14 @@ export function reopened(o: Open, before: Library, after: Library): { open: Open
  *
  * `load` puts a line into the planner: the hook owns which line is open, the App owns the planner's
  * state, and every switch of line goes through here so the two cannot disagree. Everything the
- * planner then does to an editable line comes back through `sync`.
+ * planner then does to an editable line comes back through `sync`. `moved` tells a switch to something
+ * else from the same line in another state, as undo leaves it.
  *
  * Secret spots are left out of everything this hands out until they are shown, and every page load
  * starts with them hidden. With a password set they are sealed on disk and opened only in memory,
  * after the password; hiding them drops both the key and what was opened. See vault.ts.
  */
-export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void) {
+export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: boolean) => void) {
   const [start] = useState(() => {
     const lib = loadLibrary()
     return { lib, ...startingPoint(visibleOf(lib, false), PUBLIC_SPOTS, arrival) }
@@ -299,11 +305,14 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     return null
   }
   const go = (next: Open) => {
+    const moved = placeOf(next) !== placeOf(openRef.current)
     show(next)
-    load(lineOf(next))
+    load(lineOf(next), moved)
   }
 
-  const undoKey = (o: Open) => (o.kind === 'draft' ? DRAFT : o.kind === 'spot' ? o.spot : null)
+  /** What undo works on. With nothing open that is a draft line thrown away, which it brings back. */
+  const undoKey = (o: Open) =>
+    o.kind === 'spot' ? o.spot : o.kind === 'draft' || (o.kind === 'none' && !libRef.current.draft) ? DRAFT : null
 
   const step = (back: boolean) => {
     const o = openRef.current
@@ -315,10 +324,9 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     ;(back ? h.future : h.past).push(read(key))
     h.at = 0
     commit(write(libRef.current, key, to))
-    if (o.kind === 'spot' && o.line !== null) {
-      const gone = o.line >= (to as Spot).lines.length
-      go(gone ? { ...o, line: null, editing: false } : o)
-    } else go(to ? o : { kind: 'none' })
+    if (o.kind !== 'spot') go({ kind: to ? 'draft' : 'none' })
+    else if (o.line !== null && o.line >= (to as Spot).lines.length) go({ ...o, line: null, editing: false })
+    else go(o)
     setVersion((v) => v + 1)
   }
 
@@ -562,15 +570,13 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     openDraft: () => {
       if (libRef.current.draft && !held()) go({ kind: 'draft' })
     },
-    /** A found line is being looked at; the planner already holds it. */
-    viewFound: () => show({ kind: 'found', name: null, linked: false }),
-    openLine: (id: string, line: number) => {
-      if (!held()) go({ kind: 'spot', spot: id, line, editing: false })
+    openFound: (found: LineSpec) => {
+      if (held()) return
+      show({ kind: 'found', name: null, linked: false })
+      load(found, true)
     },
-    openSpot: (id: string) => {
-      const o = openRef.current
-      if (held() || (o.kind === 'spot' && o.spot === id)) return
-      go({ kind: 'spot', spot: id, line: null, editing: false })
+    openSpot: (id: string, line: number | null) => {
+      if (!held()) go({ kind: 'spot', spot: id, line, editing: false })
     },
     openShared: (line: number | null) => {
       if (!held()) go({ kind: 'shared', line })
@@ -601,7 +607,7 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
     /** The first point of a new line is down. It is the new draft line, kept in a spot only once saved. */
     beginNewLine: () => {
       if (libRef.current.draft) change(DRAFT, null)
-      show({ kind: 'draft' })
+      go({ kind: 'draft' })
     },
     /**
      * Takes a line out of its spot to wherever it should have gone, and opens it there; see
@@ -619,11 +625,9 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null) => void
       go(moved.open)
       setVersion((v) => v + 1)
     },
-    /** Closes the open line, deleting nothing: a kept line stays where it is, drawn on the map. */
+    /** Closes the open line, or else the spot, deleting nothing: a kept line stays where it is, drawn on the map. */
     close: () => {
-      const o = openRef.current
-      if (held()) return
-      go(o.kind === 'spot' || o.kind === 'shared' || o.kind === 'public' ? { ...o, line: null } : { kind: 'none' })
+      if (!held()) go(closed(openRef.current))
     },
     /** Empties the draft line. Undoable. */
     discardDraft: () => {

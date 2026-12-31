@@ -242,7 +242,7 @@ interface Props {
   visible: FoundLine[]
   /** Swell the found lines, while the control that counts them is under the pointer. */
   emphasiseLines: boolean
-  /** Whether the planned line's panel is open, which is what a tap on bare map closes first. */
+  /** Whether a line or a spot is open, which is what a tap on bare map closes first. */
   open: boolean
   basemapMix: number
   heat: HeatSpot[]
@@ -730,7 +730,7 @@ export function MapView({
         onSelectRef.current(null)
         setMenu(null)
         // With a finger there is no second button to ask for the menu with, so a tap on bare map
-        // offers it -- but only a tap that had nothing else to do. While a line is open or the menu
+        // offers it -- but only a tap that had nothing else to do. While something is open or the menu
         // is already up, the tap means "close that", and answering it with a fresh menu would put
         // something back the moment the user asked for the screen to be clear.
         if (touching.current && !dismissed) openMenu(e)

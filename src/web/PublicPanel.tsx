@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { t } from './i18n.js'
 import { spanGeometry, type LatLon } from './planPoints.js'
 import { publicAbout } from './publicAbout.js'
@@ -8,21 +8,20 @@ import { spotTitle, spotsInOrder, type Spot } from './spots.js'
 import type { Spots } from './useSpots.js'
 
 /** The public spots, and the lines of the open one: to look at, or to keep a copy of. */
-export function PublicPanel({ spots, centre, onLit, onFocus, onClose }: {
+export function PublicPanel({ spots, centre, onLit, onFocus, onBack, onClose }: {
   spots: Spots
   /** Where the map is looking, to tell how far each spot is. */
   centre: LatLon | null
   onLit: (lit: Lit | null) => void
   onFocus: (spot: Spot) => void
+  /** Out of the open spot, to the list. */
+  onBack: () => void
   onClose: () => void
 }) {
-  const { open, holding } = spots
-  const spot = open.kind === 'public' ? spots.spot : null
-  const [browsing, setBrowsing] = useState(false)
-  useEffect(() => setBrowsing(false), [spot?.id])
+  const { open, spot } = spots
   useEffect(() => () => onLit(null), [onLit])
 
-  if (!spot || open.kind !== 'public' || browsing) {
+  if (!spot || open.kind !== 'public') {
     return (
       <aside className="spots" data-public>
         <PanelHead title={t('Public lines', 'Öffentliche Lines')} onClose={onClose} />
@@ -32,16 +31,14 @@ export function PublicPanel({ spots, centre, onLit, onFocus, onClose }: {
               key={s.id}
               title={spotTitle(s)}
               sub={`${spotSize(s)}${centre ? ` · ${away(spanGeometry(centre, centreOf(s)).length)}` : ''}`}
-              active={s.id === spot?.id}
+              active={false}
               secret={false}
               lit={{ spot: s.id, line: null }}
               onLit={onLit}
               onOpen={() => {
-                if (holding) return
                 spots.openPublic(s.id, null)
                 onFocus(s)
               }}
-              onLeave={spots.leaveSpot}
             />
           ))}
         </ul>
@@ -51,7 +48,7 @@ export function PublicPanel({ spots, centre, onLit, onFocus, onClose }: {
 
   return (
     <aside className="spots" data-public>
-      <PanelHead title={spotTitle(spot)} back={{ go: () => setBrowsing(true), disabled: false }} onClose={onClose} />
+      <PanelHead title={spotTitle(spot)} back={{ go: onBack, disabled: false }} onClose={onClose} />
       <div className="about">{publicAbout()[spot.name]}</div>
       <LineList
         lines={spot.lines}

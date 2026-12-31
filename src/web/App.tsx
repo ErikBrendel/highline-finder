@@ -32,6 +32,7 @@ import { Details } from './Details.js'
 import type { WingSample } from './ProfileChart.js'
 import { Guide } from './Guide.js'
 import { useGuide } from './useGuide.js'
+import { useMedia } from './useMedia.js'
 import { fitHeader } from './headerFit.js'
 import { ShareButton } from './ShareButton.js'
 import { useRemembered } from './remembered.js'
@@ -65,6 +66,9 @@ const companionReach = (length: number) => Math.max(500, length * 0.85)
 
 /** How long the button keeps offering a wider search after a run ends. */
 const OFFER_MS = 2000
+
+/** Where Escape belongs to the field being typed in. */
+const TYPING = 'textarea, select, input:not([type=range], [type=checkbox], [type=radio])'
 
 /** How far past each anchor the profile shows terrain, and at how many samples. */
 const WING_FRACTION = 0.02
@@ -208,31 +212,64 @@ export function App() {
    * line: a switch of line comes in through `loadLine`, and every change goes back out through the
    * sync below.
    */
-  const spots = useSpots({ line: initial.line, name: initial.name, spot: sharedSpot }, (l) => loadLine(l))
+  const spots = useSpots({ line: initial.line, name: initial.name, spot: sharedSpot }, (l, moved) => loadLine(l, moved))
   const [line, setLine] = useState<LineSpec>(() =>
     spots.active ? { a: spots.active.a, b: spots.active.b, rig: spots.active.rig, sag: spots.active.sag } : initial.line,
   )
-  const loadLine = (l: LineSpec | null) => {
+  const loadLine = (l: LineSpec | null, moved: boolean) => {
     setOptimizing(false)
     setPlacing(null)
     setLine(l ? { a: l.a, b: l.b, rig: l.rig, sag: l.sag } : NO_LINE)
+    if (!l) setFull(false)
+    if (!moved) return
+    // These belong to what was open, and end with it.
+    setPicked(null)
+    setSaving(false)
+    setOffer(null)
+    setTucked(true)
   }
   useEffect(() => spots.sync(line), [line])
   /** The card is the open line: there is one exactly when a line is open, and closing it closes the line. */
   const open = !!line.a && !!line.b
-  /** Which list is open beside the map: one's own lines or the public spots. */
+  /** Which list is open beside the map while no spot is: one's own lines or the public spots. */
   const [mineOpen, setMineOpen] = useRemembered('highline-finder.spotsopen', false)
   const [publicOpen, setPublicOpen] = useState(false)
-  const panel = publicOpen ? 'public' : mineOpen ? 'mine' : null
-  const setPanel = (to: typeof panel) => {
+  const list = publicOpen ? 'public' : mineOpen ? 'mine' : null
+  const setList = (to: typeof list) => {
     setMineOpen(to === 'mine')
     setPublicOpen(to === 'public')
+  }
+  const [saving, setSaving] = useState(false)
+  /** On a phone the sidebar covers the map, so an open line puts it away until it is asked for or the line is closed. */
+  const [tucked, setTucked] = useState(true)
+  const phone = useMedia('(max-width: 720px)')
+  /** An open spot and its lines in the sidebar are one state: neither is there without the other. */
+  const spotPanel = !spots.spot ? null : spots.open.kind === 'public' ? 'public' : 'mine'
+  const panel = saving ? 'mine' : phone && tucked && open ? null : spotPanel ?? list
+  const closePanel = () => {
+    setSaving(false)
+    if (phone && open && spotPanel) return setTucked(true)
+    setList(null)
+    if (spotPanel) spots.leaveSpot()
+  }
+  const togglePanel = (which: 'mine' | 'public') => {
+    if (panel === which) return closePanel()
+    setSaving(false)
+    if (spotPanel && spotPanel !== which) spots.leaveSpot()
+    setList(which)
+    setTucked(false)
+    if (which === 'public') setShowPublic(true)
+  }
+  /** A line held in edit mode keeps its spot open, and so the sidebar, except where that only tucks away. */
+  const panelHeld = spots.holding && !phone
+  const backToList = () => {
+    setList(spotPanel)
+    spots.leaveSpot()
   }
   // A spot of one line is called by the spot's name, and so is a link to its line.
   const single = spots.spot?.lines.length === 1 ? spots.spot : null
   const activeName = (single && spots.active ? single.name : spots.active?.name) ?? (spots.open.kind === 'found' ? spots.open.name : null)
   const ownName = activeName || null
-  const [saving, setSaving] = useState(false)
   const [lit, setLit] = useState<Lit | null>(null)
   const [focus, setFocus] = useState<{ bbox: [number, number, number, number]; key: number } | null>(null)
   const focusOn = (s: Spot) => {
@@ -257,12 +294,12 @@ export function App() {
       lines.flatMap((l, line) => (spot === openId && line === openIndex ? [] : [{ spot, line, kind, l, working: spot === openId }])),
     )
   }, [spots.lib, spots.shared, spots.open, openIndex])
-  /** While a kind of line is hidden, the open spot's and the one pointed at in the list still show. */
+  /** While a kind of line is hidden, the one pointed at in the list still shows. */
   const savedDrawn: SavedDrawn[] = useMemo(
     () =>
       kept.map(({ spot, line, kind, l, working }) => ({
         spot, line, kind, a: l.a, b: l.b, working, lit: lit?.spot === spot && (lit.line === null || lit.line === line),
-      })).filter((s) => shows(s.kind) || s.working || s.lit),
+      })).filter((s) => shows(s.kind) || s.lit),
     [kept, lit, showMine, showPublic],
   )
   const mineCount = spots.lib.spots.reduce((n, s) => n + s.lines.length, 0) + (spots.lib.draft ? 1 : 0)
@@ -276,27 +313,38 @@ export function App() {
   useEffect(() => {
     if (mineCount && !keepsLines) setKeepsLines(true)
   }, [mineCount, keepsLines])
-  // Opening a line of a spot shows the spot, which is where its lines are named and kept.
+  // An open spot is always on the map: opening one shows its kind of line, and hiding that closes it.
   const openSpotId = spots.spot?.id ?? null
   useEffect(() => {
-    if (openSpotId) setPanel(spots.open.kind === 'public' ? 'public' : 'mine')
     setFoundByPublic(false)
+    if (list && spotPanel) setList(spotPanel)
+    if (spots.open.kind === 'public') setShowPublic(true)
+    if (spots.open.kind === 'spot') setShowMine(true)
   }, [openSpotId])
+  const toggleMine = (on: boolean) => {
+    setShowMine(on)
+    if (!on && (spots.open.kind === 'spot' || spots.open.kind === 'draft')) spots.leaveSpot()
+  }
+  const togglePublic = (on: boolean) => {
+    setShowPublic(on)
+    if (on) return
+    if (list === 'public') setList(null)
+    if (spots.open.kind === 'public') spots.leaveSpot()
+  }
+  const toggleFound = (on: boolean) => {
+    setShowFound(on)
+    if (!on && spots.open.kind === 'found' && !spots.open.linked) spots.close()
+  }
   /** Opens a kept line, or with no line a whole spot, from the map or the 3D view. */
   const openSaved = (spot: string, i: number | null) => {
     if (spots.holding) return
     if (spot === 'draft') return spots.openDraft()
     const known = PUBLIC_SPOTS.find((s) => s.id === spot)
-    if (i !== null) return known ? spots.openPublic(spot, i) : spot === 'shared' ? spots.openShared(i) : spots.openLine(spot, i)
+    if (known) spots.openPublic(spot, i)
+    else if (spot === 'shared') spots.openShared(i)
+    else spots.openSpot(spot, i)
     const whole = known ?? (spot === 'shared' ? spots.shared : spots.lib.spots.find((s) => s.id === spot))
-    if (!whole) return
-    if (known) spots.openPublic(spot, null)
-    else if (spot === 'shared') spots.openShared(null)
-    else spots.openSpot(spot)
-    // Here and not left to the effect that follows the open spot: the map fits the spot into the
-    // room the panel leaves, so the panel has to be there in the same render.
-    setPanel(known ? 'public' : 'mine')
-    focusOn(whole)
+    if (i === null && whole) focusOn(whole)
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -308,6 +356,21 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  })
+  /** Escape takes one step back, the topmost thing first. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role=dialog]')) return
+      if (e.target instanceof Element && e.target.matches(TYPING)) return
+      if (placing) setPlacing(null)
+      else if (saving) setSaving(false)
+      else if (picked) setPicked(null)
+      else if (full) setFull(false)
+      else spots.close()
+    }
+    // Captured, so that a dialog closing on the same key is still there to be seen.
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
   })
   // null means "as level and as high as the ground allows", the same choice the search makes.
   const [optimizing, setOptimizing] = useState(false)
@@ -341,7 +404,9 @@ export function App() {
   /** Whether the pointer is on the lines count, which is the cue to make them easy to spot. */
   const [emphasiseLines, setEmphasiseLines] = useState(false)
   /** Whether the open line fills the window. In the URL, so a link can be sent from that view. */
-  const [full, setFull] = useState(initial.full ?? false)
+  const [full, setFull] = useState(open && (initial.full ?? false))
+  /** The anchor the 3D view looks at. */
+  const [picked, setPicked] = useState<'a' | 'b' | null>(null)
   const guide = useGuide(!open)
   /**
    * Following the device, and the last position it gave.
@@ -522,9 +587,9 @@ export function App() {
     return { nearbyLines: [...ofSpot, ...crossing.filter((c) => (c.working || !land.rough) && mayCross(land, c.a, c.b))], land }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companionKey, customUtm && Math.round(customUtm.a.e / 50), customUtm && Math.round(customUtm.a.n / 50)])
-  const publicNearby = nearbyLines.filter((c) => !c.working && c.kind === 'public').length
+  const publicNearby = nearbyLines.filter((c) => c.kind === 'public').length
   const companionLines = useMemo(
-    () => nearbyLines.filter((c) => shows(c.kind) || c.working),
+    () => nearbyLines.filter((c) => shows(c.kind)),
     [nearbyLines, showMine, showPublic],
   )
   useEffect(() => {
@@ -576,14 +641,13 @@ export function App() {
    */
   const select = (id: string | null) => {
     if (spots.holding) return
-    if (id === null) return clearCustom()
+    if (id === null) return spots.close()
     if (id === PLANNED_ID) return
     const found = visible.find((c) => c.id === id)
     if (!found) return
     const rigged = Number.isFinite(found.a.aFrame) && Number.isFinite(found.b.aFrame)
     // Picking is looking: it changes no kept line, the draft line included.
-    spots.viewFound()
-    commit({
+    spots.openFound({
       a: { lat: found.a.lat, lon: found.a.lon },
       b: { lat: found.b.lat, lon: found.b.lon },
       rig: rigged ? { a: found.a.aFrame, b: found.b.aFrame } : null,
@@ -613,16 +677,8 @@ export function App() {
     commit({ a: which === 'a' ? at : null, b: which === 'b' ? at : null, sag: startSag(minSag) })
   }
 
-  // One call, not two setCustomPoint calls: both would read the same pre-update `custom`, so the
-  // second would put the first end back.
-  const clearCustom = () => {
-    if (spots.holding) return
-    commit({ a: null, b: null })
-    spots.close()
-  }
-
   const saveButton = (
-    <button className="keep" onClick={() => { setPanel('mine'); setSaving(true); setShowMine(true) }} title={t('Keep this line, on its own or with others nearby', 'Diese Line speichern, allein oder mit anderen in der Nähe')}>
+    <button className="keep" onClick={() => setSaving(true)} title={t('Keep this line, on its own or with others nearby', 'Diese Line speichern, allein oder mit anderen in der Nähe')}>
       {t('save', 'speichern')}
     </button>
   )
@@ -1052,10 +1108,6 @@ export function App() {
   ]
 
   const centre = bbox && { lat: (bbox[0] + bbox[2]) / 2, lon: (bbox[1] + bbox[3]) / 2 }
-  const togglePublic = (on: boolean) => {
-    setShowPublic(on)
-    if (!on && panel === 'public') setPanel(null)
-  }
 
   /** What is narrowing the map further than it is by default. */
   const moved = movedFilters(filters)
@@ -1082,7 +1134,8 @@ export function App() {
           <button
             className="spotsbtn"
             data-active={panel === 'mine' || undefined}
-            onClick={() => setPanel(panel === 'mine' ? null : 'mine')}
+            disabled={panelHeld}
+            onClick={() => togglePanel('mine')}
             title={t('Lines you have kept', 'Deine gespeicherten Lines')}
           >
             ☰ <Label full={`${t('My lines', 'Meine Lines')}${mineCount ? ` (${mineCount})` : ''}`} short={t('Mine', 'Meine')} />
@@ -1093,10 +1146,8 @@ export function App() {
             className="spotsbtn"
             data-public
             data-active={panel === 'public' || undefined}
-            onClick={() => {
-              if (panel !== 'public') setShowPublic(true)
-              setPanel(panel === 'public' ? null : 'public')
-            }}
+            disabled={spots.holding}
+            onClick={() => togglePanel('public')}
             title={t('Documented lines everybody can see', 'Dokumentierte Lines, die alle sehen können')}
           >
             ☰ <Label full={`${t('Public lines', 'Öffentliche Lines')} (${PUBLIC_COUNT})`} short={t('Public', 'Öffentliche')} />
@@ -1141,7 +1192,7 @@ export function App() {
 
       <div className="layout">
         {panel === 'public' && (
-          <PublicPanel spots={spots} centre={centre} onLit={setLit} onFocus={focusOn} onClose={() => setPanel(null)} />
+          <PublicPanel spots={spots} centre={centre} onLit={setLit} onFocus={focusOn} onBack={backToList} onClose={closePanel} />
         )}
         {panel === 'mine' && (
           <SpotsPanel
@@ -1153,10 +1204,8 @@ export function App() {
             onSaving={setSaving}
             onLit={setLit}
             onFocus={focusOn}
-            onClose={() => {
-              setPanel(null)
-              setSaving(false)
-            }}
+            onBack={backToList}
+            onClose={panelHeld ? null : closePanel}
           />
         )}
         <div className="mapwrap">
@@ -1187,7 +1236,7 @@ export function App() {
 
             <div className="layers">
               {mineCount > 0 && (
-                <Layer name={t('My lines', 'Meine Lines')} note={mineCount} on={showMine} onToggle={setShowMine} data-mine />
+                <Layer name={t('My lines', 'Meine Lines')} note={mineCount} on={showMine} onToggle={toggleMine} disabled={spots.holding} data-mine />
               )}
               {PUBLIC_COUNT > 0 && (
                 <Layer name={t('Public lines', 'Öffentliche Lines')} note={`${PUBLIC_COUNT} ${t('lines', 'Lines')}`} on={showPublic} onToggle={togglePublic} data-public />
@@ -1206,7 +1255,7 @@ export function App() {
                     : `${grouped(linesHere)} ${t('here', 'hier')}`
                   }
                   on={showFound}
-                  onToggle={setShowFound}
+                  onToggle={toggleFound}
                   onPointerEnter={() => setEmphasiseLines(true)}
                   onPointerLeave={() => setEmphasiseLines(false)}
                   onFocus={() => setEmphasiseLines(true)}
@@ -1361,7 +1410,7 @@ export function App() {
             params={params}
             visible={visible}
             emphasiseLines={emphasiseLines}
-            open={open}
+            open={open || !!spots.spot}
             basemapMix={basemapMix}
             heat={heat}
             initialBbox={initial.bbox}
@@ -1378,7 +1427,7 @@ export function App() {
             placing={placing}
             onPlace={placeNext}
             onSetCustom={setCustomPoint}
-            onClearCustom={clearCustom}
+            onClearCustom={spots.close}
             onMoveAnchor={moveAnchor}
             saved={savedDrawn}
             onOpenSaved={openSaved}
@@ -1451,7 +1500,8 @@ export function App() {
               onFull={setFull}
               onMoveAnchor={moveAnchor}
               onFlip={flipAnchors}
-              guideOpen={guide.open}
+              picked={picked}
+              onPick={setPicked}
               rig={line.rig}
               onRig={setRig}
               companions={companions3d}
@@ -1463,17 +1513,18 @@ export function App() {
               }}
               lineSwitches={land && !land.rough && (
                 <>
-                  {mineCount > 0 && (
+                  {/* Not the open spot's own kind: hiding that closes the spot, and with it this view. */}
+                  {mineCount > 0 && spots.open.kind !== 'spot' && (
                     <Layer
                       name={t('My lines', 'Meine Lines')}
-                      note={showMine && `${nearbyLines.filter((c) => !c.working && (c.kind === 'saved' || c.kind === 'draft')).length} ${moreHere()}`}
+                      note={showMine && `${nearbyLines.filter((c) => c.kind === 'saved' || c.kind === 'draft').length} ${moreHere()}`}
                       on={showMine}
                       onToggle={setShowMine}
                       data-mine
                     />
                   )}
-                  {publicNearby > 0 && (
-                    <Layer name={t('Public lines', 'Öffentliche Lines')} note={showPublic && `${publicNearby} ${moreHere()}`} on={showPublic} onToggle={togglePublic} data-public />
+                  {publicNearby > 0 && !atPublic && (
+                    <Layer name={t('Public lines', 'Öffentliche Lines')} note={showPublic && `${publicNearby} ${moreHere()}`} on={showPublic} onToggle={setShowPublic} data-public />
                   )}
                   <Layer
                     name={t('Potential lines', 'Potenzielle Lines')}
@@ -1486,13 +1537,13 @@ export function App() {
               editable={spots.editable}
               holding={spots.holding}
               keep={placeButtons}
-              onClose={clearCustom}
+              onClose={spots.close}
             />
           )}
         </div>
       </div>
 
-      {guide.open && <Guide onClose={guide.close} onOpenMine={() => setPanel('mine')} />}
+      {guide.open && <Guide onClose={guide.close} onOpenMine={() => panel !== 'mine' && togglePanel('mine')} />}
     </>
   )
 }

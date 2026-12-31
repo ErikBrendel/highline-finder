@@ -139,6 +139,7 @@ header[data-measuring] .spacer { flex: none; }
   border-radius: 4px;
 }
 .layer .eye:hover { background: var(--panel-2); }
+.layer .eye:disabled, .spotsbtn:disabled { opacity: 0.45; cursor: default; }
 /* Each in the colour it has on the map: the found lines' heat, one's own and the public ones. */
 .layer .eye svg { flex: none; color: var(--bad); }
 .layer .eye[data-mine] svg { color: var(--mine); }

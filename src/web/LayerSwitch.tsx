@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { t } from './i18n.js'
 
 const Eye = ({ open }: { open: boolean }) => (
@@ -16,7 +16,7 @@ export function Layer({ name, note, on, onToggle, children, ...rest }: {
   on: boolean
   onToggle: (on: boolean) => void
   children?: ReactNode
-} & Omit<HTMLAttributes<HTMLButtonElement>, 'onToggle'>) {
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onToggle'>) {
   return (
     <div className="layer">
       <button className="eye" role="switch" aria-checked={on} onClick={() => onToggle(!on)} title={t(`${on ? 'Hide' : 'Show'} ${name.toLowerCase()}`, `${name} ${on ? 'ausblenden' : 'einblenden'}`)} {...rest}>
