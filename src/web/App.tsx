@@ -6,10 +6,10 @@ import { DEFAULT_PARAMS as params } from '../pipeline/params.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { MapView } from './MapView.js'
-import { BASEMAPS, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, scoreColor } from './mapStyle.js'
+import { LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, basemapNames, scoreColor } from './mapStyle.js'
 import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
-import { loadLibrary, spotFromHash, spotHash, type Spot, type SpotLine } from './spots.js'
+import { loadLibrary, spotFromHash, type Spot, type SpotLine } from './spots.js'
 import { PUBLIC_SPOTS } from './publicSpots.js'
 import { PublicPanel } from './PublicPanel.js'
 import type { Lit } from './spotLists.js'
@@ -24,14 +24,14 @@ import {
 } from './terrain.js'
 import { stateInView } from './coverage.js'
 import { inGermany } from './ground.js'
-import { decimal, fixed, grouped, setLang, t } from './i18n.js'
+import { decimal, fixed, grouped, t } from './i18n.js'
 import { sourceFor } from './sources.js'
 import { coverAlong, coverFailed, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
 
 import { Details } from './Details.js'
 import type { WingSample } from './ProfileChart.js'
 import { Guide } from './Guide.js'
-import { reopenGuideOnce, useGuide } from './useGuide.js'
+import { useGuide } from './useGuide.js'
 import { fitHeader } from './headerFit.js'
 import { ShareButton } from './ShareButton.js'
 import { useRemembered } from './remembered.js'
@@ -96,7 +96,7 @@ const utmOf = (p: LatLon): Pos => {
 /** The open spot's other lines in the 3D view: the open one's colour, paler. */
 const SPOT_COLOR = '#fda4af'
 
-const MORE_HERE = t('more here', 'weitere hier')
+const moreHere = () => t('more here', 'weitere hier')
 
 const PUBLIC_COUNT = PUBLIC_SPOTS.reduce((n, s) => n + s.lines.length, 0)
 
@@ -1173,13 +1173,13 @@ export function App() {
               onChange={(e) => setBasemapMix(Number(e.target.value))}
             />
             <div className="ticks">
-              {BASEMAPS.map((b, i) => (
+              {basemapNames().map((name, i) => (
                 <button
-                  key={b.id}
+                  key={i}
                   data-active={Math.abs(basemapMix - i) < 0.05}
                   onClick={() => setBasemapMix(i)}
                 >
-                  {b.label}
+                  {name}
                 </button>
               ))}
             </div>
@@ -1466,14 +1466,14 @@ export function App() {
                   {mineCount > 0 && (
                     <Layer
                       name={t('My lines', 'Meine Lines')}
-                      note={showMine && `${nearbyLines.filter((c) => !c.working && (c.kind === 'saved' || c.kind === 'draft')).length} ${MORE_HERE}`}
+                      note={showMine && `${nearbyLines.filter((c) => !c.working && (c.kind === 'saved' || c.kind === 'draft')).length} ${moreHere()}`}
                       on={showMine}
                       onToggle={setShowMine}
                       data-mine
                     />
                   )}
                   {publicNearby > 0 && (
-                    <Layer name={t('Public lines', 'Öffentliche Lines')} note={showPublic && `${publicNearby} ${MORE_HERE}`} on={showPublic} onToggle={togglePublic} data-public />
+                    <Layer name={t('Public lines', 'Öffentliche Lines')} note={showPublic && `${publicNearby} ${moreHere()}`} on={showPublic} onToggle={togglePublic} data-public />
                   )}
                   <Layer
                     name={t('Potential lines', 'Potenzielle Lines')}
@@ -1492,18 +1492,7 @@ export function App() {
         </div>
       </div>
 
-      {guide.open && (
-        <Guide
-          onClose={guide.close}
-          onOpenMine={() => setPanel('mine')}
-          onLanguage={(lang) => {
-            // The address bar no longer says which shared spot came with the link, and the reload would lose it.
-            if (spots.shared) history.replaceState(null, '', `${location.search}#${spotHash(spots.shared)}`)
-            reopenGuideOnce()
-            setLang(lang)
-          }}
-        />
-      )}
+      {guide.open && <Guide onClose={guide.close} onOpenMine={() => setPanel('mine')} />}
     </>
   )
 }

@@ -62,9 +62,9 @@ function Confirm({ label, sure, onConfirm }: { label: string; sure: string; onCo
   )
 }
 
-const WRONG_PASSWORD = t('wrong password', 'falsches Passwort')
-const CANCEL = t('Cancel', 'Abbrechen')
-const SHOW_SECRET_FIRST = t('Show secret spots first, from the top bar', 'Erst oben in der Leiste die geheimen Spots zeigen')
+const wrongPassword = () => t('wrong password', 'falsches Passwort')
+const cancel = () => t('Cancel', 'Abbrechen')
+const showSecretFirst = () => t('Show secret spots first, from the top bar', 'Erst oben in der Leiste die geheimen Spots zeigen')
 
 /** Keeps the open draft or found line, on its own or in a spot nearby. */
 function SaveSheet({ spots, line, onDone }: { spots: Spots; line: LineSpec & { a: LatLon; b: LatLon }; onDone: () => void }) {
@@ -110,7 +110,7 @@ function SaveSheet({ spots, line, onDone }: { spots: Spots; line: LineSpec & { a
         </div>
       )}
       {!target && (
-        <label className="check" title={canSecret ? undefined : SHOW_SECRET_FIRST}>
+        <label className="check" title={canSecret ? undefined : showSecretFirst()}>
           <input type="checkbox" checked={secret} disabled={!canSecret} onChange={(e) => setSecret(e.target.checked)} />
           {t('Secret spot', 'Geheimer Spot')}
           {!canSecret && <span className="sub">{t(' — show secret spots first', ' – erst die geheimen Spots zeigen')}</span>}
@@ -118,7 +118,7 @@ function SaveSheet({ spots, line, onDone }: { spots: Spots; line: LineSpec & { a
       )}
       <div className="row">
         <button className="primary" onClick={save}>{t('Save', 'Speichern')}</button>
-        <button onClick={onDone}>{CANCEL}</button>
+        <button onClick={onDone}>{cancel()}</button>
       </div>
     </div>
   )
@@ -280,7 +280,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
       setPane({ file })
       return null
     }
-    if (r === 'wrong password') return WRONG_PASSWORD
+    if (r === 'wrong password') return wrongPassword()
     setPane(null)
     setNote(importNote(r))
     return null
@@ -352,7 +352,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
             )}
             <div className="row">
               <button className="primary" onClick={() => void exportNow(withSecret)}>{t('Download', 'Herunterladen')}</button>
-              <button onClick={() => setPane(null)}>{CANCEL}</button>
+              <button onClick={() => setPane(null)}>{cancel()}</button>
             </div>
           </div>
         )}
@@ -362,9 +362,9 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
             <PasswordForm
               label={t('Password', 'Passwort')}
               action={t('Remove password', 'Passwort entfernen')}
-              onSubmit={async (p) => ((await secrets.removePassword(p)) ? (setPane(null), null) : WRONG_PASSWORD)}
+              onSubmit={async (p) => ((await secrets.removePassword(p)) ? (setPane(null), null) : wrongPassword())}
             >
-              <button type="button" onClick={() => setPane(null)}>{CANCEL}</button>
+              <button type="button" onClick={() => setPane(null)}>{cancel()}</button>
             </PasswordForm>
           </div>
         ) : (
@@ -387,7 +387,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
               repeat
               onSubmit={async (p) => (await secrets.setPassword(p), setPane(null), null)}
             >
-              <button type="button" onClick={() => setPane(null)}>{CANCEL}</button>
+              <button type="button" onClick={() => setPane(null)}>{cancel()}</button>
             </PasswordForm>
           </div>
         ))}
@@ -470,7 +470,7 @@ export function SpotsPanel({ spots, line, lineUrl, centre, saving, onSaving, onL
         )}
       </LineList>
       {!isShared && (
-        <label className="check" title={secrets.shown ? undefined : SHOW_SECRET_FIRST}>
+        <label className="check" title={secrets.shown ? undefined : showSecretFirst()}>
           <input
             type="checkbox"
             checked={spot.secret}

@@ -17,7 +17,7 @@ import { t } from './i18n.js'
  * bucket sends no CORS header.
  */
 
-export const CANOPY_MAP_ATTRIBUTION = t('Canopy', 'Bäume') + ' &copy; Meta, WRI (CC BY 4.0), &copy; ESA WorldCover 2021 (CC BY 4.0)'
+export const canopyMapAttribution = () => t('Canopy', 'Bäume') + ' &copy; Meta, WRI (CC BY 4.0), &copy; ESA WorldCover 2021 (CC BY 4.0)'
 
 const ZOOM = 10
 const TILE = (2 * HALF) / 2 ** ZOOM

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DEV_MODE, setDevMode } from './devMode.js'
-import { LANG, fixed, t, type Lang } from './i18n.js'
+import { fixed, setLang, t, useLang, type Lang } from './i18n.js'
 import { cacheStats, clearTileCache } from './tileCache.js'
 
 const REPO = 'https://github.com/ErikBrendel/highline-finder'
@@ -154,14 +154,12 @@ const LANGUAGES: Record<Lang, string> = { en: 'English', de: 'Deutsch' }
 export function Guide({
   onClose,
   onOpenMine,
-  onLanguage,
 }: {
   onClose: () => void
-  /** Switches the language, which reloads the page. */
-  onLanguage: (lang: Lang) => void
   /** Opens the list of kept lines, which is where a file of them is imported. */
   onOpenMine: () => void
 }) {
+  const current = useLang()
   /**
    * Kept on the page until it has finished leaving.
    *
@@ -211,7 +209,7 @@ export function Guide({
           <strong>Highline Finder</strong>
           <div className="languages" role="group" aria-label={t('Language', 'Sprache')}>
             {(Object.keys(LANGUAGES) as Lang[]).map((lang) => (
-              <button key={lang} lang={lang} aria-pressed={lang === LANG} onClick={() => lang !== LANG && onLanguage(lang)}>
+              <button key={lang} lang={lang} aria-pressed={lang === current} onClick={() => setLang(lang)}>
                 {LANGUAGES[lang]}
               </button>
             ))}

@@ -1,28 +1,5 @@
 import { useState } from 'react'
-import { report } from './report.js'
 import { useRemembered } from './remembered.js'
-
-const REOPEN = 'highline-finder.guide-reopen'
-
-/** Has the guide open again after the next load of the page, once: it is where the language is switched, which reloads. */
-export function reopenGuideOnce(): void {
-  try {
-    sessionStorage.setItem(REOPEN, '1')
-  } catch (e) {
-    report('remembering to reopen the guide', e)
-  }
-}
-
-function takeReopen(): boolean {
-  try {
-    const held = sessionStorage.getItem(REOPEN) !== null
-    sessionStorage.removeItem(REOPEN)
-    return held
-  } catch (e) {
-    report('reading whether to reopen the guide', e)
-    return false
-  }
-}
 
 /**
  * Whether the guide is showing. It opens by itself once, and only over the map: someone who followed
@@ -34,7 +11,7 @@ function takeReopen(): boolean {
  */
 export function useGuide(atMap: boolean): { open: boolean; show: () => void; close: () => void } {
   const [seen, setSeen] = useRemembered('highline-finder.guide-seen.map', false)
-  const [asked, setAsked] = useState(takeReopen)
+  const [asked, setAsked] = useState(false)
   return {
     open: asked || (!seen && atMap),
     show: () => setAsked(true),

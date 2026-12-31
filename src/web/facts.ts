@@ -22,13 +22,13 @@ const TREES_BAD = 0.3
 /** The same for the height difference, as a share of the span. */
 const STEEP_BAD = 0.06
 
-const ROAD_NAMES: Record<RoadTier, string> = {
+const roadNames = (): Record<RoadTier, string> => ({
   path: t('a path', 'einem Weg'),
   cycle: t('a cycle path', 'einem Radweg'),
   street: t('a street', 'einer Nebenstraße'),
   road: t('a road', 'einer Straße'),
   highway: t('a major road or railway', 'einer Hauptstraße oder Bahnstrecke'),
-}
+})
 
 /** Rounded down, so that what is just under a limit never reads as the limit itself. */
 const down = (v: number) => fixed(Math.floor(v * 10) / 10, 1)
@@ -135,7 +135,7 @@ export function lineFacts(
     },
     ...(crossed
       ? [{
-          label: `${crossed.offset > 0 ? t('Beside', 'Neben') : t('Over', 'Über')} ${ROAD_NAMES[crossed.tier]}`,
+          label: `${crossed.offset > 0 ? t('Beside', 'Neben') : t('Over', 'Über')} ${roadNames()[crossed.tier]}`,
           value: metres(m.worstClearance),
           detail:
             t(`at ${crossed.d.toFixed(0)} m`, `bei ${crossed.d.toFixed(0)} m`) +

@@ -21,11 +21,11 @@ const ICON = `
 /** off: not following. busy: following, no position yet. on: following, dot on the map. */
 export type LocateState = 'off' | 'busy' | 'on'
 
-const LABEL: Record<LocateState, string> = {
+const labels = (): Record<LocateState, string> => ({
   off: t('Show where I am', 'Meinen Standort zeigen'),
   busy: t('Finding your position…', 'Standort wird gesucht …'),
   on: t('Stop following your position', 'Standort nicht mehr verfolgen'),
-}
+})
 
 export class LocateControl implements IControl {
   private container: HTMLDivElement | null = null
@@ -57,8 +57,9 @@ export class LocateControl implements IControl {
     this.state = state
     if (!this.button) return
     this.button.dataset.state = state
-    this.button.title = LABEL[state]
-    this.button.setAttribute('aria-label', LABEL[state])
+    const label = labels()[state]
+    this.button.title = label
+    this.button.setAttribute('aria-label', label)
     this.button.setAttribute('aria-pressed', String(state !== 'off'))
   }
 }

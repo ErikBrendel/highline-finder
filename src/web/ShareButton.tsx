@@ -11,11 +11,11 @@ import { t } from './i18n.js'
  * hand -- which on the phone, in the chat app, is where most links to this thing start.
  */
 
-const WORDS = {
+const words = () => ({
   copied: t('copied', 'kopiert'),
   failed: t('copy failed', 'Kopieren fehlgeschlagen'),
   asking: t('secret! share?', 'geheim! teilen?'),
-}
+})
 
 // The sheet is the better path only where the targets are chat apps and the alternative is copy,
 // switch app, paste. Desktop Chrome and Safari also offer `share`, but there it opens a Mail and
@@ -38,7 +38,7 @@ export function ShareButton({
   /** A link to a secret spot: the first click only asks, because the link carries exact anchors. */
   secret?: boolean
 }) {
-  const [state, setState] = useState<keyof typeof WORDS | 'idle'>('idle')
+  const [state, setState] = useState<keyof ReturnType<typeof words> | 'idle'>('idle')
   // Cleared on unmount, so a timer that outlives the button does not set state on nothing.
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -88,7 +88,7 @@ export function ShareButton({
       }
       data-state={state}
     >
-      {state === 'idle' ? label : WORDS[state]}
+      {state === 'idle' ? label : words()[state]}
     </button>
   )
 }

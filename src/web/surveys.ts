@@ -237,7 +237,7 @@ export const IMAGERY_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS])
  * the map, where the licences' naming requirement is already met in full; this says whose pixels
  * these are and where the rest of the sentence is.
  */
-export const IMAGERY_SHORT = t(
+export const imageryShort = () => t(
   'Imagery: state orthophotos \u00b7 Sentinel-2 cloudless by EOX',
   'Bilder: Orthofotos der Länder \u00b7 Sentinel-2 cloudless von EOX',
 )

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from './i18n.js'
 import { spanGeometry, type LatLon } from './planPoints.js'
-import { PUBLIC_ABOUT } from './publicAbout.js'
+import { publicAbout } from './publicAbout.js'
 import { PUBLIC_SPOTS } from './publicSpots.js'
 import { LineList, PanelHead, SpotRow, away, centreOf, spotSize, type Lit } from './spotLists.js'
 import { spotTitle, spotsInOrder, type Spot } from './spots.js'
@@ -52,7 +52,7 @@ export function PublicPanel({ spots, centre, onLit, onFocus, onClose }: {
   return (
     <aside className="spots" data-public>
       <PanelHead title={spotTitle(spot)} back={{ go: () => setBrowsing(true), disabled: false }} onClose={onClose} />
-      <div className="about">{PUBLIC_ABOUT[spot.name]}</div>
+      <div className="about">{publicAbout()[spot.name]}</div>
       <LineList
         lines={spot.lines}
         at={open.line}

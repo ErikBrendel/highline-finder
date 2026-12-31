@@ -10,20 +10,20 @@ import {
 import { integration } from './integration.js'
 import { t } from './i18n.js'
 import { SOURCES, brandenburg } from './sources.js'
-import { CANOPY_MAP_ATTRIBUTION } from './canopyMap.js'
-import { TERRAIN_ATTRIBUTION } from './ground.js'
+import { canopyMapAttribution } from './canopyMap.js'
+import { terrainAttribution } from './ground.js'
 
 /**
  * Basemaps come straight from the LGB WMS endpoints, which serve EPSG:3857 -- so MapLibre's
  * {bbox-epsg-3857} raster template works without a reprojecting proxy. Attribution is not
  * decoration here: dl-de/by-2.0 requires naming GeoBasis-DE/LGB wherever the data is shown.
  */
-export const OSM_ATTR = `&copy; OpenStreetMap${t(' contributors', '-Mitwirkende')} (ODbL)`
+export const osmAttr = () => `&copy; OpenStreetMap${t(' contributors', '-Mitwirkende')} (ODbL)`
 /** Every survey whose imagery can appear in a stacked basemap, since any of them may be on screen. */
 const BASEMAP_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS, FEDERAL_SHADE, ...SHADE_SURVEYS])
 
 /** The surveys the surface models come from, except Brandenburg's, whose credit is the basemap's own. */
-const SURFACE_ATTR = `${t('Surface models', 'Oberflächenmodelle')}: ${SOURCES.filter((s) => s !== brandenburg)
+const surfaceAttr = () => `${t('Surface models', 'Oberflächenmodelle')}: ${SOURCES.filter((s) => s !== brandenburg)
   .map((s) => s.attribution)
   .join(' &middot; ')}`
 
@@ -34,13 +34,13 @@ const SURFACE_ATTR = `${t('Surface models', 'Oberflächenmodelle')}: ${SOURCES.f
  * basemaps meant the OSM credit vanished on the ortho view and the LGB credit vanished on the OSM
  * view -- while both datasets were still deciding what every line was worth. Both licences require
  * naming the source wherever the data is shown, and a line's clearance figure is the data being
- * shown. The strings match the basemap ones exactly so they collapse into one when both apply.
+ * shown. OSM is credited here only: a source cannot change its text when the language is switched.
  *
  * The BKG credit is here rather than only under the hillshade because the state borders are drawn
  * whatever the basemap is, and they are VG250 -- the survey's own boundary dataset. See
  * `npm run boundaries`.
  */
-export const DATA_ATTRIBUTION = [LGB_ATTR, OSM_ATTR, BKG_ATTR, CANOPY_MAP_ATTRIBUTION, TERRAIN_ATTRIBUTION, SURFACE_ATTR]
+export const dataAttribution = () => [LGB_ATTR, osmAttr(), BKG_ATTR, canopyMapAttribution(), terrainAttribution(), surfaceAttr()]
 /**
  * The relief, with the flat-ground grey underneath it.
  *
@@ -70,14 +70,10 @@ export const CANOPY_STATES = integration()
   .map((f) => f.name)
 
 /** The three maps the slider is labelled with, and which its whole numbers land on. */
-export const BASEMAPS = [
-  { id: 'ortho', label: 'Ortho' },
-  { id: 'hillshade', label: t('Hillshade', 'Relief') },
-  { id: 'osm', label: 'OSM' },
-] as const
+export const basemapNames = () => ['Ortho', t('Hillshade', 'Relief'), 'OSM']
 
 /** Highest mix value, one per gap between adjacent basemaps. */
-export const MIX_MAX = BASEMAPS.length - 1
+export const MIX_MAX = 2
 /** Between the hillshade and OSM, nearer the relief: it and the names both. */
 export const MIX_DEFAULT = 1.3
 
@@ -101,8 +97,8 @@ export const BLEND_STOPS = [
   { id: 'ortho', tiles: ORTHO, attribution: BASEMAP_ATTR },
   { id: 'orthoShaded', tiles: shadedUrl('ortho', { base: ORTHO, shade: SHADE }), attribution: BASEMAP_ATTR },
   { id: 'hillshade', tiles: SHADE, attribution: BASEMAP_ATTR },
-  { id: 'osmShaded', tiles: shadedUrl('osm', { base: OSM, shade: SHADE }), attribution: `${OSM_ATTR} &middot; ${BASEMAP_ATTR}` },
-  { id: 'osm', tiles: cachedUrl(OSM), attribution: OSM_ATTR },
+  { id: 'osmShaded', tiles: shadedUrl('osm', { base: OSM, shade: SHADE }), attribution: BASEMAP_ATTR },
+  { id: 'osm', tiles: cachedUrl(OSM), attribution: '' },
 ] as const
 
 /** Where a slider position sits among {@link BLEND_STOPS}. */

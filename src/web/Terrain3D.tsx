@@ -20,7 +20,7 @@ import type { LatLon } from './planPoints.js'
 import type { NoFall, Scene3D } from './scene3d.js'
 import { drapeCells, type CellReader } from './cellSurface.js'
 import { intervals, overlay, polyline } from './segments.js'
-import { IMAGERY_SHORT } from './surveys.js'
+import { imageryShort } from './surveys.js'
 
 /**
  * The site in three dimensions, for the full-screen view of one line.
@@ -892,7 +892,7 @@ export function Terrain3D({
           <span>{t('No measured ground for the 3D view —', 'Kein vermessenes Gelände für die 3D-Ansicht –')} {failed}</span>
         </div>
       )}
-      {textured && <span className="scenecredit">{IMAGERY_SHORT}</span>}
+      {textured && <span className="scenecredit">{imageryShort()}</span>}
       {drawn && (
         <div className="switches3d">
           <Switch on={trees} onToggle={setTrees} title={trees ? t('Hide the trees', 'Bäume ausblenden') : t('Show the trees', 'Bäume einblenden')}>

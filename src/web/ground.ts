@@ -5,7 +5,7 @@ import { nearState } from './coverage.js'
 import { t } from './i18n.js'
 import { fetchIfThere, persistently } from './layers.js'
 
-export const TERRAIN_ATTRIBUTION =
+export const terrainAttribution = () =>
   `${t('Terrain: the state survey offices, via', 'Gelände: Landesvermessungsämter, über')} <a href="https://mapterhorn.com/attribution" target="_blank" rel="noreferrer">Mapterhorn</a>`
 
 /** Decoded tiles held at once, a megabyte each. */

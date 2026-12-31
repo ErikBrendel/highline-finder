@@ -145,18 +145,18 @@ function SoftFailures() {
 
 function ErrorReport({ caught, onDismiss }: { caught: Caught; onDismiss: (() => void) | null }) {
   const text = describe(caught)
-  const [copyLabel, setCopyLabel] = useState(t('copy', 'kopieren'))
+  const [copied, setCopied] = useState<boolean | null>(null)
 
   // The clipboard API needs a secure context and a permission, and this is the moment least worth
   // failing silently at -- so say which happened, and leave the text selectable either way.
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
-      setCopyLabel(t('copied', 'kopiert'))
+      setCopied(true)
     } catch {
-      setCopyLabel(t('blocked — select it instead', 'blockiert – bitte von Hand markieren'))
+      setCopied(false)
     }
-    setTimeout(() => setCopyLabel(t('copy', 'kopieren')), 2500)
+    setTimeout(() => setCopied(null), 2500)
   }
 
   return (
@@ -164,7 +164,11 @@ function ErrorReport({ caught, onDismiss }: { caught: Caught; onDismiss: (() => 
       <div className="crash-head">
         <strong>{caught.fatal ? t('The app crashed', 'Die App ist abgestürzt') : t('Something failed in the background', 'Im Hintergrund ist etwas schiefgegangen')}</strong>
         <span className="spacer" />
-        <button onClick={copy}>{copyLabel}</button>
+        <button onClick={copy}>
+          {copied === null ? t('copy', 'kopieren')
+          : copied ? t('copied', 'kopiert')
+          : t('blocked — select it instead', 'blockiert – bitte von Hand markieren')}
+        </button>
         {onDismiss ? (
           <button onClick={onDismiss}>{t('dismiss', 'schließen')}</button>
         ) : (

@@ -330,7 +330,7 @@ interface Props {
   lineSwitches: ReactNode
 }
 
-const NO_PROFILE = t('No profile for this line', 'Kein Profil für diese Line')
+const noProfile = () => t('No profile for this line', 'Kein Profil für diese Line')
 
 /** Something that limits what the figures are worth: one line, and the reason on a click. */
 function Caveat({ title, children }: { title: string; children: ReactNode }) {
@@ -732,7 +732,7 @@ export function Details({
             <div className="chartwait">
               {tooLong ? (
                 <span className="chartfail">
-                  <strong>{NO_PROFILE}</strong>
+                  <strong>{noProfile()}</strong>
                   {t(
                     `Lines over ${PLANNED_MAX_SPAN / 1000} km are only drawn, not measured.`,
                     `Lines über ${decimal(PLANNED_MAX_SPAN / 1000)} km werden nur gezeichnet, nicht gemessen.`,
@@ -740,7 +740,7 @@ export function Details({
                 </span>
               ) : failed ? (
                 <span className="chartfail">
-                  <strong>{NO_PROFILE}</strong>
+                  <strong>{noProfile()}</strong>
                   {failed}
                   <em>
                     {t(

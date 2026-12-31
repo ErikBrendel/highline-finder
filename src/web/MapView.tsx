@@ -3,11 +3,11 @@ import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
 import type { Params } from '../shared/types.js'
 import type { FoundLine } from '../shared/foundLines.js'
-import { t } from './i18n.js'
+import { t, useLang } from './i18n.js'
 import { report } from './report.js'
 import {
-  BLEND_STOPS, CANOPY_STATES, DATA_ATTRIBUTION, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, OSM_ATTR, PUBLIC_COLOR, SCORE_COLOR, SPAN_CAPS,
-  basemapOpacity, basemapVisible, lineOpacity, lineWidth, stopAt,
+  BLEND_STOPS, CANOPY_STATES, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, PUBLIC_COLOR, SCORE_COLOR, SPAN_CAPS,
+  basemapOpacity, basemapVisible, dataAttribution, lineOpacity, lineWidth, osmAttr, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
 import type { HeatSpot } from './heat.js'
@@ -283,8 +283,39 @@ interface Props {
 function osmCredit(): maplibregl.IControl {
   const credit = document.createElement('div')
   credit.className = 'maplibregl-ctrl osm-credit'
-  credit.innerHTML = OSM_ATTR
+  credit.innerHTML = osmAttr()
   return { onAdd: () => credit, onRemove: () => credit.remove() }
+}
+
+/** The controls whose texts are set as they are added, so a switch of the language adds them anew. */
+function addControls(m: MlMap, locate: LocateControl): () => void {
+  // MapLibre takes its texts when the map is built, and reads them from here ever after.
+  Object.assign(m._locale, {
+    'AttributionControl.ToggleAttribution': t('Toggle attribution', 'Quellen ein- oder ausblenden'),
+    'Map.Title': t('Map', 'Karte'),
+    'NavigationControl.ZoomIn': t('Zoom in', 'Vergrößern'),
+    'NavigationControl.ZoomOut': t('Zoom out', 'Verkleinern'),
+  })
+  m.getCanvas().setAttribute('aria-label', m._locale['Map.Title']!)
+  /**
+   * Always the button, never the bar.
+   *
+   * MapLibre collapses the credits behind an "i" only on a narrow screen, and left to itself a
+   * desktop map spreads them across the bottom edge. That was fine at four surveys. There are
+   * now more than a dozen -- every state orthophoto that might be on screen, plus the reliefs,
+   * plus OpenStreetMap -- and the strip ran the width of the window, over the map, permanently.
+   * Compact keeps every credit a click away at every width, which is what the licences ask for.
+   */
+  const credits = new maplibregl.AttributionControl({ customAttribution: dataAttribution(), compact: true })
+  const zoom = new maplibregl.NavigationControl({ showCompass: false })
+  const osm = osmCredit()
+  m.addControl(credits, 'bottom-right')
+  // MapLibre opens the compact credits as they are added and has no option against it.
+  m.getContainer().querySelector('.maplibregl-ctrl-attrib')!.classList.remove('maplibregl-compact-show')
+  m.addControl(zoom, 'top-left')
+  m.addControl(locate, 'top-left')
+  m.addControl(osm, 'bottom-right')
+  return () => [credits, zoom, locate, osm].forEach((c) => m.removeControl(c))
 }
 
 export function MapView({
@@ -340,6 +371,7 @@ export function MapView({
    * be dropped silently.
    */
   const [ready, setReady] = useState(false)
+  const lang = useLang()
   const removeOverlay = useRef<(() => void) | null>(null)
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
@@ -378,23 +410,8 @@ export function MapView({
     }
     const m = new maplibregl.Map({
       container: el.current,
-      /**
-       * Always the button, never the bar.
-       *
-       * MapLibre collapses the credits behind an "i" only on a narrow screen, and left to itself a
-       * desktop map spreads them across the bottom edge. That was fine at four surveys. There are
-       * now more than a dozen -- every state orthophoto that might be on screen, plus the reliefs,
-       * plus OpenStreetMap -- and the strip ran the width of the window, over the map, permanently.
-       * Compact keeps every credit a click away at every width, which is what the licences ask for.
-       */
-      attributionControl: { customAttribution: DATA_ATTRIBUTION, compact: true },
-      locale: t<Record<string, string>>({}, {
-        'AttributionControl.ToggleAttribution': 'Quellen ein- oder ausblenden',
-        'Map.Title': 'Karte',
-        'Marker.Title': 'Markierung auf der Karte',
-        'NavigationControl.ZoomIn': 'Vergrößern',
-        'NavigationControl.ZoomOut': 'Verkleinern',
-      }),
+      // Added by `addControls`, in the language on screen.
+      attributionControl: false,
       style: {
         version: 8,
         sources: Object.fromEntries(
@@ -444,8 +461,6 @@ export function MapView({
       maxZoom: 19,
     })
     map.current = m
-    // MapLibre opens the compact credits on load and has no option against it.
-    el.current.querySelector('.maplibregl-ctrl-attrib')!.classList.remove('maplibregl-compact-show')
     /**
      * MapLibre swallows nothing but announces everything here: a tile that 404s, a source that
      * fails to load, a custom protocol handler that throws. Without a listener it writes to the
@@ -453,15 +468,12 @@ export function MapView({
      * with nothing on it.
      */
     m.on('error', (e) => report('drawing the map', e.error ?? e))
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left')
     locateCtrl.current = new LocateControl(() => {
       const { locating: on, onLocate: set } = locateState.current
       flyToFix.current = !on
       set(!on)
     })
-    m.addControl(locateCtrl.current, 'top-left')
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
-    m.addControl(osmCredit(), 'bottom-right')
 
     m.on('load', () => {
       // First, so every other overlay draws above it.
@@ -757,6 +769,14 @@ export function MapView({
   }, [])
 
   useEffect(() => {
+    const remove = addControls(map.current!, locateCtrl.current!)
+    // A map that is gone took its controls with it.
+    return () => {
+      if (map.current) remove()
+    }
+  }, [lang])
+
+  useEffect(() => {
     const m = map.current
     if (!m || !ready) return
     const src = m.getSource('lines') as maplibregl.GeoJSONSource | undefined
@@ -952,7 +972,7 @@ export function MapView({
       lockMarker(marker, editable)
       anchorMarkers.current[which] = marker
     }
-  }, [custom, ready, editable])
+  }, [custom, ready, editable, lang])
 
   useEffect(() => {
     const m = map.current

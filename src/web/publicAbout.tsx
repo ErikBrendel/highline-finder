@@ -6,7 +6,7 @@ const Source = ({ href, children }: { href: string; children: string }) => (
 )
 
 /** What each public spot is and where its lines are known from, by the spot's name. */
-export const PUBLIC_ABOUT: Record<string, ReactNode> = {
+export const publicAbout = (): Record<string, ReactNode> => ({
   Meisterstein: (
     <>
       {t(
@@ -263,4 +263,4 @@ export const PUBLIC_ABOUT: Record<string, ReactNode> = {
       </p>
     </>
   ),
-}
+})

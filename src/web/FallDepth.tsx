@@ -52,7 +52,7 @@ export function FallDepthSlider({ value, min, lengthM, onChange }: {
   )
 }
 
-const LEASH_FALL = t('Leash fall', 'Leash-Fall')
+const leashFallLabel = () => t('Leash fall', 'Leash-Fall')
 
 /** The materials and make-ups the webbings are listed with; what is not here reads the same in German. */
 const IN_GERMAN: Record<string, string> = {
@@ -98,7 +98,7 @@ function RigCalculator({ pct, lengthM, onPlan, onClose }: {
   const share = (m: number) => (100 * m) / length
   const cases = [
     { what: t('Walking', 'Laufen'), m: mine.walking, note: t('standing at midspan', 'in der Mitte stehend') },
-    { what: LEASH_FALL, m: mine.leashFall, note: t('the usual thing to plan for', 'damit plant man normalerweise') },
+    { what: leashFallLabel(), m: mine.leashFall, note: t('the usual thing to plan for', 'damit plant man normalerweise') },
     { what: t('Backup fall', 'Backup-Fall'), m: mine.backupFall, note: t('the mainline failing', 'die Mainline versagt') },
   ]
 
@@ -216,7 +216,7 @@ function RigCalculator({ pct, lengthM, onPlan, onClose }: {
           <div className="rigtablewrap">
             <table className="rigwebbings">
               <thead>
-                <tr><th>Webbing</th><th>{t('Made of', 'Material')}</th><th>g/m</th><th>{t('Stretch', 'Dehnung')}</th><th>{LEASH_FALL}</th></tr>
+                <tr><th>Webbing</th><th>{t('Made of', 'Material')}</th><th>g/m</th><th>{t('Stretch', 'Dehnung')}</th><th>{leashFallLabel()}</th></tr>
               </thead>
               <tbody>
                 {WEBBINGS.map((w) => (
