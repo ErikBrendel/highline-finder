@@ -1201,7 +1201,7 @@ export function App() {
                     </button>
                   )}
                 </Layer>
-              {showFound && !showFilters && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
+              {showFound && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
             </div>
           {showFound && showFilters && bounds && (
             <div className="filters">
