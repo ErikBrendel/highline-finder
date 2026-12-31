@@ -220,7 +220,6 @@ export function App() {
     setOptimizing(false)
     setPlacing(null)
     setLine(l ? { a: l.a, b: l.b, rig: l.rig, sag: l.sag } : NO_LINE)
-    if (!l) setFull(false)
     if (!moved) return
     // These belong to what was open, and end with it.
     setPicked(null)
@@ -243,12 +242,20 @@ export function App() {
   /** On a phone the sidebar covers the map, so an open line puts it away until it is asked for or the line is closed. */
   const [tucked, setTucked] = useState(true)
   const phone = useMedia('(max-width: 720px)')
+  /** Whether the open line, or with none the open spot, fills the window. In the URL, so a link to a line can be sent from that view. */
+  const [full, setFull] = useState(open && (initial.full ?? false))
+  const spotLines = spots.spot?.lines.filter((l) => !tooLong(l)) ?? []
+  /** The spot the full view shows as a whole. */
+  const whole = full && !open && spotLines.length ? spots.spot : null
+  useEffect(() => {
+    if (full && !open && !whole) setFull(false)
+  }, [full, open, whole])
   /** An open spot and its lines in the sidebar are one state: neither is there without the other. */
   const spotPanel = !spots.spot ? null : spots.open.kind === 'public' ? 'public' : 'mine'
-  const panel = saving ? 'mine' : phone && tucked && open ? null : spotPanel ?? list
+  const panel = saving ? 'mine' : phone && tucked && (open || whole) ? null : spotPanel ?? list
   const closePanel = () => {
     setSaving(false)
-    if (phone && open && spotPanel) return setTucked(true)
+    if (phone && (open || whole) && spotPanel) return setTucked(true)
     setList(null)
     if (spotPanel) spots.leaveSpot()
   }
@@ -403,8 +410,6 @@ export function App() {
   const [terrainFailed, setTerrainFailed] = useState<string | null>(null)
   /** Whether the pointer is on the lines count, which is the cue to make them easy to spot. */
   const [emphasiseLines, setEmphasiseLines] = useState(false)
-  /** Whether the open line fills the window. In the URL, so a link can be sent from that view. */
-  const [full, setFull] = useState(open && (initial.full ?? false))
   /** The anchor the 3D view looks at. */
   const [picked, setPicked] = useState<'a' | 'b' | null>(null)
   const guide = useGuide(!open)
@@ -451,11 +456,12 @@ export function App() {
     if (spots.editable) setLine((l) => ({ ...l, rig: r }))
   }
 
-  /** The full view shows the ground round the line, wherever the map behind it was left. */
-  const aroundLine = full && line.a && line.b && !tooLong(line) ? boxOf([line.a, line.b]) : null
+  /** The full view shows the ground round the line or the spot, wherever the map behind it was left. */
+  const around3d = whole ? boxOf(spotLines.flatMap((l) => [l.a, l.b]))
+    : full && line.a && line.b && !tooLong(line) ? boxOf([line.a, line.b]) : null
   const atPublic = spots.open.kind === 'public'
   const foundIn3d = atPublic ? foundByPublic : showFound
-  const nationwide = useNationwide(showFound || foundIn3d, aroundLine ?? bbox, aroundLine ? LINES_FROM : zoom)
+  const nationwide = useNationwide(showFound || foundIn3d, around3d ?? bbox, around3d ? LINES_FROM : zoom)
 
   const filters = useMemo(
     () => ({ minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
@@ -569,24 +575,28 @@ export function App() {
   }, [customUtm, sagPct, terrainVersion, line.rig, scene])
 
   /**
-   * The kept lines that can share the 3D view with this one, each measured like it: the spot's own,
+   * The kept lines that can share the 3D view with this one, or are all of it when it shows a whole
+   * spot, each measured like it: the spot's own,
    * which the view is widened to take in unless they reach too far, and any other that may cross its ground.
    *
    * Keyed on those lines alone, so dragging the active one does not measure them all again.
    */
   const companionKey = JSON.stringify(kept.map(({ spot, line, l }) => [spot, line, l.a, l.b, l.rig, l.sag]))
   const { nearbyLines, land } = useMemo(() => {
-    if (!customUtm) return { nearbyLines: [], land: null }
-    const mid = { e: (customUtm.a.e + customUtm.b.e) / 2, n: (customUtm.a.n + customUtm.b.n) / 2 }
+    if (!customUtm && !whole) return { nearbyLines: [], land: null }
     const all = kept.filter(({ l }) => !tooLong(l)).map(({ spot, line, kind, l, working }) => ({ spot, line, kind, a: utmOf(l.a), b: utmOf(l.b), rig: l.rig, sag: l.sag, working }))
-    const reach = companionReach(Math.hypot(customUtm.b.e - customUtm.a.e, customUtm.b.n - customUtm.a.n))
-    const fitsIn = (c: (typeof all)[number]) => c.working && [c.a, c.b].every((p) => Math.hypot(p.e - mid.e, p.n - mid.n) <= reach)
+    const inReach = (p: Pos) => {
+      if (!customUtm) return true
+      const { a, b } = customUtm
+      return Math.hypot(p.e - (a.e + b.e) / 2, p.n - (a.n + b.n) / 2) <= companionReach(Math.hypot(b.e - a.e, b.n - a.n))
+    }
+    const fitsIn = (c: (typeof all)[number]) => c.working && [c.a, c.b].every(inReach)
     const ofSpot = all.filter(fitsIn).map((c) => ({ ...c, widens: true }))
     const crossing = all.filter((c) => !fitsIn(c)).map((c) => ({ ...c, widens: false }))
-    const land = landAround(customUtm.a, customUtm.b, ofSpot.flatMap((c) => [c.a, c.b]))
+    const land = landAround(customUtm, ofSpot.flatMap((c) => [c.a, c.b]))
     return { nearbyLines: [...ofSpot, ...crossing.filter((c) => (c.working || !land.rough) && mayCross(land, c.a, c.b))], land }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companionKey, customUtm && Math.round(customUtm.a.e / 50), customUtm && Math.round(customUtm.a.n / 50)])
+  }, [companionKey, customUtm && Math.round(customUtm.a.e / 50), customUtm && Math.round(customUtm.a.n / 50), whole?.id])
   const publicNearby = nearbyLines.filter((c) => c.kind === 'public').length
   const companionLines = useMemo(
     () => nearbyLines.filter((c) => shows(c.kind)),
@@ -677,6 +687,18 @@ export function App() {
     commit({ a: which === 'a' ? at : null, b: which === 'b' ? at : null, sag: startSag(minSag) })
   }
 
+  /** The way into the full view of a spot; with a line open, that line's card has it. */
+  const spotFullView = !open && !whole && spotLines.length > 0 && (
+    <button
+      onClick={() => {
+        setFull(true)
+        setTucked(true)
+      }}
+      title={t('Fill the window: all lines of this spot in three dimensions', 'Ganzes Fenster: alle Lines dieses Spots in 3D')}
+    >
+      {t('full view', 'Vollbild')}
+    </button>
+  )
   const saveButton = (
     <button className="keep" onClick={() => setSaving(true)} title={t('Keep this line, on its own or with others nearby', 'Diese Line speichern, allein oder mit anderen in der Nähe')}>
       {t('save', 'speichern')}
@@ -765,13 +787,13 @@ export function App() {
 
   /** The found lines that may cross the ground of the 3D view, without the open one. */
   const foundNearby = useMemo(() => {
-    if (!foundIn3d || !full || !customUtm || !land || land.rough) return []
+    if (!foundIn3d || !full || !land || land.rough) return []
     const { centre: { e, n }, halfSide } = land
     const box = boxOf([-halfSide, halfSide].flatMap((x) => [-halfSide, halfSide].map((y) => toWgs84(e + x, n + y))))
     const near = (p: Pos, q: Pos) => Math.hypot(p.e - q.e, p.n - q.n) < 1
     return visible.filter((c) => touches(box, c.a, c.b)).flatMap((c) => {
       const [a, b] = [utmOf(c.a), utmOf(c.b)]
-      const isOpen = (near(a, customUtm.a) && near(b, customUtm.b)) || (near(a, customUtm.b) && near(b, customUtm.a))
+      const isOpen = customUtm && ((near(a, customUtm.a) && near(b, customUtm.b)) || (near(a, customUtm.b) && near(b, customUtm.a)))
       return isOpen || !mayCross(land, a, b) ? [] : [{ id: c.id, a, b, rigA: c.a.aFrame || 0, rigB: c.b.aFrame || 0, score: c.score }]
     })
   }, [foundIn3d, full, customUtm, land, visible])
@@ -1066,7 +1088,7 @@ export function App() {
         line,
         name: ownName,
         basemapMix: changed(basemapMix, MIX_DEFAULT),
-        full: changed(full, false),
+        full: changed(full && open, false),
         showFound: showFound || open ? null : false,
         filters: movedFilters(filters),
       }),
@@ -1192,11 +1214,12 @@ export function App() {
 
       <div className="layout">
         {panel === 'public' && (
-          <PublicPanel spots={spots} centre={centre} onLit={setLit} onFocus={focusOn} onBack={backToList} onClose={closePanel} />
+          <PublicPanel spots={spots} fullView={spotFullView} centre={centre} onLit={setLit} onFocus={focusOn} onBack={backToList} onClose={closePanel} />
         )}
         {panel === 'mine' && (
           <SpotsPanel
             spots={spots}
+            fullView={spotFullView}
             line={line}
             lineUrl={lineUrl}
             centre={centre}
@@ -1468,7 +1491,7 @@ export function App() {
             </div>
           )}
 
-          {(selected || planPending) && (
+          {(selected || planPending || whole) && (
             <Details
               c={selected}
               profile={shownProfile}
@@ -1496,6 +1519,7 @@ export function App() {
               earthMoved={earthMoved}
               sag={{ pct: sagPct, floor: SAG_MIN_PCT }}
               onSag={foundOpen ? filterSag : setSagPct}
+              whole={whole}
               full={full}
               onFull={setFull}
               onMoveAnchor={moveAnchor}
@@ -1536,7 +1560,7 @@ export function App() {
               )}
               editable={spots.editable}
               holding={spots.holding}
-              keep={placeButtons}
+              keep={open && placeButtons}
               onClose={spots.close}
             />
           )}

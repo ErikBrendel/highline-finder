@@ -23,6 +23,8 @@ import { PLANNED_MAX_SPAN, spanGeometry, type LatLon } from './planPoints.js'
 import { toUtm33 } from '../shared/geo.js'
 import type { Pos } from '../shared/grid.js'
 import { Terrain3D, type Companion } from './Terrain3D.js'
+import { spotSize } from './spotLists.js'
+import { spotTitle, type Spot } from './spots.js'
 import { useMedia } from './useMedia.js'
 
 /**
@@ -302,6 +304,8 @@ interface Props {
    */
   sag: { pct: number; floor: number }
   onSag: (pct: number) => void
+  /** The spot shown as a whole, in the full view with no line open. */
+  whole: Spot | null
   /** Whether this line fills the window. Lives in the URL, so it is the App's to hold. */
   full: boolean
   onFull: (full: boolean) => void
@@ -364,7 +368,7 @@ const KEEP_VISIBLE = 40
 
 export function Details({
   c, profile, wings, cover, params, roadState, onRoof, planned, at, tooLong, failed, fetching,
-  found, canopy, assumedRoof, earthMoved, sag, onSag, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
+  found, canopy, assumedRoof, earthMoved, sag, onSag, whole, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
   rig, onRig, onFlip, picked, onPick, onClose, keep, editable, holding, companions, onCompanion, lineSwitches,
 }: Props) {
   /**
@@ -562,6 +566,7 @@ export function Details({
     <div
       className="details"
       data-full={full || undefined}
+      data-spot={!!whole || undefined}
       data-editing={editable || undefined}
       data-sizing={sizing ?? undefined}
       onAnimationEnd={() => setSizing(null)}
@@ -588,7 +593,7 @@ export function Details({
           * canopy, which says a great deal.
           */}
         <strong>
-          {c && Number.isFinite(c.score)
+          {whole ? spotTitle(whole) : c && Number.isFinite(c.score)
             ? `${c.length.toFixed(0)} m`
             : c
               ? t('not measured yet', 'noch nicht gemessen')
@@ -609,6 +614,7 @@ export function Details({
             {optimizing ? t('optimising…', 'optimiert …') : `${t('optimise', 'optimieren')}${offer !== null ? ` ${offer}×` : ''}`}
           </button>
         )}
+        {whole && <span className="sub">{spotSize(whole)}</span>}
         {geom && (
           <span className="sub">
             {c && Number.isFinite(c.score) ? found?.linked && found.name : `${geom.length.toFixed(0)} m`}
@@ -651,10 +657,9 @@ export function Details({
         * directly beside them on a desk and directly below them on a phone.
         */}
       <div className="show">
-        {full && standsAt && (
+        {full && (standsAt || whole) && (
           <Terrain3D
-            a={standsAt.a}
-            b={standsAt.b}
+            ends={standsAt}
             anchorA={c && !assumedEnd.a ? c.a.anchor : null}
             anchorB={c && !assumedEnd.b ? c.b.anchor : null}
             rig={rig}
@@ -674,77 +679,79 @@ export function Details({
 
         {/* Only in the full view: on the card the filter panel is a click away and the room is worth
             more than a duplicate. Here there is room, and this is where the answer it changes is. */}
-        {full && (
+        {full && !whole && (
           <div className="sagbar">
             <FallDepthSlider value={sag.pct} min={sag.floor} lengthM={c?.length ?? null} onChange={onSag} />
           </div>
         )}
 
-        <div className="chart">
-          {c && profile?.length ? (
-            <>
-              <ProfileChart
-                c={c}
-                profile={profile}
-                wings={wings}
-                cover={cover}
-                params={params}
-                fetching={fetching}
-                canopyKnown={canopy !== 'none'}
-                box={chartBox}
-                onHover={setHoverAt}
-                noFall={planned?.noFall ?? []}
-              />
-              {/* Over the chart rather than instead of it, and only where the chart has a hole to
-                  explain. Elevation is in flight for all sorts of reasons -- another line, the
-                  optimiser, the map -- and a badge over a complete profile says the thing being
-                  looked at is unfinished when it is not. What this adds is which kind of gap the
-                  gaps are, since ground still coming and ground the survey does not have look
-                  exactly alike. */}
-              {fetching && unmeasured > 0 && (
-                <div className="chartbusy">
-                  <i className="spinner" />
-                  <span>{t('loading elevation…', 'Höhen werden geladen …')}</span>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="chartwait">
-              {tooLong ? (
-                <span className="chartfail">
-                  <strong>{noProfile()}</strong>
-                  {t(
-                    `Lines over ${PLANNED_MAX_SPAN / 1000} km are only drawn, not measured.`,
-                    `Lines über ${decimal(PLANNED_MAX_SPAN / 1000)} km werden nur gezeichnet, nicht gemessen.`,
-                  )}
-                </span>
-              ) : failed ? (
-                <span className="chartfail">
-                  <strong>{noProfile()}</strong>
-                  {failed}
-                  <em>
+        {!whole && (
+          <div className="chart">
+            {c && profile?.length ? (
+              <>
+                <ProfileChart
+                  c={c}
+                  profile={profile}
+                  wings={wings}
+                  cover={cover}
+                  params={params}
+                  fetching={fetching}
+                  canopyKnown={canopy !== 'none'}
+                  box={chartBox}
+                  onHover={setHoverAt}
+                  noFall={planned?.noFall ?? []}
+                />
+                {/* Over the chart rather than instead of it, and only where the chart has a hole to
+                    explain. Elevation is in flight for all sorts of reasons -- another line, the
+                    optimiser, the map -- and a badge over a complete profile says the thing being
+                    looked at is unfinished when it is not. What this adds is which kind of gap the
+                    gaps are, since ground still coming and ground the survey does not have look
+                    exactly alike. */}
+                {fetching && unmeasured > 0 && (
+                  <div className="chartbusy">
+                    <i className="spinner" />
+                    <span>{t('loading elevation…', 'Höhen werden geladen …')}</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="chartwait">
+                {tooLong ? (
+                  <span className="chartfail">
+                    <strong>{noProfile()}</strong>
                     {t(
-                      'Elevation comes from the German state surveys. Outside Germany there is nothing ' +
-                        'to fetch; inside it, this is a request that failed — the browser console ' +
-                        'has the detail.',
-                      'Die Höhen kommen von den deutschen Landesvermessungsämtern. Außerhalb Deutschlands gibt es ' +
-                        'keine; innerhalb ist eine Anfrage fehlgeschlagen – Genaueres steht in der Browser-Konsole.',
+                      `Lines over ${PLANNED_MAX_SPAN / 1000} km are only drawn, not measured.`,
+                      `Lines über ${decimal(PLANNED_MAX_SPAN / 1000)} km werden nur gezeichnet, nicht gemessen.`,
                     )}
-                  </em>
-                </span>
-              ) : (
-                <>
-                  <i className="spinner" />
-                  <span>{t('loading elevation…', 'Höhen werden geladen …')}</span>
-                </>
-              )}
+                  </span>
+                ) : failed ? (
+                  <span className="chartfail">
+                    <strong>{noProfile()}</strong>
+                    {failed}
+                    <em>
+                      {t(
+                        'Elevation comes from the German state surveys. Outside Germany there is nothing ' +
+                          'to fetch; inside it, this is a request that failed — the browser console ' +
+                          'has the detail.',
+                        'Die Höhen kommen von den deutschen Landesvermessungsämtern. Außerhalb Deutschlands gibt es ' +
+                          'keine; innerhalb ist eine Anfrage fehlgeschlagen – Genaueres steht in der Browser-Konsole.',
+                      )}
+                    </em>
+                  </span>
+                ) : (
+                  <>
+                    <i className="spinner" />
+                    <span>{t('loading elevation…', 'Höhen werden geladen …')}</span>
+                  </>
+                )}
+              </div>
+            )}
+            {/* The tiles below carry the colours of everything else drawn here. */}
+            <div className="legend">
+              <span><i className="dashed" style={{ borderColor: 'var(--road)' }} />{t('clearance the search asks for', 'Abstand, den die Suche verlangt')}</span>
             </div>
-          )}
-          {/* The tiles below carry the colours of everything else drawn here. */}
-          <div className="legend">
-            <span><i className="dashed" style={{ borderColor: 'var(--road)' }} />{t('clearance the search asks for', 'Abstand, den die Suche verlangt')}</span>
           </div>
-        </div>
+        )}
       </div>
 
       {/*
@@ -753,296 +760,298 @@ export function Details({
         * Facts only: nothing here says whether the line is a good one. A flag marks a figure that is
         * likely a problem, with the reason beside it, and the reader decides.
         */}
-      <div className="read">
-        {/* The one caveat that comes before the figures: every figure a partial line
-            reports is measured over the ground that was read, so all of them are optimistic in the
-            same direction. The clearance minimum is the one that matters -- it cannot see into a
-            stretch it never had, and the hill that would have set it may be exactly in there. */}
-        {unmeasured > 0 && (
-          <div className="incomplete" data-tone={fetching ? 'wait' : 'bad'}>
-            <b>
-              {fetching
-                ? t('Still measuring this line…', 'Diese Line wird noch gemessen …')
-                : t(`No elevation for ${pctUnmeasured} of this line`, `Keine Höhen für ${pctUnmeasured} dieser Line`)}
-            </b>
-            <div>
-              {assumedEnds > 0 && (
-                <>
-                  {assumedEnds === 2
-                    ? t(
-                        'Neither anchor has ground under it yet, so the span is drawn level at the ' +
-                          'average height of the terrain it crosses. ',
-                        'Unter beiden Ankern fehlt noch der Boden, deshalb ist die Line waagerecht auf der ' +
-                          'mittleren Höhe des Geländes gezeichnet. ',
-                      )
-                    : t(
-                        'One anchor has no ground under it yet, so the span is drawn level with the ' +
-                          'other. ',
-                        'Unter einem Anker fehlt noch der Boden, deshalb ist die Line waagerecht auf der Höhe ' +
-                          'des anderen gezeichnet. ',
-                      )}
-                  <strong>{t('Its height is a guess, not a measurement.', 'Ihre Höhe ist geraten, nicht gemessen.')}</strong>{' '}
-                </>
-              )}
-              {fetching
-                ? t(
-                    'The figures below cover the part that has arrived, so they can only improve as ' +
-                      'the rest does. Clearance especially: the tightest point may be in the gap.',
-                    'Die Zahlen unten gelten für den Teil, der schon da ist, und werden mit dem Rest genauer. ' +
-                      'Vor allem beim Abstand: Die engste Stelle kann in der Lücke liegen.',
-                  )
-                : t(
-                    'Its elevation could not be loaded, or it lies outside Germany. Any figures below ' +
-                      'describe the rest, which makes every one of them the best case — the tightest ' +
-                      'clearance may be in the stretch nobody measured.',
-                    'Die Höhen ließen sich nicht laden, oder die Stelle liegt außerhalb Deutschlands. Die Zahlen ' +
-                      'unten beschreiben den Rest und sind damit der günstigste Fall – der kleinste Abstand ' +
-                      'kann in dem Stück liegen, das niemand gemessen hat.',
-                  )}
-            </div>
-          </div>
-        )}
-
-        <ul className="facts">
-          {facts.map((f) => (
-            <li key={f.label} data-tone={f.tone} data-flagged={f.flagged || undefined}>
-              <span>{f.label}</span>
-              <b>{f.value}</b>
-              <small>{f.detail}</small>
-            </li>
-          ))}
-          {ends && (['a', 'b'] as const).map((which) => {
-            const { lat, lon } = ends[which]
-            const rigged = rigAt(which)
-            const ground = c?.[which].ground ?? NaN
-            return (
-              <li key={which} data-tone="plain">
-                <span>{t('Rig height', 'Rigghöhe')} {which.toUpperCase()}</span>
-                <b>{Number.isFinite(rigged) ? `${fixed(rigged, 1)} m` : DASH}</b>
-                <small>
-                  {Number.isFinite(ground) && `${onRoof?.[which] ? t('on a roof at', 'auf einem Dach auf') : t('ground at', 'Boden auf')} ${fixed(ground, 1)} m, `}
-                  <a href={`geo:${lat},${lon}`}>{lat.toFixed(6)}, {lon.toFixed(6)}</a>
-                </small>
-              </li>
-            )
-          })}
-        </ul>
-        {/* What the score is made of, for tuning it. */}
-        {DEV_MODE && c && (
-          <div className="note" style={{ margin: 0 }}>
-            Score exp / len / canopy / clear / level:{' '}
-            {[c.scoreParts.exposure, c.scoreParts.length, c.scoreParts.canopy, c.scoreParts.margin, c.scoreParts.level]
-              .map((v) => (Number.isNaN(v) ? DASH : (v * 100).toFixed(0)))
-              .join('/')}
-          </div>
-        )}
-
-        {full && c && editable && (
-          <>
-            <fieldset
-              className="rig"
-              onPointerDown={() => setDragging(true)}
-              onKeyDown={() => setDragging(true)}
-            >
-              {(['a', 'b'] as const).map((which) => {
-                const here = rigAt(which)
-                const measured = Number.isFinite(here)
-                const stands = standingAt(which)
-                const ceiling = Math.max(rigTop[which], measured ? here : 0)
-                const words = rigWords(here, stands, params)
-                return (
-                  <div className="rigend" key={which}>
-                  <Slider
-                    key={which}
-                    label={`${t('Rig', 'Rigg')} ${which.toUpperCase()}`}
-                    value={measured ? here : 0}
-                    min={0}
-                    max={ceiling}
-                    bands={rigBands(stands, params, ceiling)}
-                    step={0.1}
-                    unit={measured ? ' m' : ''}
-                    format={() => (measured ? fixed(here, 1) : DASH)}
-                    derived={rig === null}
-                    onChange={(v) => setEnd(which, v)}
-                  />
-                    {/*
-                      * The named heights, and a box for the ones that are not.
-                      *
-                      * Planning happens in these terms -- on the ground, on a frame, up the trunk, at
-                      * the top -- far more often than at some particular number of metres, and a
-                      * button is one action where finding a value on a track is several. What is
-                      * offered depends on what is there: no frame on a roof, no trunk in a field.
-                      *
-                      * The box is what makes the control unbounded in practice. A crane is fifty
-                      * metres and dragging to fifty on a track that ends at thirty is a fight, where
-                      * typing it is two keystrokes -- and the scale then grows to include it.
-                      */}
-                    <div className="rigpresets">
-                      {rigPresets(which, stands, params, levelWith(which)).map((preset) => (
-                        <button
-                          key={preset.label}
-                          title={preset.title}
-                          data-on={Math.abs(preset.to - here) < 0.05 || undefined}
-                          onClick={() => setEnd(which, Math.round(preset.to * 10) / 10)}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                      <input
-                        type="number"
-                        min={0}
-                        // Half a metre a click. The arrows are for reaching a very different height
-                        // -- a mast, a crane -- and a tenth of a metre a click is a hundred clicks to
-                        // do it. Typing an off-step figure still works; nothing here submits a form.
-                        step={0.5}
-                        aria-label={t(`Rig height ${which.toUpperCase()} in metres`, `Rigghöhe ${which.toUpperCase()} in Metern`)}
-                        value={measured ? Math.round(here * 10) / 10 : ''}
-                        onChange={(e) => {
-                          const v = Number(e.target.value)
-                          if (e.target.value !== '' && Number.isFinite(v) && v >= 0) setEnd(which, v)
-                        }}
-                      />
-                    </div>
-                    {/* Attached to its own slider rather than collected below both, so on a phone --
-                        where the two stack -- the sentence stays with the thumb it is about. Only the
-                        ends that need one get one: a rig inside the A-frame is the ordinary case. */}
-                    {words && (
-                      <div className="note" data-means={rigMeans(here, stands, params)}>
-                        {words}
-                      </div>
+      {!whole && (
+        <div className="read">
+          {/* The one caveat that comes before the figures: every figure a partial line
+              reports is measured over the ground that was read, so all of them are optimistic in the
+              same direction. The clearance minimum is the one that matters -- it cannot see into a
+              stretch it never had, and the hill that would have set it may be exactly in there. */}
+          {unmeasured > 0 && (
+            <div className="incomplete" data-tone={fetching ? 'wait' : 'bad'}>
+              <b>
+                {fetching
+                  ? t('Still measuring this line…', 'Diese Line wird noch gemessen …')
+                  : t(`No elevation for ${pctUnmeasured} of this line`, `Keine Höhen für ${pctUnmeasured} dieser Line`)}
+              </b>
+              <div>
+                {assumedEnds > 0 && (
+                  <>
+                    {assumedEnds === 2
+                      ? t(
+                          'Neither anchor has ground under it yet, so the span is drawn level at the ' +
+                            'average height of the terrain it crosses. ',
+                          'Unter beiden Ankern fehlt noch der Boden, deshalb ist die Line waagerecht auf der ' +
+                            'mittleren Höhe des Geländes gezeichnet. ',
+                        )
+                      : t(
+                          'One anchor has no ground under it yet, so the span is drawn level with the ' +
+                            'other. ',
+                          'Unter einem Anker fehlt noch der Boden, deshalb ist die Line waagerecht auf der Höhe ' +
+                            'des anderen gezeichnet. ',
+                        )}
+                    <strong>{t('Its height is a guess, not a measurement.', 'Ihre Höhe ist geraten, nicht gemessen.')}</strong>{' '}
+                  </>
+                )}
+                {fetching
+                  ? t(
+                      'The figures below cover the part that has arrived, so they can only improve as ' +
+                        'the rest does. Clearance especially: the tightest point may be in the gap.',
+                      'Die Zahlen unten gelten für den Teil, der schon da ist, und werden mit dem Rest genauer. ' +
+                        'Vor allem beim Abstand: Die engste Stelle kann in der Lücke liegen.',
+                    )
+                  : t(
+                      'Its elevation could not be loaded, or it lies outside Germany. Any figures below ' +
+                        'describe the rest, which makes every one of them the best case — the tightest ' +
+                        'clearance may be in the stretch nobody measured.',
+                      'Die Höhen ließen sich nicht laden, oder die Stelle liegt außerhalb Deutschlands. Die Zahlen ' +
+                        'unten beschreiben den Rest und sind damit der günstigste Fall – der kleinste Abstand ' +
+                        'kann in dem Stück liegen, das niemand gemessen hat.',
                     )}
-                  </div>
-                )
-              })}
-              <button
-                className="rigauto"
-                disabled={rig === null}
-                onClick={() => onRig(null)}
-                title={t(
-                  'Rig as level and as high as the ground allows, like the search does',
-                  'So waagerecht und so hoch riggen, wie der Boden es zulässt, wie bei der Suche',
-                )}
-              >
-                auto
-              </button>
-              {/* With the rest of the editing. Which end is A decides how this whole panel is laid out,
-                  and on a found line it was settled by whichever anchor the search reached first --
-                  so it is worth being able to say otherwise. */}
-              <button className="rigauto" onClick={onFlip} title={t('Swap which end is A', 'Tauschen, welches Ende A ist')}>
-                &#8646; {t('flip A/B', 'A/B tauschen')}
-              </button>
-            </fieldset>
-            {rig === null && (
-              <div className="note" style={{ margin: '4px 0 0' }}>
-                {t(
-                  'Rigged as level as the ground allows, then as high — the same choice the search ' +
-                    'makes, so both heights follow the terrain as you drag an anchor. Move a slider to set ' +
-                    'them yourself.',
-                  'Erst so waagerecht geriggt, wie der Boden es zulässt, dann so hoch wie möglich – wie bei der ' +
-                    'Suche. Beide Höhen folgen also dem Gelände, wenn du einen Anker ziehst. Beweg einen Regler, ' +
-                    'um sie selbst zu setzen.',
-                )}
               </div>
-            )}
-          </>
-        )}
-
-        {/* What the figures above are worth, one line each until asked. */}
-        {canopy === 'estimated' && (
-          <Caveat title={t('Tree heights are estimated', 'Baumhöhen sind geschätzt')}>
-            {t(
-              <>
-                No surface model for this ground can be read, so the trees come from Meta and
-                WRI&rsquo;s satellite canopy map: <strong>clearance over open ground is exact, the tree
-                figures can be metres off</strong>. Buildings here are as high as OpenStreetMap says.
-              </>,
-              <>
-                Für dieses Gelände ist kein Oberflächenmodell lesbar, deshalb kommen die Bäume aus der
-                Satellitenkarte von Meta und WRI: <strong>Der Abstand über freiem Boden ist genau, die
-                Zahlen zu Bäumen können um Meter danebenliegen</strong>. Gebäudehöhen kommen hier aus OpenStreetMap.
-              </>,
-            )}
-          </Caveat>
-        )}
-        {canopy === 'none' && (
-          <Caveat title={t('No tree heights for this ground', 'Keine Baumhöhen für dieses Gelände')}>
-            {t(
-              <>
-                Neither a survey&rsquo;s surface model nor the canopy map could be read here, so this line
-                is measured as though the ground were bare:{' '}
-                <strong>clearance over open ground is exact and the tree figures are empty</strong>.
-                Buildings here are as high as OpenStreetMap says. Trees, walls and anything else standing are yours to check.
-              </>,
-              <>
-                Hier ließ sich weder ein Oberflächenmodell noch die Baumkarte lesen, deshalb ist diese Line
-                gemessen, als wäre der Boden kahl:{' '}
-                <strong>Der Abstand über freiem Boden ist genau, die Zahlen zu Bäumen sind leer</strong>.
-                Gebäudehöhen kommen hier aus OpenStreetMap. Bäume, Mauern und alles andere, was dort steht, musst du selbst prüfen.
-              </>,
-            )}
-          </Caveat>
-        )}
-        {earthMoved && (
-          <Caveat title={t('Ground changed between two surveys', 'Gelände zwischen zwei Vermessungen verändert')}>
-            {t(
-              <>
-                Two surveys from different years disagree by more than {MOVED_DEPTH} m under this line, as
-                in a working pit or quarry. <strong>The terrain shown may no longer be there</strong>:
-                check on site before believing any figure.
-              </>,
-              <>
-                Zwei Vermessungen aus verschiedenen Jahren weichen unter dieser Line um mehr als {decimal(MOVED_DEPTH)} m
-                voneinander ab, wie in einem Tagebau oder Steinbruch, in dem gearbeitet wird. <strong>Das gezeigte
-                Gelände gibt es vielleicht nicht mehr</strong>: Prüf es vor Ort, bevor du einer Zahl glaubst.
-              </>,
-            )}
-          </Caveat>
-        )}
-        {assumedRoof && (
-          <Caveat title={t('Height of a building unknown', 'Höhe eines Gebäudes unbekannt')}>
-            {t(
-              <>
-                This line crosses or stands on a building whose height is in no source.{' '}
-                <strong>It is taken as {ASSUMED_HEIGHT} m high, which is a guess</strong>: check it
-                yourself before believing any figure near it.
-              </>,
-              <>
-                Diese Line quert ein Gebäude oder steht auf einem, dessen Höhe in keiner Quelle steht.{' '}
-                <strong>Angenommen sind {decimal(ASSUMED_HEIGHT)} m, das ist geraten</strong>: Prüf es selbst,
-                bevor du einer Zahl in seiner Nähe glaubst.
-              </>,
-            )}
-          </Caveat>
-        )}
-        {roadState === 'loading' && (
-          <Caveat title={t('Still checking for roads and water', 'Straßen und Wasser werden noch gesucht')}>
-            {t(
-              'Roads, railways and water under this line are not in the figures yet.',
-              'Straßen, Bahnstrecken und Wasser unter dieser Line sind in den Zahlen noch nicht enthalten.',
-            )}
-          </Caveat>
-        )}
-        {roadState === 'failed' && (
-          <Caveat title={t('Roads and water did not load', 'Straßen und Wasser nicht geladen')}>
-            {t(
-              'The OpenStreetMap data for this ground could not be fetched. Until it is, a span ' +
-                'over a road reads as a span over a field, and a span over a lake is held to the ' +
-                'three metres this search asks over ground rather than the one it asks over water. ' +
-                'Moving an anchor asks again.',
-              'Die OpenStreetMap-Daten für dieses Gelände ließen sich nicht laden. Bis dahin zählt eine Line über ' +
-                'eine Straße wie eine über ein Feld, und über einem See gelten die drei Meter, die die Suche ' +
-                'über Boden verlangt, statt des einen über Wasser. Wenn du einen Anker bewegst, wird noch ' +
-                'einmal gefragt.',
-            )}
-          </Caveat>
-        )}
-        <div className="note unchecked">
-          {t(
-            'From elevation data, which may be years old. Access, protection and anchors are not checked.',
-            'Aus Höhendaten, die Jahre alt sein können. Zugang, Schutzgebiete und Anker sind nicht geprüft.',
+            </div>
           )}
+
+          <ul className="facts">
+            {facts.map((f) => (
+              <li key={f.label} data-tone={f.tone} data-flagged={f.flagged || undefined}>
+                <span>{f.label}</span>
+                <b>{f.value}</b>
+                <small>{f.detail}</small>
+              </li>
+            ))}
+            {ends && (['a', 'b'] as const).map((which) => {
+              const { lat, lon } = ends[which]
+              const rigged = rigAt(which)
+              const ground = c?.[which].ground ?? NaN
+              return (
+                <li key={which} data-tone="plain">
+                  <span>{t('Rig height', 'Rigghöhe')} {which.toUpperCase()}</span>
+                  <b>{Number.isFinite(rigged) ? `${fixed(rigged, 1)} m` : DASH}</b>
+                  <small>
+                    {Number.isFinite(ground) && `${onRoof?.[which] ? t('on a roof at', 'auf einem Dach auf') : t('ground at', 'Boden auf')} ${fixed(ground, 1)} m, `}
+                    <a href={`geo:${lat},${lon}`}>{lat.toFixed(6)}, {lon.toFixed(6)}</a>
+                  </small>
+                </li>
+              )
+            })}
+          </ul>
+          {/* What the score is made of, for tuning it. */}
+          {DEV_MODE && c && (
+            <div className="note" style={{ margin: 0 }}>
+              Score exp / len / canopy / clear / level:{' '}
+              {[c.scoreParts.exposure, c.scoreParts.length, c.scoreParts.canopy, c.scoreParts.margin, c.scoreParts.level]
+                .map((v) => (Number.isNaN(v) ? DASH : (v * 100).toFixed(0)))
+                .join('/')}
+            </div>
+          )}
+
+          {full && c && editable && (
+            <>
+              <fieldset
+                className="rig"
+                onPointerDown={() => setDragging(true)}
+                onKeyDown={() => setDragging(true)}
+              >
+                {(['a', 'b'] as const).map((which) => {
+                  const here = rigAt(which)
+                  const measured = Number.isFinite(here)
+                  const stands = standingAt(which)
+                  const ceiling = Math.max(rigTop[which], measured ? here : 0)
+                  const words = rigWords(here, stands, params)
+                  return (
+                    <div className="rigend" key={which}>
+                    <Slider
+                      key={which}
+                      label={`${t('Rig', 'Rigg')} ${which.toUpperCase()}`}
+                      value={measured ? here : 0}
+                      min={0}
+                      max={ceiling}
+                      bands={rigBands(stands, params, ceiling)}
+                      step={0.1}
+                      unit={measured ? ' m' : ''}
+                      format={() => (measured ? fixed(here, 1) : DASH)}
+                      derived={rig === null}
+                      onChange={(v) => setEnd(which, v)}
+                    />
+                      {/*
+                        * The named heights, and a box for the ones that are not.
+                        *
+                        * Planning happens in these terms -- on the ground, on a frame, up the trunk, at
+                        * the top -- far more often than at some particular number of metres, and a
+                        * button is one action where finding a value on a track is several. What is
+                        * offered depends on what is there: no frame on a roof, no trunk in a field.
+                        *
+                        * The box is what makes the control unbounded in practice. A crane is fifty
+                        * metres and dragging to fifty on a track that ends at thirty is a fight, where
+                        * typing it is two keystrokes -- and the scale then grows to include it.
+                        */}
+                      <div className="rigpresets">
+                        {rigPresets(which, stands, params, levelWith(which)).map((preset) => (
+                          <button
+                            key={preset.label}
+                            title={preset.title}
+                            data-on={Math.abs(preset.to - here) < 0.05 || undefined}
+                            onClick={() => setEnd(which, Math.round(preset.to * 10) / 10)}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                        <input
+                          type="number"
+                          min={0}
+                          // Half a metre a click. The arrows are for reaching a very different height
+                          // -- a mast, a crane -- and a tenth of a metre a click is a hundred clicks to
+                          // do it. Typing an off-step figure still works; nothing here submits a form.
+                          step={0.5}
+                          aria-label={t(`Rig height ${which.toUpperCase()} in metres`, `Rigghöhe ${which.toUpperCase()} in Metern`)}
+                          value={measured ? Math.round(here * 10) / 10 : ''}
+                          onChange={(e) => {
+                            const v = Number(e.target.value)
+                            if (e.target.value !== '' && Number.isFinite(v) && v >= 0) setEnd(which, v)
+                          }}
+                        />
+                      </div>
+                      {/* Attached to its own slider rather than collected below both, so on a phone --
+                          where the two stack -- the sentence stays with the thumb it is about. Only the
+                          ends that need one get one: a rig inside the A-frame is the ordinary case. */}
+                      {words && (
+                        <div className="note" data-means={rigMeans(here, stands, params)}>
+                          {words}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                <button
+                  className="rigauto"
+                  disabled={rig === null}
+                  onClick={() => onRig(null)}
+                  title={t(
+                    'Rig as level and as high as the ground allows, like the search does',
+                    'So waagerecht und so hoch riggen, wie der Boden es zulässt, wie bei der Suche',
+                  )}
+                >
+                  auto
+                </button>
+                {/* With the rest of the editing. Which end is A decides how this whole panel is laid out,
+                    and on a found line it was settled by whichever anchor the search reached first --
+                    so it is worth being able to say otherwise. */}
+                <button className="rigauto" onClick={onFlip} title={t('Swap which end is A', 'Tauschen, welches Ende A ist')}>
+                  &#8646; {t('flip A/B', 'A/B tauschen')}
+                </button>
+              </fieldset>
+              {rig === null && (
+                <div className="note" style={{ margin: '4px 0 0' }}>
+                  {t(
+                    'Rigged as level as the ground allows, then as high — the same choice the search ' +
+                      'makes, so both heights follow the terrain as you drag an anchor. Move a slider to set ' +
+                      'them yourself.',
+                    'Erst so waagerecht geriggt, wie der Boden es zulässt, dann so hoch wie möglich – wie bei der ' +
+                      'Suche. Beide Höhen folgen also dem Gelände, wenn du einen Anker ziehst. Beweg einen Regler, ' +
+                      'um sie selbst zu setzen.',
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* What the figures above are worth, one line each until asked. */}
+          {canopy === 'estimated' && (
+            <Caveat title={t('Tree heights are estimated', 'Baumhöhen sind geschätzt')}>
+              {t(
+                <>
+                  No surface model for this ground can be read, so the trees come from Meta and
+                  WRI&rsquo;s satellite canopy map: <strong>clearance over open ground is exact, the tree
+                  figures can be metres off</strong>. Buildings here are as high as OpenStreetMap says.
+                </>,
+                <>
+                  Für dieses Gelände ist kein Oberflächenmodell lesbar, deshalb kommen die Bäume aus der
+                  Satellitenkarte von Meta und WRI: <strong>Der Abstand über freiem Boden ist genau, die
+                  Zahlen zu Bäumen können um Meter danebenliegen</strong>. Gebäudehöhen kommen hier aus OpenStreetMap.
+                </>,
+              )}
+            </Caveat>
+          )}
+          {canopy === 'none' && (
+            <Caveat title={t('No tree heights for this ground', 'Keine Baumhöhen für dieses Gelände')}>
+              {t(
+                <>
+                  Neither a survey&rsquo;s surface model nor the canopy map could be read here, so this line
+                  is measured as though the ground were bare:{' '}
+                  <strong>clearance over open ground is exact and the tree figures are empty</strong>.
+                  Buildings here are as high as OpenStreetMap says. Trees, walls and anything else standing are yours to check.
+                </>,
+                <>
+                  Hier ließ sich weder ein Oberflächenmodell noch die Baumkarte lesen, deshalb ist diese Line
+                  gemessen, als wäre der Boden kahl:{' '}
+                  <strong>Der Abstand über freiem Boden ist genau, die Zahlen zu Bäumen sind leer</strong>.
+                  Gebäudehöhen kommen hier aus OpenStreetMap. Bäume, Mauern und alles andere, was dort steht, musst du selbst prüfen.
+                </>,
+              )}
+            </Caveat>
+          )}
+          {earthMoved && (
+            <Caveat title={t('Ground changed between two surveys', 'Gelände zwischen zwei Vermessungen verändert')}>
+              {t(
+                <>
+                  Two surveys from different years disagree by more than {MOVED_DEPTH} m under this line, as
+                  in a working pit or quarry. <strong>The terrain shown may no longer be there</strong>:
+                  check on site before believing any figure.
+                </>,
+                <>
+                  Zwei Vermessungen aus verschiedenen Jahren weichen unter dieser Line um mehr als {decimal(MOVED_DEPTH)} m
+                  voneinander ab, wie in einem Tagebau oder Steinbruch, in dem gearbeitet wird. <strong>Das gezeigte
+                  Gelände gibt es vielleicht nicht mehr</strong>: Prüf es vor Ort, bevor du einer Zahl glaubst.
+                </>,
+              )}
+            </Caveat>
+          )}
+          {assumedRoof && (
+            <Caveat title={t('Height of a building unknown', 'Höhe eines Gebäudes unbekannt')}>
+              {t(
+                <>
+                  This line crosses or stands on a building whose height is in no source.{' '}
+                  <strong>It is taken as {ASSUMED_HEIGHT} m high, which is a guess</strong>: check it
+                  yourself before believing any figure near it.
+                </>,
+                <>
+                  Diese Line quert ein Gebäude oder steht auf einem, dessen Höhe in keiner Quelle steht.{' '}
+                  <strong>Angenommen sind {decimal(ASSUMED_HEIGHT)} m, das ist geraten</strong>: Prüf es selbst,
+                  bevor du einer Zahl in seiner Nähe glaubst.
+                </>,
+              )}
+            </Caveat>
+          )}
+          {roadState === 'loading' && (
+            <Caveat title={t('Still checking for roads and water', 'Straßen und Wasser werden noch gesucht')}>
+              {t(
+                'Roads, railways and water under this line are not in the figures yet.',
+                'Straßen, Bahnstrecken und Wasser unter dieser Line sind in den Zahlen noch nicht enthalten.',
+              )}
+            </Caveat>
+          )}
+          {roadState === 'failed' && (
+            <Caveat title={t('Roads and water did not load', 'Straßen und Wasser nicht geladen')}>
+              {t(
+                'The OpenStreetMap data for this ground could not be fetched. Until it is, a span ' +
+                  'over a road reads as a span over a field, and a span over a lake is held to the ' +
+                  'three metres this search asks over ground rather than the one it asks over water. ' +
+                  'Moving an anchor asks again.',
+                'Die OpenStreetMap-Daten für dieses Gelände ließen sich nicht laden. Bis dahin zählt eine Line über ' +
+                  'eine Straße wie eine über ein Feld, und über einem See gelten die drei Meter, die die Suche ' +
+                  'über Boden verlangt, statt des einen über Wasser. Wenn du einen Anker bewegst, wird noch ' +
+                  'einmal gefragt.',
+              )}
+            </Caveat>
+          )}
+          <div className="note unchecked">
+            {t(
+              'From elevation data, which may be years old. Access, protection and anchors are not checked.',
+              'Aus Höhendaten, die Jahre alt sein können. Zugang, Schutzgebiete und Anker sind nicht geprüft.',
+            )}
+          </div>
         </div>
-      </div>
+      )}
       </div>
     </div>
   )

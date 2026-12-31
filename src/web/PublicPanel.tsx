@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { t } from './i18n.js'
 import { spanGeometry, type LatLon } from './planPoints.js'
 import { publicAbout } from './publicAbout.js'
@@ -8,8 +8,10 @@ import { spotTitle, spotsInOrder, type Spot } from './spots.js'
 import type { Spots } from './useSpots.js'
 
 /** The public spots, and the lines of the open one: to look at, or to keep a copy of. */
-export function PublicPanel({ spots, centre, onLit, onFocus, onBack, onClose }: {
+export function PublicPanel({ spots, fullView, centre, onLit, onFocus, onBack, onClose }: {
   spots: Spots
+  /** The button that shows the open spot in 3D. */
+  fullView: ReactNode
   /** Where the map is looking, to tell how far each spot is. */
   centre: LatLon | null
   onLit: (lit: Lit | null) => void
@@ -61,6 +63,7 @@ export function PublicPanel({ spots, centre, onLit, onFocus, onBack, onClose }: 
       />
       <div className="row">
         <button className="primary" onClick={spots.saveCopy} title={t('Keep these lines among your own, where you can change them', 'Diese Lines zu deinen eigenen legen, wo du sie ändern kannst')}>{t('Save a copy', 'Kopie speichern')}</button>
+        {fullView}
         <button onClick={spots.leaveSpot}>{t('Close spot', 'Spot schließen')}</button>
       </div>
     </aside>

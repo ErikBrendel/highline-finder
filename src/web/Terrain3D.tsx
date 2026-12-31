@@ -9,7 +9,7 @@ import {
 import { roughGround } from './ground.js'
 import { ensureCover, onCoverChange, water } from './landcover.js'
 import { useRemembered } from './remembered.js'
-import { onlyRough, spread, stale, wantedHalfSide, type Ground } from './patch3d.js'
+import { onlyRough, squareFor, stale, type Ends, type Ground } from './patch3d.js'
 import {
   COVER, EMPTY_MESH, coverOf, drape, extentOf, fillGaps, fineSquaresAround, groundAround, latticeOf, meshOf, samplePatch, withFineGround, type CoverClass, type MeshData, standingHeight, type Patch, type Readers,
 } from './terrainMesh.js'
@@ -208,10 +208,10 @@ const Switch = ({ on, onToggle, title, children }: {
 )
 
 export function Terrain3D({
-  a, b, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, picked, setPicked, onMoveAnchor, onOtherTapped, noFall, lineSwitches,
+  ends, anchorA: measuredA, anchorB: measuredB, rig, sagRatio, others, hoverAt, picked, setPicked, onMoveAnchor, onOtherTapped, noFall, lineSwitches,
 }: {
-  a: Pos
-  b: Pos
+  /** The open line, or null for a view of the whole spot, which is then all in `others`. */
+  ends: Ends | null
   /** Null until the line is measured, when the view guesses them from the ground it has. */
   anchorA: number | null
   anchorB: number | null
@@ -320,11 +320,11 @@ export function Terrain3D({
 
   /** Moves the picked anchor `right` and `forward` steps, as the screen sees them. */
   const nudge = (right: number, forward: number) => {
-    if (!picked || !scene.current || !onMoveAnchor) return
+    if (!picked || !ends || !scene.current || !onMoveAnchor) return
     const axes = scene.current.groundAxes()
     const x = (axes.right[0] * right + axes.forward[0] * forward) * step
     const z = (axes.right[1] * right + axes.forward[1] * forward) * step
-    const from = picked === 'a' ? a : b
+    const from = ends[picked]
     onMoveAnchor(picked, toWgs84(from.e + x, from.n - z))
   }
   const nudgeRef = useRef(nudge)
@@ -407,20 +407,21 @@ export function Terrain3D({
   const otherEnds = others.filter((o) => o.kind === 'spot').flatMap((o) => [o.a, o.b])
   const othersKey = otherEnds.map((p) => `${Math.round(p.e)},${Math.round(p.n)}`).join(';')
   useEffect(() => {
-    if (!stale(ground.current, a, b, otherEnds)) {
+    if (!ends && !otherEnds.length) return
+    if (!stale(ground.current, ends, otherEnds)) {
       nextGround.current = null
       return
     }
-    const { centre, reach } = spread([a, b, ...otherEnds])
+    const { centre, halfSide } = squareFor(ends, otherEnds)
     nextGround.current = {
       // On a cell centre, so the square's vertices are the survey's own: see `latticeOf`.
       centre: { e: Math.floor(centre.e) + 0.5, n: Math.floor(centre.n) + 0.5 },
-      halfSide: wantedHalfSide(Math.hypot(b.e - a.e, b.n - a.n), reach),
+      halfSide,
       datum: 0,
     }
     setEpoch((n) => n + 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [a.e, a.n, b.e, b.n, othersKey])
+  }, [ends?.a.e, ends?.a.n, ends?.b.e, ends?.b.n, othersKey])
 
   /** The span and its shadow, in the scene's coordinates. Cheap: a hundred samples. */
   /**
@@ -443,6 +444,9 @@ export function Terrain3D({
    * be motion that means nothing. A drag far enough to matter rebuilds the patch anyway.
    */
   const referenceSpot = (patch: Patch, g: Ground) => {
+    const beside = ends ?? others.find((o) => o.kind === 'spot')
+    if (!beside) return
+    const { a, b } = beside
     const local = (p: Pos) => ({ x: p.e - g.centre.e, z: -(p.n - g.centre.n) })
     const spots: { x: number; z: number; y: number; cost: number }[] = []
     for (const [at, away] of [[local(a), local(b)], [local(b), local(a)]] as const) {
@@ -481,8 +485,12 @@ export function Terrain3D({
   }
 
   const spanOf = (g: Ground) => {
-    const anchorA = measuredA ?? guessAnchor.current?.(a, rig?.a ?? 0) ?? 0
-    const anchorB = measuredB ?? guessAnchor.current?.(b, rig?.b ?? 0) ?? 0
+    const open = ends && {
+      ...ends,
+      anchorA: measuredA ?? guessAnchor.current?.(ends.a, rig?.a ?? 0) ?? 0,
+      anchorB: measuredB ?? guessAnchor.current?.(ends.b, rig?.b ?? 0) ?? 0,
+      span: Math.hypot(ends.b.e - ends.a.e, ends.b.n - ends.a.n),
+    }
     const hang = (p: Pos, q: Pos, hp: number, hq: number, ratio: number, count = SPAN_POINTS) => {
       const sag = ratio * Math.hypot(q.e - p.e, q.n - p.n)
       const out = new Float32Array(count * 3)
@@ -494,8 +502,6 @@ export function Terrain3D({
       }
       return out
     }
-    const sag = sagRatio * Math.hypot(b.e - a.e, b.n - a.n)
-    const line = hang(a, b, anchorA, anchorB, sagRatio)
     const at = (p: Pos, h: number): [number, number, number] => [p.e - g.centre.e, h - g.datum, -(p.n - g.centre.n)]
     const { centre: { e, n }, halfSide } = g
     const shown = others.flatMap((o, index) => {
@@ -507,7 +513,7 @@ export function Terrain3D({
     // as it is everywhere else.
     const read = patch.current
     const squares = read
-      ? fineSquaresAround(read, [a, b, ...shown.flatMap((o) => (o.kind === 'found' ? [] : [o.a, o.b]))], PAD_HALF).filter((q) => {
+      ? fineSquaresAround(read, [...(open ? [open.a, open.b] : []), ...shown.flatMap((o) => (o.kind === 'found' ? [] : [o.a, o.b]))], PAD_HALF).filter((q) => {
           if (!read.guessed) return true
           const [west, south, east, north] = extentOf(read, q)
           return [west, east].every((e) => [south, north].every((n) => !Number.isNaN(bareGround(e, n))))
@@ -549,7 +555,6 @@ export function Terrain3D({
       ]
       return { track: polyline(solid, point), overTrack: polyline(overlay(solid, sheet), point) }
     }
-    const { track, overTrack } = shadowsOf(a, b)
     const drawnOthers = shown.map((o) => ({
       index: o.index,
       line: hang(o.a, o.b, o.anchorA, o.anchorB, o.sagRatio, o.kind === 'found' ? FOUND_POINTS : SPAN_POINTS),
@@ -558,17 +563,22 @@ export function Terrain3D({
       noFall: o.noFall,
       overLand: o.overLand,
       color: o.color,
-      weight: o.kind === 'found' ? 0.55 : 0.8,
+      weight: o.kind === 'found' ? 0.55 : open || o.kind === 'saved' ? 0.8 : 1,
     }))
-    const anchors: [number, number, number][] = [
-      [a.e - g.centre.e, anchorA - g.datum, -(a.n - g.centre.n)],
-      [b.e - g.centre.e, anchorB - g.datum, -(b.n - g.centre.n)],
-    ]
-    const span = Math.hypot(b.e - a.e, b.n - a.n)
+    if (!open) {
+      const none = new Float32Array()
+      const heights = others.flatMap((o) => (o.kind === 'spot' ? [o.anchorA, o.anchorB] : []))
+      return {
+        line: none, track: none, overTrack: none, anchors: [], mesh, others: drawnOthers, noFall: [],
+        lookAt: heights.length ? heights.reduce((sum, h) => sum + h, 0) / heights.length - g.datum : 0,
+      }
+    }
+    const { a, b, anchorA, anchorB, span } = open
+    const anchors: [number, number, number][] = [at(a, anchorA), at(b, anchorB)]
     const zones: NoFall = span > 0 ? noFall.map((z) => [z.from / span, z.to / span]) : []
     return {
-      line, track, overTrack, anchors, mesh, others: drawnOthers, noFall: zones,
-      lookAt: (anchorA + anchorB) / 2 - sag / 2 - g.datum,
+      line: hang(a, b, anchorA, anchorB, sagRatio), ...shadowsOf(a, b), anchors, mesh, others: drawnOthers, noFall: zones,
+      lookAt: (anchorA + anchorB - sagRatio * span) / 2 - g.datum,
     }
   }
   const spanRef = useRef(spanOf)
@@ -585,7 +595,7 @@ export function Terrain3D({
   redrapeRef.current = redrape
   const followed = useRef(true)
   const measuredRef = useRef(false)
-  measuredRef.current = measuredA !== null && measuredB !== null
+  measuredRef.current = !ends || (measuredA !== null && measuredB !== null)
 
   // Building the ground: the expensive half, and the one that must not run while an anchor is being
   // nudged a few metres. Keyed on the epoch, which only `stale` above advances.
@@ -839,14 +849,14 @@ export function Terrain3D({
 
   /** The chart's pointer, as a fraction of the span, so the scene need not know about metres. */
   useEffect(() => {
-    const length = Math.hypot(b.e - a.e, b.n - a.n)
+    const length = ends ? Math.hypot(ends.b.e - ends.a.e, ends.b.n - ends.a.n) : 0
     scene.current?.setHover(
       hoverAt === null || hoverAt === undefined || length <= 0 ? null : hoverAt / length,
     )
-  }, [hoverAt, a.e, a.n, b.e, b.n, drawn, state])
+  }, [hoverAt, ends?.a.e, ends?.a.n, ends?.b.e, ends?.b.n, drawn, state])
 
   // Moving the span: the cheap half, and the one that runs on every step of an optimiser run.
-  const lineKey = [a, b, ...others.flatMap((o) => [o.a, o.b])]
+  const lineKey = [...(ends ? [ends.a, ends.b] : []), ...others.flatMap((o) => [o.a, o.b])]
     .flatMap((p) => [p.e, p.n])
     .concat(
       [measuredA ?? 0, measuredB ?? 0, rig?.a ?? 0, rig?.b ?? 0, sagRatio],
@@ -878,7 +888,11 @@ export function Terrain3D({
       )}
       {state === 'rough' && (
         <div className="scenenote" data-corner="true">
-          <span>{t('Rough ground only: this line is too long for the exact one', 'Nur grobes Gelände: Für das genaue ist diese Line zu lang')}</span>
+          <span>
+            {ends
+              ? t('Rough ground only: this line is too long for the exact one', 'Nur grobes Gelände: Für das genaue ist diese Line zu lang')
+              : t('Rough ground only: this spot is too wide for the exact one', 'Nur grobes Gelände: Für das genaue ist dieser Spot zu weitläufig')}
+          </span>
         </div>
       )}
       {state === 'failed' && (
@@ -979,7 +993,9 @@ export function Terrain3D({
                 ' tap an anchor to pick it, then drag it or step it · drag elsewhere to turn',
                 ' Anker antippen, dann ziehen oder schrittweise verschieben · daneben ziehen zum Drehen',
               )
-            : t(' drag to turn', ' ziehen zum Drehen')}
+            : ends
+              ? t(' drag to turn', ' ziehen zum Drehen')
+              : t(' tap a line to open it · drag to turn', ' Line antippen zum Öffnen · ziehen zum Drehen')}
         </div>
       )}
     </div>

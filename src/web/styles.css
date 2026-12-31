@@ -872,6 +872,10 @@ header[data-measuring] .spacer { flex: none; }
   .details[data-full='true'] .scene3d { height: min(58vh, 620px); }
 }
 
+/* A whole spot is only the 3D view, which takes all the room there is. */
+.details[data-spot='true'] .body { display: flex; flex-direction: column; align-items: stretch; height: 100%; }
+.details[data-spot='true'] .show { flex: 1; min-height: 0; }
+
 /*
  * The 3D view. Sized in viewport units because it is a window onto a place rather than a diagram
  * with a right aspect ratio, and it should take about half the screen whatever the screen is.
@@ -890,6 +894,7 @@ header[data-measuring] .spacer { flex: none; }
     linear-gradient(90deg, rgb(255 255 255 / 0.25) 1px, transparent 1px) 0 0 / 24px 24px,
     #3f7fc4;
 }
+.details[data-spot='true'] .scene3d { flex: 1; height: auto; margin-bottom: 0; }
 .scene3d .canvas { position: absolute; inset: 0; }
 .scene3d .canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 /* What the ground on screen is worth while the rest arrives. Lets the pointer through: the view

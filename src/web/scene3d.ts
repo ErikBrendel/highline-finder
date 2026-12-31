@@ -51,7 +51,7 @@ export interface SceneInput {
   canopy: MeshData | null
   /** Ground whose real height is still on its way, drawn as a blueprint. */
   sketch: MeshData
-  /** The span, three floats a point, sagging. */
+  /** The span, three floats a point, sagging. Empty, as are its shadows and anchors, while no line is open. */
   line: Float32Array
   /** Drawn in their own colour along the span. */
   noFall: NoFall
@@ -489,7 +489,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   const spanColor = new Color('#f43f5e')
   const spanMat = new MeshBasicMaterial({ vertexColors: true })
   const spanGeometry = (pts: Vector3[]) =>
-    paintSpan(tubeAlong(pts, tubeRadius, 6), line, noFall, spanColor)
+    pts.length ? paintSpan(tubeAlong(pts, tubeRadius, 6), line, noFall, spanColor) : new BufferGeometry()
   const spanMesh = new Mesh(spanGeometry(points(line, exaggeration)), spanMat)
   scene.add(spanMesh)
 
@@ -715,9 +715,8 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   const ballGeom = new SphereGeometry(1, 14, 10)
   const ballColor = { plain: new Color('#fca5a5'), focused: new Color('#f43f5e'), hovered: new Color(HOVER_COLOR) }
   const balls: Mesh<SphereGeometry, MeshBasicMaterial>[] = []
-  for (const [x, , z] of anchors) {
+  for (let i = 0; i < 2; i++) {
     const ball = new Mesh(ballGeom, new MeshBasicMaterial({ color: ballColor.plain }))
-    ball.position.set(x, 0, z)
     scene.add(ball)
     balls.push(ball)
   }
@@ -792,8 +791,8 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
 
   let hoverAt: number | null = null
   const drawHover = () => {
-    hoverBall.visible = hoverDrop.visible = hoverAt !== null
-    if (hoverAt === null) return
+    hoverBall.visible = hoverDrop.visible = hoverAt !== null && line.length > 0
+    if (hoverAt === null || !line.length) return
     const top = along(line, hoverAt, exaggeration)
     const foot = under(top, exaggeration)
     hoverBall.position.copy(top)
@@ -823,7 +822,10 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     overMesh.geometry = tubeOnto(points(overTrack, k), tubeRadius * 0.45, 5)
     placeProps()
     balls.forEach((ball, i) => {
-      ball.position.set(anchors[i]![0], anchors[i]![1] * k, anchors[i]![2])
+      const at = anchors[i]
+      ball.visible = !!at
+      if (!at) return
+      ball.position.set(at[0], at[1] * k, at[2])
       placeLabel(i)
     })
     styleBalls()
