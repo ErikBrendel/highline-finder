@@ -45,4 +45,4 @@ For a public spot, add a few words and its sources to `src/web/publicAbout.tsx`:
 
 Tell the user which ends are measured, which are tuned guesses, and which names or ends the sources leave open. Never fill a gap silently.
 
-Lines become public only when the user says that the people who rig there agree. Until then, neither the JSON nor coordinates go into a commit.
+Lines that are already documented publicly (articles, photos, videos) may become public spots. Lines known only from private documents or by word of mouth need the user's OK first; until then, neither the JSON nor coordinates go into a commit.

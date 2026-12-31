@@ -126,4 +126,26 @@ export const PUBLIC_ABOUT: Record<string, ReactNode> = {
       </p>
     </>
   ),
+  'Bremen, HOEG 2022–2025': (
+    <>
+      <p>
+        Drei Lines zum HOEG-Sommerfest in der Bremer Innenstadt: rund 80 m hoch zwischen den Domtürmen (2022 und 2025),
+        rund 60 m hoch vom Nordturm des Doms zur Kirche Unser Lieben Frauen (2023 und 2025) und rund 20 m hoch über
+        den Domshof, vom Manufactum-Dach zum Dachturm des Neuen Rathauses (2022).
+      </p>
+      <p>
+        Nach veröffentlichten Fotos und Höhenangaben platziert, die Enden können einige Meter danebenliegen. Für die
+        Line zur Liebfrauenkirche nennt der Verein 160 m, zwischen den Türmen sind es hier 128 m.
+      </p>
+      <p>
+        <Source href="https://slacklinebremen.de/projekte/">Slacklining Bremen</Source>
+        {' · '}
+        <Source href="https://slacklinebremen.de/jahresbericht-2023/">Jahresbericht 2023</Source>
+        {' · '}
+        <Source href="https://www.weser-kurier.de/bremen/ueber-dem-domshof-slackliner-zeigen-auf-dem-hoeg-city-fest-ihre-tricks-doc7lowpesnsk3ncbvq43f">Weser-Kurier</Source>
+        {' · '}
+        <Source href="https://www.slackline-koeln.org/2025/07/11/slackline-koeln-auf-dem-hoeg-in-bremen/">Slackline Köln</Source>
+      </p>
+    </>
+  ),
 }

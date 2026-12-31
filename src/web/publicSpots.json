@@ -741,6 +741,65 @@
       ],
       "edited": 0,
       "secret": false
+    },
+    {
+      "id": "665b6fc9ca72",
+      "name": "Bremen, HOEG 2022–2025",
+      "lines": [
+        {
+          "id": "d7f4498eac23",
+          "name": "Zwischen den Domtürmen",
+          "a": {
+            "lat": 53.075452,
+            "lon": 8.8084925
+          },
+          "b": {
+            "lat": 53.0756101,
+            "lon": 8.8085433
+          },
+          "rig": {
+            "a": 1,
+            "b": 1
+          },
+          "sag": null
+        },
+        {
+          "id": "e0170c12da97",
+          "name": "Dom – Unser Lieben Frauen",
+          "a": {
+            "lat": 53.0756739,
+            "lon": 8.8084806
+          },
+          "b": {
+            "lat": 53.0766489,
+            "lon": 8.8074675
+          },
+          "rig": {
+            "a": 1,
+            "b": 1
+          },
+          "sag": null
+        },
+        {
+          "id": "4b697b9fe3e4",
+          "name": "Domshof-Line",
+          "a": {
+            "lat": 53.0761214,
+            "lon": 8.8098414
+          },
+          "b": {
+            "lat": 53.076037,
+            "lon": 8.8083926
+          },
+          "rig": {
+            "a": 1.5,
+            "b": 1
+          },
+          "sag": null
+        }
+      ],
+      "edited": 0,
+      "secret": false
     }
   ]
 }
