@@ -236,8 +236,11 @@ const PART = 250
 
 const images = new Map<string, Promise<GeoTIFFImage | null>>()
 
-/** A GeoTIFF on a server, opened without downloading it. Null where there is no such file. */
-export function remoteImage(url: string): Promise<GeoTIFFImage | null> {
+/**
+ * A GeoTIFF on a server, opened without downloading it and read in blocks of so many bytes. Null where
+ * there is no such file.
+ */
+export function remoteImage(url: string, blockSize = 65_536): Promise<GeoTIFFImage | null> {
   let job = images.get(url)
   if (!job) {
     job = (async () => {
@@ -247,7 +250,7 @@ export function remoteImage(url: string): Promise<GeoTIFFImage | null> {
       if (probe.status !== 206) throw new Error(`${probe.status} for ${url} (one byte)`)
       const { fromUrl } = await import('geotiff')
       // Without a block size, which its types leave out, the library reads the file's index four bytes at a time.
-      const options = { allowFullFile: false, blockSize: 65_536 }
+      const options = { allowFullFile: false, blockSize }
       return (await fromUrl(url, options)).getImage()
     })()
     job.catch(() => images.delete(url))
