@@ -1,10 +1,12 @@
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
+import { CARD_TEXT, TEXT_HEIGHT } from './cardText.js'
 
 /**
- * The picture a messenger shows for a shared line: a street map with the line on it.
+ * The picture a messenger shows for a shared line: a street map with the line on it, and below it
+ * the line's length and the name of the app.
  *
  * Cloudflare's free plan stops a request after 10 ms of computing. So the map is asked for with a
- * palette, one byte per pixel, and the line is written into those bytes.
+ * palette, one byte per pixel, and everything else is written into those bytes.
  */
 
 export const CARD = { width: 600, height: 315 }
@@ -47,11 +49,16 @@ function chunksOf(png: Buffer): Map<string, Buffer[]> {
   return chunks
 }
 
-const WHITE = [255, 255, 255]
 const RED = [220, 38, 38]
+/** From paper to full ink, for lettering with smooth edges. */
+const INKS = [[255, 255, 255], [180, 182, 186], [104, 108, 117], [28, 35, 49]]
 
-/** The map with a line on it from `a` to `b`, which are pixels. Throws on a PNG that is not stored as basemap.de's are. */
-export function drawLine(map: Uint8Array, a: Point, b: Point): Buffer {
+const APP = 'Highline Finder'
+const STRIP = 44
+const MARGIN = 14
+
+/** The card for a line from `a` to `b`, which are pixels of the map. Throws on a PNG that is not stored as basemap.de's are. */
+export function drawCard(map: Uint8Array, a: Point, b: Point, metres: number): Buffer {
   const chunks = chunksOf(Buffer.from(map))
   const header = chunks.get('IHDR')![0]!
   const [width, height] = [header.readUInt32BE(0), header.readUInt32BE(4)]
@@ -62,14 +69,15 @@ export function drawLine(map: Uint8Array, a: Point, b: Point): Buffer {
   const stride = width + 1
   for (let y = 0; y < height; y++) if (rows[y * stride]) throw new Error('a PNG with filtered rows')
 
-  // The two colours the map can best do without. A sample says which, in a fraction of the time.
+  // The colours the map can best do without. A sample says which, in a fraction of the time.
   const used = new Uint32Array(256)
   for (let i = 1; i < rows.length; i += 7) used[rows[i]!]!++
-  const [white, red] = [...used.keys()].sort((p, q) => used[p]! - used[q]!) as [number, number]
+  const [red, ...inks] = [...used.keys()].sort((p, q) => used[p]! - used[q]!).slice(0, 1 + INKS.length) as [number, ...number[]]
+  const white = inks[0]!
   const palette = Buffer.alloc(768)
   palette.set(chunks.get('PLTE')![0]!)
-  palette.set(WHITE, white * 3)
   palette.set(RED, red * 3)
+  INKS.forEach((ink, i) => palette.set(ink, inks[i]! * 3))
 
   const dot = ([cx, cy]: Point, radius: number, index: number) => {
     for (let y = Math.max(0, Math.ceil(cy - radius)); y <= Math.min(height - 1, cy + radius); y++) {
@@ -89,6 +97,23 @@ export function drawLine(map: Uint8Array, a: Point, b: Point): Buffer {
   }
   stroke(4, 7.5, white)
   stroke(2, 5, red)
+
+  const top = height - STRIP
+  rows.fill(white, top * stride)
+  for (let y = top; y < height; y++) rows[y * stride] = 0
+  const write = (text: string, left: number): number => {
+    const { width: wide, ink } = CARD_TEXT[text]!
+    const packed = Buffer.from(ink, 'base64')
+    const start = (top + (STRIP - TEXT_HEIGHT) / 2) * stride + 1 + left
+    for (let i = 0; i < wide * TEXT_HEIGHT; i++) {
+      rows[start + Math.floor(i / wide) * stride + (i % wide)] = inks[(packed[i >> 2]! >> (2 * (i & 3))) & 3]!
+    }
+    return left + wide
+  }
+  let pen = MARGIN
+  for (const digit of String(metres)) pen = write(digit, pen) + 2
+  write('m', pen + 7)
+  write(APP, width - MARGIN - CARD_TEXT[APP]!.width)
 
   return Buffer.concat([
     SIGNATURE,

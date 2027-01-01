@@ -1,4 +1,4 @@
-import { CARD, cardView, drawLine } from '../src/shared/card.js'
+import { CARD, cardView, drawCard } from '../src/shared/card.js'
 import { toUtm33 } from '../src/shared/geo.js'
 import { spanGeometry, type LatLon } from '../src/web/planPoints.js'
 import { parseUrl } from '../src/web/urlState.js'
@@ -28,13 +28,13 @@ const PATIENCE_MS = 5000
 /** Anything longer is no highline, and its map would show half a state. */
 const LONGEST_M = 5000
 
-async function picture(a: LatLon, b: LatLon): Promise<Response> {
+async function picture(a: LatLon, b: LatLon, metres: number): Promise<Response> {
   const [from, to] = [toUtm33(a.lat, a.lon), toUtm33(b.lat, b.lon)]
   const { bbox, pixelOf } = cardView(from, to)
   const url = `${MAP}&WIDTH=${CARD.width}&HEIGHT=${CARD.height}&BBOX=${bbox.map((v) => v.toFixed(1)).join(',')}`
   const map = await fetch(url, { signal: AbortSignal.timeout(PATIENCE_MS) })
   if (!map.ok) throw new Error(`basemap.de: HTTP ${map.status}`)
-  const png = drawLine(new Uint8Array(await map.arrayBuffer()), pixelOf(from), pixelOf(to))
+  const png = drawCard(new Uint8Array(await map.arrayBuffer()), pixelOf(from), pixelOf(to), metres)
   return new Response(new Uint8Array(png), {
     headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' },
   })
@@ -49,7 +49,7 @@ export default {
 
     if (url.pathname === '/card.png') {
       const plain = () => env.ASSETS.fetch(new URL('/preview.png', url))
-      return drawn ? picture(a, b).catch(plain) : plain()
+      return drawn ? picture(a, b, metres).catch(plain) : plain()
     }
 
     const page = await env.ASSETS.fetch(request)
