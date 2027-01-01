@@ -36,9 +36,8 @@ import { corridorTiles, dropField, tilesWorthLoading } from './tiles.js'
  *   npm run nationwide -- --zoom 14 52_729         on the 3 m tiles instead of the 0.75 m ones
  *   npm run nationwide -- --store --states Sachsen   into R2, and only the chunks not in there at SEARCH_VERSION
  *
- * One file per chunk, in data/nationwide/ without --store, holding the distinct lines among the most
- * promising pairs. Which of them are worth showing is decided when the chunks are merged. Only those
- * that rule would show are refined, so a looser one shows some lines at their unrefined place.
+ * One file per chunk, in data/nationwide/ without --store, holding only the lines that can still be
+ * published once the neighbours are known. A looser rule for that needs a new search.
  */
 
 const COARSE_ZOOM = 12
@@ -122,7 +121,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
     const best = publishable(scored.candidates)
     const refined = await timed('refine', () => refineInParallel(pool, best))
     const chosen = new Set(best)
-    return result([...refined.candidates, ...scored.candidates.filter((line) => !chosen.has(line))])
+    return result(publishable([...refined.candidates, ...scored.candidates.filter((line) => !chosen.has(line))]))
   } finally {
     await pool.close()
   }

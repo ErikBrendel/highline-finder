@@ -19,8 +19,8 @@ gh workflow run nationwide.yml   # only publish again
   [`chunkResult.ts`](../src/pipeline/chunkResult.ts). Older squares stay published, are listed as `outdated`
   in `/lines/index.json`, and are searched again when a run names their state.
 - **The last job publishes.** It merges everything stored so far, and the proxy serves it as `/lines/`. Which
-  lines are kept is decided in that merge ([`bestLines.ts`](../src/pipeline/bestLines.ts)), so that rule can
-  change without a new search.
+  lines are kept is decided by [`bestLines.ts`](../src/pipeline/bestLines.ts), per square before it is stored and again
+  in that merge. So a stricter rule needs no new search, a looser one does.
 - **Never run two searches at once on one machine.** One can read a file the other has half written.
 
 Each square loads a margin beyond its edges and reports only lines whose first anchor it owns, so none is
