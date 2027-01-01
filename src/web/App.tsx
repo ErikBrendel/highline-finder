@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Pos } from '../shared/grid.js'
-import type { Params } from '../shared/types.js'
 import { VIEWER_PROFILE, measuredHalfWidth, unpackProfile } from '../shared/profile.js'
 import { DEFAULT_PARAMS as params } from '../pipeline/params.js'
 import { FullViewButton, Failure } from './buttons.js'
@@ -8,7 +7,7 @@ import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { CARD_SHARE, MapView, type Focus } from './MapView.js'
 import { FOUND_COLOR, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PROTECTED_FROM, PUBLIC_COLOR, basemapNames } from './mapStyle.js'
-import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
+import { NO_LINE, place, SAG_MIN_PCT, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
 import { loadLibrary, spotFromHash, type ExportFile, type Spot, type SpotLine } from './spots.js'
 import { PUBLIC_SPOTS } from './publicSpots.js'
@@ -18,20 +17,18 @@ import { SpotsPanel } from './SpotsPanel.js'
 import { UnsavedBanner } from './UnsavedBanner.js'
 import { SecretToggle } from './SecretToggle.js'
 import type { SavedDrawn } from './MapView.js'
-import { toUtm33 } from '../shared/geo.js'
+import { toUtm33, toWgs84 } from '../shared/geo.js'
 import { PLANNED_ID, planLine, type PlannedLine, type RigHeights } from '../shared/plan.js'
 import {
-  DRAG_LOOKAHEAD, ensureTerrain, fetchingWindows, groundSampler, onBuilding, onWindowActivity,
-  roofs, assumedRoofAlong, canopyAlong, earthMovedAlong, rereadSurface, surfaceRefusal, surfaceSampler, type Canopy,
+  DRAG_LOOKAHEAD, ensureTerrain, fetchingWindows, groundSampler, onWindowActivity, roofs, surfaceSampler,
 } from './terrain.js'
 import { stateInView } from './coverage.js'
 import { inGermany } from './ground.js'
-import { decimal, fixed, grouped, t } from './i18n.js'
+import { grouped, t } from './i18n.js'
 import { sourceFor } from './sources.js'
-import { coverAlong, coverFailure, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
+import { coverFailure, onCoverChange, roadsFor, water } from './landcover.js'
 
 import { Details } from './Details.js'
-import type { WingSample } from './ProfileChart.js'
 import { Guide } from './Guide.js'
 import { useGuide } from './useGuide.js'
 import { useMedia } from './useMedia.js'
@@ -42,24 +39,15 @@ import { watchLocation, type Fix } from './locate.js'
 import { PlaceSearch } from './PlaceSearch.js'
 import { touches, type Bbox } from './inView.js'
 import { report } from './report.js'
-import { FallDepthSlider } from './FallDepth.js'
-import { RangeSlider, Slider } from './Slider.js'
+import { activeIn, FilterPanel } from './FilterPanel.js'
 import { landAround, mayCross } from './patch3d.js'
 import { useNationwide } from './foundSquares.js'
 import { useUrbanLines } from './urbanLines.js'
 import { useAreasInView } from './useProtectedAreas.js'
 import { DEV_MODE } from './devMode.js'
-import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch } from './urlState.js'
-import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
-import { emitProbes } from './probeOverlay.js'
-
-/**
- * The tightest sag a line may be measured at, in per cent of span.
- *
- * A planned line is measured from the terrain on the spot, so it can be measured at any sag. Only
- * the found lines are bound to the sag the search ran at -- see `visible`.
- */
-const SAG_MIN_PCT = 1
+import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch, type Filters } from './urlState.js'
+import { useOptimizer } from './useOptimizer.js'
+import { canopyOver, useSurroundings } from './useSurroundings.js'
 
 /** The fall depth a line starts at until someone sets one: the search's, so a found line opens as it was found. */
 const SAG_DEFAULT_PCT = params.sagRatio * 100
@@ -67,27 +55,9 @@ const SAG_DEFAULT_PCT = params.sagRatio * 100
 /** How far from the middle of the open line another line of its spot may be for the 3D view to widen for it. */
 const companionReach = (length: number) => Math.max(500, length * 0.85)
 
-/** How long the button keeps offering a wider search after a run ends. */
-const OFFER_MS = 2000
-
 /** Where Escape belongs to the field being typed in. */
 const TYPING = 'textarea, select, input:not([type=range], [type=checkbox], [type=radio])'
 
-/** How far past each anchor the profile shows terrain, and at how many samples. */
-const WING_FRACTION = 0.02
-const WING_POINTS = 20
-import { toWgs84 } from '../shared/geo.js'
-
-/**
- * What is known about what stands along the corridor a line of this span is measured over.
- *
- * One expression, used both to tell the reader and to tell `planLine`, so the banner and the
- * figures cannot end up disagreeing about whether anything was known about what is standing here.
- * The corridor is the one the measurement actually reads -- see `measuredHalfWidth` -- rather than
- * the wider one the drag prefetches.
- */
-const canopyOver = (a: Pos, b: Pos, length: number, p: Params): Canopy =>
-  canopyAlong(a, b, measuredHalfWidth(length, p))
 
 const boxOf = (points: LatLon[]): Bbox => {
   const lats = points.map((p) => p.lat)
@@ -140,15 +110,8 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   // Measured once the row is in the document, and re-applied on every resize thereafter.
   useEffect(() => (header.current ? fitHeader(header.current) : undefined), [])
   // Each slider starts where the link put it, or at the value where it filters nothing.
-  const filter = <K extends keyof typeof FILTER_DEFAULTS>(field: K) =>
-    initial.filters[field] ?? FILTER_DEFAULTS[field]
-  const [minLength, setMinLength] = useState(filter('minLength'))
-  const [maxLength, setMaxLength] = useState(filter('maxLength'))
-  const [minExposure, setMinExposure] = useState(filter('minExposure'))
-  const [maxCanopy, setMaxCanopy] = useState(filter('maxCanopy'))
-  const [maxOffLevel, setMaxOffLevel] = useState(filter('maxOffLevel'))
-  const [minSag, setMinSag] = useState(filter('minSag'))
-  const [protectedToo, setProtectedToo] = useState(filter('protectedToo'))
+  const [filters, setFilters] = useState<Filters>({ ...FILTER_DEFAULTS, ...initial.filters })
+  const setFilter = (to: Partial<Filters>) => setFilters((f) => ({ ...f, ...to }))
   /**
    * Whether the planned line's panel is open.
    *
@@ -221,14 +184,14 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     spots.active ? { a: spots.active.a, b: spots.active.b, rig: spots.active.rig, sag: spots.active.sag } : initial.line,
   )
   const loadLine = (l: LineSpec | null, moved: boolean) => {
-    setOptimizing(false)
+    optimizer.stop()
     setPlacing(null)
     setLine(l ? { a: l.a, b: l.b, rig: l.rig, sag: l.sag } : NO_LINE)
     if (!moved) return
     // These belong to what was open, and end with it.
     setPicked(null)
     setSaving(false)
-    setOffer(null)
+    optimizer.withdraw()
     setTucked(true)
   }
   useEffect(() => spots.sync(line), [line])
@@ -400,7 +363,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     return () => window.removeEventListener('keydown', onKey, { capture: true })
   })
   // null means "as level and as high as the ground allows", the same choice the search makes.
-  const [optimizing, setOptimizing] = useState(false)
   /**
    * Which point the next click on the map places, while the "plan a line" button is being followed.
    *
@@ -409,16 +371,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
    * to be on screen.
    */
   const [placing, setPlacing] = useState<'a' | 'b' | null>(null)
-  /**
-   * Reach of the run in progress, and the reach the button is offering next.
-   *
-   * The offer is the whole feature. One click asks "is there something better right here"; while a
-   * run's offer still stands, clicking again doubles the reach, so spamming the button is a person
-   * saying "look much further" without needing a second control to say it with. Let the offer lapse
-   * and the next click is careful again.
-   */
-  const [reach, setReach] = useState(1)
-  const [offer, setOffer] = useState<number | null>(null)
   // Bumped when a terrain fetch actually delivers something new, which is what re-measurement
   // depends on. Keeping it a counter rather than storing the measurement means the planned line is
   // computed, not held in state, so no effect has to write it.
@@ -471,7 +423,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const startSag = (filterPct: number) => (filterPct > FILTER_DEFAULTS.minSag ? filterPct : null)
   const foundOpen = spots.open.kind === 'found'
   const filterSag = (pct: number) => {
-    setMinSag(pct)
+    setFilter({ minSag: pct })
     if (foundOpen) setLine((l) => ({ ...l, sag: startSag(pct) }))
   }
   const setRig = (r: RigHeights | null) => {
@@ -485,10 +437,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const foundIn3d = atPublic ? foundByPublic : showFound
   const nationwide = useNationwide(showFound || foundIn3d, around3d ?? bbox, around3d ? LINES_FROM : zoom)
 
-  const filters = useMemo(
-    () => ({ minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag, protectedToo }),
-    [minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag, protectedToo],
-  )
   const protectedAreas = useAreasInView(showProtected, bbox, zoom)
   const urban = useUrbanLines(DEV_MODE && (showFound || foundIn3d))
   const natural = !DEV_MODE || showNatural
@@ -661,7 +609,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   /** Adopts a new pair of planned points. */
   const commit = (next: CustomPoints & Partial<LineSpec>) => {
     // Any hand movement ends an optimisation: it is descending from a point the user has left.
-    setOptimizing(false)
+    optimizer.stop()
     const complete = !!next.a && !!next.b
     setLine((l) => ({ ...l, ...next, rig: complete ? (next.rig === undefined ? l.rig : next.rig) : null }))
   }
@@ -685,7 +633,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
       a: { lat: found.a.lat, lon: found.a.lon },
       b: { lat: found.b.lat, lon: found.b.lon },
       rig: rigged ? { a: found.a.aFrame, b: found.b.aFrame } : null,
-      sag: startSag(minSag),
+      sag: startSag(filters.minSag),
     })
   }
 
@@ -696,7 +644,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const placeNext = (at: LatLon) => {
     if (placing === 'a') {
       spots.beginNewLine()
-      commit({ a: at, b: null, sag: startSag(minSag) })
+      commit({ a: at, b: null, sag: startSag(filters.minSag) })
       setPlacing('b')
     } else {
       commit({ a: line.a, b: at })
@@ -708,7 +656,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const setCustomPoint = (which: 'a' | 'b', at: LatLon | null) => {
     if (spots.editable) return commit(place(line, which, at))
     spots.beginNewLine()
-    commit({ a: which === 'a' ? at : null, b: which === 'b' ? at : null, sag: startSag(minSag) })
+    commit({ a: which === 'a' ? at : null, b: which === 'b' ? at : null, sag: startSag(filters.minSag) })
   }
 
   /** The sidebar's way into the full view: of the open line, or with none of the whole spot. */
@@ -835,10 +783,10 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
       if (Number.isNaN(anchorA + anchorB)) return []
       return [{
         id, a, b, anchorA, anchorB, kind: 'found' as const, color: FOUND_COLOR, noFall: [],
-        sagRatio: Math.max(SAG_MIN_PCT, startSag(minSag) ?? SAG_DEFAULT_PCT) / 100,
+        sagRatio: Math.max(SAG_MIN_PCT, startSag(filters.minSag) ?? SAG_DEFAULT_PCT) / 100,
       }]
     })
-  }, [foundNearby, terrainVersion, minSag])
+  }, [foundNearby, terrainVersion, filters.minSag])
   const companions3d = [...companions, ...foundCompanions]
 
   /** How many lines are on screen. Not out of how many: only the lines around the view are ever loaded. */
@@ -870,97 +818,11 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     [selected, planned],
   )
 
-  /**
-   * The optimiser, run as an animation rather than to completion.
-   *
-   * The loop reads the live positions from a ref instead of taking `line` as a dependency: an
-   * effect that both reads and writes the same state is how this file previously managed to feed
-   * itself, and here it would do so sixty times a second rather than once.
-   */
-  const lineRef = useRef(line)
-  lineRef.current = line
-
-  /** Ends a run, however it ended, and puts the next reach up on the button. */
-  const endRun = () => {
-    setOptimizing(false)
-    setOffer(reach * 2)
-  }
-
-  useEffect(() => {
-    if (offer === null) return
-    const timer = setTimeout(() => setOffer(null), OFFER_MS)
-    return () => clearTimeout(timer)
-  }, [offer])
-
-  useEffect(() => {
-    if (!optimizing || !customUtm) return
-    const origin = customUtm
-    let timer: ReturnType<typeof setTimeout>
-    let stopped = false
-    // Carried across ticks. Restarting it each frame would spend the frame re-walking the halving
-    // ladder from a metre back down to a centimetre instead of moving the line -- see optimizeFrame.
-    let spacing = startingSpacing(reach)
-
-    const tick = async () => {
-      if (stopped) return
-      const live = lineRef.current
-      if (!live.a || !live.b) return endRun()
-      const [ae, an] = toUtm33(live.a.lat, live.a.lon)
-      const [be, bn] = toUtm33(live.b.lat, live.b.lon)
-      // Collected for the frame and handed over in one go, so the overlay rewrites its source once
-      // per frame rather than once per measurement.
-      const probes: number[] = []
-      let advance
-      try {
-        advance = await optimizeFrame(
-          { a: { e: ae, n: an }, b: { e: be, n: bn } },
-          {
-            origin,
-            ground: groundSampler,
-            surface: surfaceSampler,
-            sagRatio: sagPct / 100,
-            params,
-            rig: line.rig,
-            scene,
-            reach,
-            onProbe: (e, n) => probes.push(e, n),
-            // One honeycomb, around wherever the walk has got to, before every scan it makes.
-            // Nothing is fetched for ground the line never reaches, and a step that stays inside
-            // the window it started in -- almost all of them -- asks for nothing.
-            ensure: (plan, at) =>
-              ensureTerrain(
-                plan.a,
-                plan.b,
-                scanMargin(Math.hypot(plan.b.e - plan.a.e, plan.b.n - plan.a.n), at, params),
-              ),
-          },
-          spacing,
-        )
-      } catch (e: unknown) {
-        report('fetching elevation for the optimiser to walk over', e)
-        if (stopped) return
-        setTerrainFailed(e)
-        return endRun()
-      }
-      if (stopped) return
-      emitProbes(probes)
-      if (!advance) return endRun()
-      spacing = advance.spacing
-      const { plan } = advance
-      setLine((l) => ({ ...l, a: toWgs84(plan.a.e, plan.a.n), b: toWgs84(plan.b.e, plan.b.n) }))
-      timer = setTimeout(() => void tick(), 100)
-    }
-
-    timer = setTimeout(() => void tick(), 0)
-    return () => {
-      stopped = true
-      clearTimeout(timer)
-    }
-    // customUtm is read once, as the origin the wander is measured from, so it is deliberately not
-    // a dependency -- otherwise every step would restart the run and reset that origin. `reach` is
-    // set in the same click that starts the run, so it is already current when this effect runs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [optimizing, sagPct, line.rig])
+  const optimizer = useOptimizer({
+    line, between: customUtm, sagRatio: sagPct / 100, scene,
+    onStep: (ends) => setLine((l) => ({ ...l, ...ends })),
+    onFailed: setTerrainFailed,
+  })
 
   const shownProfile = useMemo(() => {
     if (!selected?.profile) return null
@@ -974,116 +836,12 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     )
   }, [selected, sagPct])
 
-  /**
-   * Ground a little way past each anchor, for the chart to draw behind the span.
-   *
-   * A profile that stops dead at the anchor says nothing about what that anchor is standing on the
-   * edge of, and whether the ground falls away past it or carries on flat is most of what tells a
-   * cliff top from a field. Read from the same samplers everything else uses, so it costs no fetch:
-   * the band already loaded for measuring the line reaches this far past its ends.
-   *
-   * Samples over ground nobody has covered are dropped rather than guessed, so a wing simply stops
-   * where the survey does.
-   */
-  const wings = useMemo(() => {
-    const c = selected
-    if (!c || !(c.length > 0)) return null
-    const margin = c.length * WING_FRACTION
-    const [de, dn] = [(c.b.e - c.a.e) / c.length, (c.b.n - c.a.n) / c.length]
-    const at = (d: number) => ({ e: c.a.e + de * d, n: c.a.n + dn * d })
-    const arm = (from: number, to: number) => {
-      // Buildings and water from the same reader the measured stretch uses, over the wing's own two
-      // ends, so the two halves of the chart cannot disagree about what is a building.
-      const cover = coverAlong(at(from), at(to), WING_POINTS + 1)
-      const out: WingSample[] = []
-      for (let i = 0; i <= WING_POINTS; i++) {
-        const d = from + ((to - from) * i) / WING_POINTS
-        const { e, n } = at(d)
-        const ground = groundSampler.sample(e, n)
-        if (Number.isNaN(ground)) continue
-        const surface = surfaceSampler.sample(e, n)
-        out.push({
-          d,
-          ground,
-          surface: Number.isNaN(surface) ? ground : surface,
-          kind: cover.kind[i]!,
-          bare: cover.bare[i]!,
-        })
-      }
-      return out
-    }
-    const before = arm(-margin, 0)
-    const after = arm(c.length, c.length + margin)
-    // No margin at all rather than an empty strip: the chart's width is worth more than a gesture
-    // toward ground that was never measured.
-    if (before.length < 2 && after.length < 2) return null
-    return { before, after, margin }
-  }, [selected, terrainVersion, coverVersion])
-
-  const shownEnds = useMemo(
-    () =>
-      selected && { a: { e: selected.a.e, n: selected.a.n }, b: { e: selected.b.e, n: selected.b.n } },
-    [selected],
-  )
-
-  /**
-   * Whether the canopy figures for this line were measured, estimated, or describe bare earth.
-   *
-   * Where no survey's surface model can be read the canopy map's estimate stands in, and where that
-   * fails too the surface is the terrain, so every figure stays finite. Either is fine as long as it
-   * is said out loud.
-   */
-  const canopy = useMemo(
-    (): Canopy =>
-      !shownEnds
-        ? 'measured'
-        : canopyOver(shownEnds.a, shownEnds.b, selected!.length, params),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shownEnds, terrainVersion],
-  )
-  const surfaceFailure = useMemo(
-    () => shownEnds && surfaceRefusal(shownEnds.a, shownEnds.b, measuredHalfWidth(selected!.length, params)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shownEnds, terrainVersion],
-  )
+  const around = useSurroundings(selected, shownProfile?.length ?? 0, { terrain: terrainVersion, cover: coverVersion, attempt })
   const retry = () => {
     setTerrainFailed(null)
     setAttempt((n) => n + 1)
-    if (!shownEnds) return
-    rereadSurface(shownEnds.a, shownEnds.b, measuredHalfWidth(selected!.length, params)).catch((e: unknown) =>
-      report('asking for the surface model again', e),
-    )
+    around.rereadSurface()
   }
-  const assumedRoof = useMemo(
-    () => !!shownEnds && assumedRoofAlong(shownEnds.a, shownEnds.b),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shownEnds, terrainVersion],
-  )
-  const earthMoved = useMemo(
-    () => !!shownEnds && earthMovedAlong(shownEnds.a, shownEnds.b),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shownEnds, terrainVersion],
-  )
-
-  /**
-   * Land cover along whatever line is on screen: water for the chart to draw, and roads for the
-   * planner to hold the line to.
-   *
-   * Debounced, because dragging an anchor moves the line many times a second and each new block is a
-   * request. Buildings need no equivalent -- they arrive with the elevation, since they
-   * are part of the measurement rather than an annotation on it.
-   *
-   * One fetch serves both, because the shown line is always the planned one.
-   */
-  useEffect(() => {
-    if (!shownEnds) return
-    const timer = setTimeout(() => {
-      ensureCover(shownEnds.a, shownEnds.b).catch((e: unknown) =>
-        report('loading roads and water along the shown line', e),
-      )
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [shownEnds, attempt])
 
   /**
    * Everything measured against roads and water is rebuilt whenever any of it lands.
@@ -1094,23 +852,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
    * then drawing as a lake.
    */
   useEffect(() => onCoverChange(() => setCoverVersion((v) => v + 1)), [])
-
-  const cover = useMemo(() => {
-    if (!shownEnds || !shownProfile) return null
-    void coverVersion
-    void terrainVersion
-    return coverAlong(shownEnds.a, shownEnds.b, shownProfile.length)
-  }, [shownEnds, shownProfile, coverVersion, terrainVersion])
-
-  /** Which ends stand on a roof rather than on the ground, so the panel can say so. */
-  const onRoof = useMemo(
-    () =>
-      shownEnds && {
-        a: onBuilding(shownEnds.a.e, shownEnds.a.n),
-        b: onBuilding(shownEnds.b.e, shownEnds.b.n),
-      },
-    [shownEnds],
-  )
 
   /**
    * The URL, rewritten in place as the view changes.
@@ -1143,17 +884,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     history.replaceState(null, '', search && !secretOpen ? `?${search}` : window.location.pathname)
   }, [search, secretOpen])
 
-  /** Where each slider's track ends. Null until the index has landed, which is nearly at once. */
-  const ranges = nationwide.index?.ranges
-  const bounds = ranges && {
-    sagFloor: params.sagRatio * 100,
-    minLen: Math.floor(params.minLength),
-    maxLen: ranges.length,
-    maxExp: ranges.exposure,
-    // The search already caps offlevel, so the slider only needs to reach that cap.
-    offLevelCap: Math.ceil(params.maxOffLevelRatio * 100 * 10) / 10,
-  }
-
   const kinds = [
     { name: t('natural', 'natürlich'), help: t('Both ends on the ground. Walk in and rig.', 'Beide Enden am Boden. Hingehen und riggen.'), on: showNatural, set: setShowNatural,
       count: Object.values(nationwide.index?.squares ?? {}).reduce((sum, n) => sum + n, 0) },
@@ -1167,22 +897,9 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
 
   const centre = bbox && { lat: (bbox[0] + bbox[2]) / 2, lon: (bbox[1] + bbox[3]) / 2 }
 
-  /** What is narrowing the map further than it is by default. */
-  const moved = movedFilters(filters)
   const activeFilters: ActiveFilter[] = [
     ...(natural ? [] : [{ label: showUrban ? t('urban only', 'nur urban') : t('no anchors allowed', 'keine Anker erlaubt'), clear: () => setShowNatural(true) }]),
-    ...([
-      ['minLength', (v) => `≥ ${v} m ${t('long', 'lang')}`, setMinLength],
-      ['maxLength', (v) => `≤ ${v} m ${t('long', 'lang')}`, setMaxLength],
-      ['minExposure', (v) => `≥ ${v} m ${t('air', 'Luft')}`, setMinExposure],
-      ['maxCanopy', (v) => `≤ ${v} % ${t('blocked', 'in Bäumen')}`, setMaxCanopy],
-      ['maxOffLevel', (v) => `≤ ${decimal(v)} % ${t('offlevel', 'Offlevel')}`, setMaxOffLevel],
-      ['minSag', (v) => `${t('fall depth', 'Falltiefe')} ${decimal(v)} %`, filterSag],
-      ['protectedToo', () => t('protected areas too', 'auch Schutzgebiete'), setProtectedToo],
-    ] satisfies [keyof typeof FILTER_DEFAULTS, (v: number) => string, (v: number) => void][]).flatMap(([field, label, set]) => {
-    const v = moved[field]
-    return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
-    }),
+    ...activeIn(filters, setFilter, filterSag),
   ]
 
   return (
@@ -1339,34 +1056,8 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                   data-protected
                 />
             </div>
-          {showFound && showFilters && bounds && (
-            <div className="filters">
-              <div className="note">{t('Computed from elevation data, not checked on site.', 'Aus Höhendaten berechnet, nicht vor Ort geprüft.')}</div>
-              <h2>
-                {t('Rigging', 'Rigg')}
-                {activeFilters.length > 0 && (
-                  <button onClick={() => activeFilters.forEach((f) => f.clear())}>{t('reset all', 'alle zurücksetzen')}</button>
-                )}
-              </h2>
-              <FallDepthSlider
-                value={minSag || bounds.sagFloor}
-                min={SAG_MIN_PCT}
-                lengthM={null}
-                onChange={filterSag}
-              />
-              <div className="note">
-                {t(
-                  <>
-                    Hides the potential lines that would not clear the terrain at this depth, and draws the
-                    others at it. Up to {fixed(bounds.sagFloor, 1)} % nothing is hidden: every potential line clears that.
-                  </>,
-                  <>
-                    Blendet potenzielle Lines aus, die bei dieser Tiefe zu nah ans Gelände kämen, und zeichnet die
-                    anderen mit ihr. Bis {fixed(bounds.sagFloor, 1)} % wird nichts ausgeblendet: So viel Platz hat jede potenzielle Line.
-                  </>,
-                )}
-              </div>
-
+          {showFound && showFilters && nationwide.index && (
+            <FilterPanel filters={filters} onFilter={setFilter} onSag={filterSag} active={activeFilters} ranges={nationwide.index.ranges}>
               {DEV_MODE && (
                 <>
                   <h2 style={{ marginTop: 14 }}>{t('Anchors', 'Anker')}</h2>
@@ -1380,73 +1071,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                   </div>
                 </>
               )}
-
-              <h2 style={{ marginTop: 14 }}>{t('Filters', 'Filter')}</h2>
-              {/* Logarithmic, because the search spans a decade and the short end is where the
-                  choices are: half the found lines are under 150 m, which is a fifth of a linear track.
-                  The floor is the shortest line the pipeline will report rather than zero, both
-                  because a ratio needs a positive end and because nothing exists below it. */}
-              <RangeSlider
-                label={t('Length', 'Länge')}
-                from={minLength}
-                to={Math.min(maxLength, bounds.maxLen)}
-                min={bounds.minLen}
-                max={bounds.maxLen}
-                step={10}
-                unit=" m"
-                log
-                onChange={(from, to) => {
-                  // At either end of the track the filter stops filtering rather than pinning
-                  // itself to a number that came from whichever dataset happened to be loaded.
-                  setMinLength(from <= bounds.minLen ? 0 : from)
-                  setMaxLength(to >= bounds.maxLen ? Infinity : to)
-                }}
-              />
-              <Slider label={t('Min exposure (air below)', 'Min. Luft unter der Line')} value={minExposure} min={0} max={bounds.maxExp} step={1} unit=" m" onChange={setMinExposure} />
-              <Slider label={t('Max canopy blocked, estimated', 'Max. Anteil in Bäumen, geschätzt')} value={maxCanopy} min={0} max={100} step={1} unit=" %" onChange={setMaxCanopy} />
-              <Slider
-                label={t('Max offlevel', 'Max. Offlevel')}
-                value={Math.min(maxOffLevel, bounds.offLevelCap)}
-                min={0}
-                max={bounds.offLevelCap}
-                step={0.1}
-                unit={t(' % of span', ' % der Länge')}
-                // At the top of the track the filter stops filtering, the way Length does at either
-                // end. The track's ceiling is the cap the pipeline already applied, so a thumb
-                // parked there is asking for every line there is -- and holding 3 rather than the
-                // default kept it in the link and in the count of what is being narrowed, both of
-                // which said something was being filtered out when nothing was.
-                onChange={(v) =>
-                  setMaxOffLevel(v >= bounds.offLevelCap ? FILTER_DEFAULTS.maxOffLevel : v)
-                }
-              />
-              <div className="note">
-                {t(
-                  <>
-                    Every line keeps its distance from the terrain, but not from trees. A line with a high
-                    &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is. The
-                    filter only knows the search&rsquo;s estimate of the trees; an open line has them
-                    measured in most states, and can turn out worse.
-                  </>,
-                  <>
-                    Alle Lines halten Abstand zum Gelände, aber nicht zu Bäumen. Eine Line mit hohem
-                    Anteil „in Bäumen“ läuft durch die Bäume und ist so nicht begehbar. Der Filter kennt nur
-                    die Schätzung der Suche. Bei einer geöffneten Line sind die Bäume in den meisten
-                    Bundesländern gemessen, und der Anteil kann höher ausfallen.
-                  </>,
-                )}
-              </div>
-              <label className="check">
-                <input type="checkbox" checked={protectedToo > 0} onChange={(e) => setProtectedToo(Number(e.target.checked))} />
-                {t('Show lines in protected areas too', 'Auch Lines in Schutzgebieten zeigen')}
-              </label>
-              <div className="note">
-                {t(
-                  'Hidden otherwise: lines with an anchor in a nature reserve, national park or natural monument, or passing over one.',
-                  'Sonst ausgeblendet: Lines mit einem Anker in einem Naturschutzgebiet, Nationalpark oder Naturdenkmal, und solche, die darüber führen.',
-                )}
-              </div>
-            </div>
+            </FilterPanel>
           )}
           {nationwide.error !== null && (
             <div className="togglenote">
@@ -1552,29 +1177,24 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
             <Details
               c={selected}
               profile={shownProfile}
-              wings={wings}
-              cover={cover}
+              wings={around.wings}
+              cover={around.cover}
               params={params}
               roadState={roadState}
-              onRoof={onRoof}
-              optimizing={optimizing}
-              offer={offer}
-              onOptimize={() => {
-                if (optimizing) return endRun()
-                setReach(offer ?? 1)
-                setOffer(null)
-                setOptimizing(true)
-              }}
+              onRoof={around.onRoof}
+              optimizing={optimizer.running}
+              offer={optimizer.offer}
+              onOptimize={optimizer.toggle}
               found={spots.open.kind === 'found' ? spots.open : null}
               planned={planned}
               at={line.a && line.b ? { a: line.a, b: line.b } : null}
               tooLong={tooLong(line)}
-              failures={{ terrain: terrainFailed, surface: surfaceFailure, roads: roadFailure }}
+              failures={{ terrain: terrainFailed, surface: around.surfaceFailure, roads: roadFailure }}
               onRetry={retry}
               fetching={fetchingElevation}
-              canopy={canopy}
-              assumedRoof={assumedRoof}
-              earthMoved={earthMoved}
+              canopy={around.canopy}
+              assumedRoof={around.assumedRoof}
+              earthMoved={around.earthMoved}
               sag={{ pct: sagPct, floor: SAG_MIN_PCT }}
               onSag={foundOpen ? filterSag : setSagPct}
               whole={whole}

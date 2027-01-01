@@ -70,3 +70,11 @@ export function place(points: CustomPoints, which: 'a' | 'b', at: LatLon | null)
     ? { a: at, b: keep ? points.b : null }
     : { a: keep ? points.a : null, b: at }
 }
+
+/**
+ * The tightest sag a line may be measured at, in per cent of span.
+ *
+ * A planned line is measured from the terrain on the spot, so it can be measured at any sag. Only
+ * the found lines are bound to the sag the search ran at -- see `visible`.
+ */
+export const SAG_MIN_PCT = 1
