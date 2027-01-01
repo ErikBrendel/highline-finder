@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import { App } from './App.js'
+import { receive } from './handover.js'
 import { useLang } from './i18n.js'
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { installTileCache } from './tileCache.js'
@@ -17,6 +18,8 @@ setWorkerUrl(workerUrl)
 installTileCache()
 installShadedTiles()
 installStackedTiles()
+// Before the first render, which reads the kept lines.
+const arrived = receive()
 
 /** Renders everything again when the language is switched, which is all it takes: no text outlives a render. */
 function Root() {
@@ -26,7 +29,7 @@ function Root() {
   }, [lang])
   return (
     <ErrorBoundary>
-      <App />
+      <App arrived={arrived} />
     </ErrorBoundary>
   )
 }

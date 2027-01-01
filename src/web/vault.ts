@@ -17,8 +17,8 @@ export interface Vault {
   check: string
 }
 
-const VAULT_KEY = 'highline-finder.vault'
-const SEALED_PREFIX = 'highline-finder.sealed.'
+export const VAULT_KEY = 'highline-finder.vault'
+export const SEALED_PREFIX = 'highline-finder.sealed.'
 /** OWASP's figure for PBKDF2-SHA256: about half a second in a browser, once per unlock. */
 const ITERATIONS = 600_000
 const CHECK = 'highline-finder'

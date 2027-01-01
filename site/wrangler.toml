@@ -1,0 +1,14 @@
+name = "highline-finder"
+account_id = "053ba900a5229724c70287fff3635098"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "highline-finder.org", custom_domain = true }]
+
+# Files only and no code, so visits do not count towards the daily requests the proxy needs.
+[assets]
+directory = "../dist"
+
+# Off, because the guide promises visitors that requests are not logged.
+[observability]
+enabled = false

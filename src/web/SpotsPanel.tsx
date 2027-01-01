@@ -236,7 +236,7 @@ const importNote = (r: Exclude<Imported, 'password' | 'wrong password'>) =>
 
 const linkTo = (s: Spot) => `${location.origin}${location.pathname}#${spotHash(s)}`
 
-export function SpotsPanel({ spots, fullView, line, lineUrl, centre, saving, onSaving, onLit, onFocus, onBack, onClose }: {
+export function SpotsPanel({ spots, fullView, line, lineUrl, centre, arrived, saving, onSaving, onLit, onFocus, onBack, onClose }: {
   spots: Spots
   /** The button that shows the open line or spot in 3D. */
   fullView: ReactNode
@@ -246,6 +246,8 @@ export function SpotsPanel({ spots, fullView, line, lineUrl, centre, saving, onS
   line: LineSpec
   /** Where the map is looking, to sort the list by. */
   centre: LatLon | null
+  /** Lines from the old address to import, as if they had been chosen as a file. */
+  arrived: ExportFile | null
   saving: boolean
   onSaving: (on: boolean) => void
   onLit: (lit: Lit | null) => void
@@ -286,6 +288,9 @@ export function SpotsPanel({ spots, fullView, line, lineUrl, centre, saving, onS
     setNote(importNote(r))
     return null
   }
+  useEffect(() => {
+    if (arrived) void take(arrived, null)
+  }, [arrived])
   const upload = async (f: File) => {
     try {
       await take(parseExport(await f.text()), null)

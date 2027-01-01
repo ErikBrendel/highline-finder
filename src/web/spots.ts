@@ -43,7 +43,7 @@ export interface Library {
 /** How far from a saved spot a new line is offered to it rather than to a spot of its own. */
 export const NEARBY_METRES = 10_000
 
-const STORE_KEY = 'highline-finder.spots'
+export const STORE_KEY = 'highline-finder.spots'
 
 export const newId = () => crypto.randomUUID()
 
@@ -279,7 +279,7 @@ export function spotFromHash(hash: string): Spot | null {
   }
 }
 
-function parseLibrary(text: string | null): Library {
+export function parseLibrary(text: string | null): Library {
   const raw = JSON.parse(text ?? 'null') as { spots?: unknown; draft?: unknown } | null
   const spots = Array.isArray(raw?.spots) ? raw.spots.map(asSpot).filter((s): s is Spot => s !== null) : []
   return { spots, draft: asLine(raw?.draft) }

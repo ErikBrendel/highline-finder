@@ -21,7 +21,7 @@ interface Env {
   OSM: Bucket
 }
 
-const ALLOWED = /^(https:\/\/erikbrendel\.github\.io|http:\/\/localhost(:\d+)?)$/
+const ALLOWED = /^(https:\/\/highline-finder\.org|https:\/\/erikbrendel\.github\.io|http:\/\/localhost(:\d+)?)$/
 const MONTH = 30 * 24 * 3600
 const PATIENCE_MS = 3000
 const HURRIED_ATTEMPTS = 3

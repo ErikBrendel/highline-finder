@@ -10,7 +10,7 @@ import { MapView } from './MapView.js'
 import { LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, basemapNames, scoreColor } from './mapStyle.js'
 import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
-import { loadLibrary, spotFromHash, type Spot, type SpotLine } from './spots.js'
+import { loadLibrary, spotFromHash, type ExportFile, type Spot, type SpotLine } from './spots.js'
 import { PUBLIC_SPOTS } from './publicSpots.js'
 import { PublicPanel } from './PublicPanel.js'
 import type { Lit } from './spotLists.js'
@@ -129,7 +129,7 @@ const Label = ({ full, short }: { full: string; short: string }) => (
   </>
 )
 
-export function App() {
+export function App({ arrived }: { arrived: ExportFile | null }) {
   // Read once. The URL is an input at startup and an output thereafter; treating it as live state
   // both ways is how a URL writer and a URL reader start feeding each other.
   const [initial] = useState(() => parseUrl(window.location.search))
@@ -240,6 +240,7 @@ export function App() {
     setPublicOpen(to === 'public')
   }
   const [saving, setSaving] = useState(false)
+  const [arriving, setArriving] = useState(arrived)
   /** On a phone the sidebar covers the map, so an open line puts it away until it is asked for or the line is closed. */
   const [tucked, setTucked] = useState(true)
   const phone = useMedia('(max-width: 720px)')
@@ -253,9 +254,10 @@ export function App() {
   }, [full, open, whole])
   /** An open spot and its lines in the sidebar are one state: neither is there without the other. */
   const spotPanel = !spots.spot ? null : spots.open.kind === 'public' ? 'public' : 'mine'
-  const panel = saving ? 'mine' : phone && tucked && (open || whole) ? null : spotPanel ?? list
+  const panel = saving || arriving ? 'mine' : phone && tucked && (open || whole) ? null : spotPanel ?? list
   const closePanel = () => {
     setSaving(false)
+    setArriving(null)
     if (phone && (open || whole) && spotPanel) return setTucked(true)
     setList(null)
     if (spotPanel) spots.leaveSpot()
@@ -1225,6 +1227,7 @@ export function App() {
             line={line}
             lineUrl={lineUrl}
             centre={centre}
+            arrived={arriving}
             saving={saving}
             onSaving={setSaving}
             onLit={setLit}
