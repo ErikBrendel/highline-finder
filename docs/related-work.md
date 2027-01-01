@@ -25,7 +25,8 @@ from its documentation; its results have not been compared with this project's y
 
 Since December 2026 its public server limits a search to 200 km² and lines to 3000 m. Its terrain list also
 has Austria, Switzerland, Czechia, Poland, France, Slovakia and Slovenia; a precomputed map exists for
-Slovakia only.
+Slovakia only. Its survey of height data in 331 regions (`docs/source-survey/sources.json`, Apache 2.0) is the best
+index for going abroad: [other-countries.md](other-countries.md).
 
 Worth learning from: it searches any place on request, its getting-started page walks a highliner
 through a first search with pictures, it marks anchors one can walk to, lists all lines from one anchor, and has

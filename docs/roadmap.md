@@ -12,12 +12,20 @@ this file's history up to commit `7a71849`.
 ## Planner
 
 - **A page for a building's owner:** map, profile, figures and the note about old data, printable.
-- **Measured trees in Thuringia and Schleswig-Holstein**, the last two states where they are estimated.
-  Thuringia's download server was down when the others were added. Schleswig-Holstein publishes only files
-  far too large to read for one line; easygeodata.de has both states prepared, but asks for permission first.
-- **Aerial photos for Hamburg, Hesse and Mecklenburg-Vorpommern.** The Editor Layer Index
-  (<https://osmlab.github.io/editor-layer-index/imagery.geojson>, 7 MB) lists services by area.
-  Mecklenburg-Vorpommern's own service prints its credit into every tile, so it needs another source.
+- **Aerial photos for Hamburg, Hesse and Mecklenburg-Vorpommern.** Found and tested, a browser can read all three as WMS:
+  - Hamburg: `https://geodienste.hamburg.de/wms_dop_zeitreihe_unbelaubt`, layer `dop_zeitreihe_unbelaubt`, taken without
+    leaves. "Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung (LGV)", dl-de/by-2.0.
+  - Hesse: `https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows`, layer `he_dop_rgb`.
+    "Geobasisdaten © Hessische Verwaltung für Bodenmanagement und Geoinformation".
+  - Mecklenburg-Vorpommern: `https://www.geodaten-mv.de/dienste/doparchiv_wms/service`, layers
+    `rgb2023,rgb2024,rgb2025`, without the credit that the state's main service prints into every tile.
+    "© GeoBasis-DE/M-V", CC BY 4.0.
+- **Measured trees in Thuringia.** The state has a new server, a few weeks old in January 2027, with 1 m files of 8 MB per
+  square kilometre, partly readable, through the proxy:
+  `https://opengeodata.thueringen.de/hoehendaten/DOM/dom_2020-2025/dom1_32_{E}_{N}_1_th_2020-2025.zip`.
+  EPSG:25832, empty cells -9999, "© GDI-Th", CC BY 4.0. The old server answers 200 with an error page.
+- **Measured trees in Schleswig-Holstein**, the hard one: 105 MB and 20 s per square kilometre. It needs a 1 m copy of our own,
+  about 25 GB after fetching 1.8 TB, so ask the survey first. easygeodata.de has it prepared, but also wants to be asked.
 - **Leash fall and backup fall together on the profile.** The rig calculator computes both, but the chart
   shows one depth at a time. A second, deeper line would show where along the span a mainline failure
   reaches the ground. For a line lower than it is long, that is the check the ISA asks for.
@@ -118,27 +126,31 @@ A link to a line shows its name, its length and a street map with the line on it
 
 ## Other countries
 
-So that it can be shown to the ISA. Checked in January 2027. The planner comes first, the search stays German until
-somebody asks: Find-a-Line already searches abroad, and alpine squares cost five times as much as the average.
+So that it can be shown to the ISA. The planner comes first, the search stays German until somebody asks: Find-a-Line
+already searches abroad. Sources, addresses and measurements per country: [other-countries.md](other-countries.md).
 
 - **Say what is coarse, also at the German border.** Mapterhorn answers at zoom 16 with Czech 5 m terrain that is only
   enlarged, so a line at Ostrov looks as if it were measured at 1 m. Its coverage tiles name the source
   (`https://single-archive-tiles.mapterhorn.com/coverage/{z}/{x}/{y}.mvt`); the tile's status does not.
 - **Roads, water and buildings before anything else.** They come from a German extract, and a missing block counts as
   "nothing there". Without them a line abroad would show no road below it, and no warning.
-- **Switzerland and Austria first:** 1 m terrain or better in Mapterhorn, open surface models a browser can read. Then
-  France. Poland, Slovakia, Slovenia and Norway have 1 m terrain too. Czechia has 5 m in Mapterhorn and Italy mostly
-  10 m, which is too coarse for rock.
-- **Czechia, with Ostrov as a public spot.** Its survey's 2 m surface model (`dmp1g`) can be read by a browser and shows
-  the towers that the 5 m terrain smooths away. The spot waits for it, and for the details from people who rig there.
+- **France, Switzerland and Austria first:** 0.5 to 1 m terrain, and surface models a browser reads without the proxy.
+  Each needs its map projection; France also a WMS that returns heights, Switzerland a lookup of the file.
+- **Then** England, Wales and Norway, just as easy. Poland, with more known lines than France, needs the proxy and large
+  files. Slovakia and Slovenia have good terrain, but trees only as estimates.
+- **Czechia, with Ostrov as a public spot.** Mapterhorn's terrain there is too coarse for towers and 4 to 5 m out of place.
+  Report both to Mapterhorn and offer the survey's 2 m terrain (`dmr5g`); reading it directly would be a second terrain source.
+  The spot waits for it, and for the details from people who rig there.
 - **What is German in the code:** the gate `inGermany`, the place search, the start view, a handful of texts. Everything
   is computed in UTM 33, which is fine from France to Poland, and wrong by metres in the USA.
-- **If the search follows:** about 40 job-hours for Austria, 20 for Switzerland, 140 for France, all free on a public
-  repo. The one overview file must be split by country before France.
+- **If the search follows:** computing is free, storage is the limit. The one overview file must be split by country
+  before France.
 - **The proxy's daily limit** is shared by all visitors. A line in Bavaria takes about 20 requests, so about 5,000 of them use up a day.
 
 ## Hosting
 
+- **Storage.** 6.5 of the 10 free GB are used. 2.9 GB are results of search versions 1 to 4, which can be deleted: every square
+  has a result of version 5.
 - **The proxy's daily limit.** Cloudflare's free plan allows 100,000 requests a day, for all visitors together; past
   that, potential lines, roads and water stop loading until the next day. The pipeline no longer uses the proxy.
   If visitors alone come close: longer browser caching first, then the paid plan.

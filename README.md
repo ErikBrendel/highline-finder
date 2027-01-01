@@ -37,6 +37,7 @@ address on GitHub Pages only forwards (`bridge/`). The potential lines are publi
 
 - [How a line is measured](docs/measurement.md): height data, sag, clearances, and what the numbers do not say
 - [The search pipeline](docs/pipeline.md): how lines are found, running it, rebuilding the OpenStreetMap data
+- [Height data in other countries](docs/other-countries.md): what is open and readable, nothing of it built yet
 - [Roadmap](docs/roadmap.md)
 - [Related work](docs/related-work.md): other tools and spot databases
 - [Synthetic users](docs/synthetic-users/brief.md): invented personas used to test the site
