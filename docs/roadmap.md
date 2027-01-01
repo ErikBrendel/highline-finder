@@ -14,7 +14,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
   (<https://www.dav-felsinfo.de>). Potential lines stand on the Battert rocks today, without a word about it.
 - **Paid proxy plan.** One line in Bavaria takes 74 to 138 requests, so about 700 to 1,400 opened lines use up the free day.
 - **Flag a line that runs in the ground.** "No-fall zones 108 m" of 112 m carries no mark, and "optimise" can end there.
-- **Explain the colours and the minimum score** where they are shown.
 
 ## Simplify
 

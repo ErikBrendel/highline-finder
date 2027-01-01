@@ -22,7 +22,6 @@ import { NO_LINE, type LatLon, type LineSpec } from './planPoints.js'
 
 /** Slider positions, and the values at which each slider is not filtering anything. */
 export interface Filters {
-  minScore: number
   minLength: number
   /**
    * Top of the length band. Infinity is "not filtering", which is what keeps it out of a link until
@@ -38,7 +37,6 @@ export interface Filters {
 }
 
 export const FILTER_DEFAULTS: Filters = {
-  minScore: 0,
   minLength: 0,
   maxLength: Infinity,
   minExposure: 0,
@@ -49,7 +47,6 @@ export const FILTER_DEFAULTS: Filters = {
 
 /** URL parameter name per filter, kept short enough to read in a shared link. */
 const FILTER_PARAMS: Record<keyof Filters, string> = {
-  minScore: 'score',
   minLength: 'len',
   maxLength: 'maxlen',
   minExposure: 'air',

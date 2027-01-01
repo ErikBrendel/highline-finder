@@ -6,17 +6,11 @@ import {
   basemapVisible,
   lineOpacity,
   lineWidth,
-  scoreColor,
   stopAt,
 } from './mapStyle.js'
 import { SHADE_BASELINE, applyShading, makeOpaque, normaliseShade } from './shadeMath.js'
 
 const n = BLEND_STOPS.length
-
-it('colours a score between the two stops round it', () => {
-  expect(['#64748b', '#f59e0b', '#22c55e']).toEqual([10, 50, 90].map(scoreColor))
-  expect(scoreColor(55)).toBe('#ccc220')
-})
 
 describe('basemap cross-fade', () => {
   it('shows exactly one stop at each whole position', () => {

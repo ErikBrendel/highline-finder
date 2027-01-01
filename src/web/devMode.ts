@@ -3,7 +3,7 @@ import { readFlag, writeFlag } from './remembered.js'
 const KEY = 'highline-finder.dev'
 
 /**
- * Whether the unfinished parts are shown: urban lines with their filter, and what a score is made of.
+ * Whether the unfinished parts are shown: urban lines with their filter.
  *
  * On by default on the dev server only. Fixed for the life of the page: switching it reloads.
  */

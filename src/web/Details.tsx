@@ -1,6 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { CloseButton, FullViewButton, Failure } from './buttons.js'
-import { DEV_MODE } from './devMode.js'
 import type { Candidate, Params, ProfileSample } from '../shared/types.js'
 import { DASH, lineFacts } from './facts.js'
 import type { PlannedLine, RigHeights } from '../shared/plan.js'
@@ -174,7 +173,7 @@ function optimizeHelp(offer: number | null): string {
   const reach = offer ?? 1
   const spacing = PLANNED_REFINE_START * reach
   const lines = t([
-    'Hill-climb both anchors toward a better score, one at a time.',
+    'Hill-climb both anchors, one at a time, toward a line that is longer and more level, with more air, more clearance and fewer trees.',
     '',
     `Each step scans ${NEIGHBOURHOOD.length} positions around anchor A — a hexagonal patch of a ` +
       `triangular lattice, ${PLANNED_REFINE_RINGS} rings out — and moves it to the best one, if ` +
@@ -199,14 +198,14 @@ function optimizeHelp(offer: number | null): string {
     'It stops when even the finest patch makes things worse, or when both anchors are ' +
       `${PLANNED_REFINE_RADIUS * reach} m from where you put them.`,
     '',
-    'Score here counts hard-constraint failures too, so a line running through terrain or a ' +
+    'The clearances the search demands come first, so a line running through terrain or a ' +
       'building is walked out of it before anything gets polished.',
     '',
     'This finds the top of the hill it is standing on, not the highest hill.',
     '',
     'The sparks on the map are the positions it measured, so you can see how far each run reached.',
   ], [
-    'Verschiebt beide Anker abwechselnd Schritt für Schritt zu einem besseren Score.',
+    'Verschiebt beide Anker abwechselnd Schritt für Schritt, bis die Line länger und waagerechter ist, mit mehr Luft, mehr Abstand und weniger Bäumen.',
     '',
     `Jeder Schritt prüft ${NEIGHBOURHOOD.length} Positionen um Anker A – ein sechseckiges Stück eines ` +
       `Dreiecksgitters, ${PLANNED_REFINE_RINGS} Ringe weit – und setzt ihn auf die beste, falls eine besser ` +
@@ -229,7 +228,7 @@ function optimizeHelp(offer: number | null): string {
     'Schluss ist, wenn auch das feinste Gitter alles schlechter macht oder beide Anker ' +
       `${PLANNED_REFINE_RADIUS * reach} m von dort entfernt sind, wo du sie gesetzt hast.`,
     '',
-    'Der Score zählt hier auch verletzte Mindestabstände. Eine Line, die durch Gelände oder ein Gebäude läuft, ' +
+    'Die Abstände, die die Suche verlangt, kommen zuerst. Eine Line, die durch Gelände oder ein Gebäude läuft, ' +
       'wird also erst dort herausgeholt, bevor etwas verfeinert wird.',
     '',
     'Gefunden wird der Gipfel des Hügels, auf dem du stehst, nicht der höchste Hügel.',
@@ -585,16 +584,8 @@ export function Details({
       />
       <div className="body">
       <div className="head">
-        {/*
-          * The span, not the score.
-          *
-          * The score exists to put twenty-two thousand lines in an order, and it is good at that --
-          * it is the map's sort and the filter slider's subject. On one open line it answers a
-          * question nobody asked: a single number mixing five things, printed in traffic-light
-          * colours, which reads as a verdict on whether to rig. A reader with no feel for the scale
-          * cannot tell a deduction for being short, which says nothing about safety, from one for
-          * canopy, which says a great deal.
-          */}
+        {/* No score here or anywhere else in the app: a number mixing five things reads as a verdict on
+            whether to rig. It only orders lines in the search and for the optimiser. */}
         <strong>
           {whole ? spotTitle(whole) : c && Number.isFinite(c.score)
             ? `${c.length.toFixed(0)} m`
@@ -822,16 +813,6 @@ export function Details({
               )
             })}
           </ul>
-          {/* What the score is made of, for tuning it. */}
-          {DEV_MODE && c && (
-            <div className="note" style={{ margin: 0 }}>
-              Score exp / len / canopy / clear / level:{' '}
-              {[c.scoreParts.exposure, c.scoreParts.length, c.scoreParts.canopy, c.scoreParts.margin, c.scoreParts.level]
-                .map((v) => (Number.isNaN(v) ? DASH : (v * 100).toFixed(0)))
-                .join('/')}
-            </div>
-          )}
-
           {full && c && editable && (
             <>
               <fieldset

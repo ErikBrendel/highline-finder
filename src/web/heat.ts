@@ -5,7 +5,6 @@ import type { Filters } from './urlState.js'
 /** Whether a line passes the filters: the one rule for the lines and for the heat they become. */
 export const passes = (l: Filterable, f: Filters): boolean =>
   l.maxSagRatio >= f.minSag / 100 &&
-  l.score >= f.minScore &&
   l.length >= f.minLength &&
   l.length <= f.maxLength &&
   l.exposure >= f.minExposure &&
@@ -21,25 +20,22 @@ export interface HeatSpot {
 }
 
 /**
- * How much the summed worth of the lines in one cell weighs on the map. Flattening off, because it is
+ * How much a number of lines in one cell weighs on the map. Flattening off, because it is
  * long-tailed: a linear ramp leaves everything but the busiest spot invisible. The stops sit on what
- * the published lines come to: a median of 1 per cell, a ninetieth percentile of 6, a ninety-ninth
- * of 14, a ceiling of 30.
+ * the published lines come to: a median of 2 per cell, a ninetieth percentile of 7, a ninety-ninth
+ * of 13, a ceiling of 35.
  */
-const RAMP = [[0, 0.07], [1, 0.16], [6, 0.45], [14, 0.75], [30, 1]] as const
+const RAMP = [[0, 0.1], [2, 0.18], [7, 0.45], [13, 0.75], [35, 1]] as const
 
-function weightOf(heat: number): number {
-  const i = RAMP.findIndex(([at]) => heat < at)
+function weightOf(lines: number): number {
+  const i = RAMP.findIndex(([at]) => lines < at)
   if (i < 0) return 1
-  const [[fromHeat, from], [toHeat, to]] = [RAMP[i - 1]!, RAMP[i]!]
-  return from + ((heat - fromHeat) / (toHeat - fromHeat)) * (to - from)
+  const [[fewer, from], [more, to]] = [RAMP[i - 1]!, RAMP[i]!]
+  return from + ((lines - fewer) / (more - fewer)) * (to - from)
 }
 
 /** Lines to a cell that has any, roughly: what a line standing for others spreads them out by. */
-const PER_CELL = 4
-
-/** A poor line counts a tenth of a good one, over the scores the lines themselves are coloured by, see SCORE_COLOR. */
-const worth = (score: number) => Math.min(1, Math.max(0.1, (score - 35) / 35))
+const PER_CELL = 3
 
 /** Kept, because projecting is nearly all the work and every filter change asks for the same cells. */
 const centres = new Map<string, { lat: number; lon: number }>()
@@ -55,17 +51,16 @@ function centreOf(cell: string) {
 
 /** The lines summed up on a grid, so the map gets thousands of points rather than all of them. */
 export function heatOf(lines: OverviewLine[]): HeatSpot[] {
-  const cells = new Map<string, { heat: number; lines: number }>()
+  const cells = new Map<string, number>()
   const spots: HeatSpot[] = []
-  for (const { e, n, score, lines: count } of lines) {
+  for (const { e, n, lines: count } of lines) {
     const cell = `${Math.floor(e / OVERVIEW_CELL)}_${Math.floor(n / OVERVIEW_CELL)}`
     if (count > 1) {
-      spots.push({ ...centreOf(cell), weight: (count / PER_CELL) * weightOf(PER_CELL * worth(score)), lines: count })
+      spots.push({ ...centreOf(cell), weight: (count / PER_CELL) * weightOf(PER_CELL), lines: count })
       continue
     }
-    const { heat, lines } = cells.get(cell) ?? { heat: 0, lines: 0 }
-    cells.set(cell, { heat: heat + worth(score), lines: lines + 1 })
+    cells.set(cell, (cells.get(cell) ?? 0) + 1)
   }
-  for (const [cell, { heat, lines }] of cells) spots.push({ ...centreOf(cell), weight: weightOf(heat), lines })
+  for (const [cell, lines] of cells) spots.push({ ...centreOf(cell), weight: weightOf(lines), lines })
   return spots
 }

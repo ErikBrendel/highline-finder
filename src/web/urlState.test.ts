@@ -20,7 +20,7 @@ const everything: UrlState = {
   basemapMix: 1.4,
   showFound: false,
   full: true,
-  filters: { minScore: 40, maxCanopy: 25 },
+  filters: { minExposure: 40, maxCanopy: 25 },
 }
 
 describe('url state', () => {
@@ -53,7 +53,7 @@ describe('url state', () => {
       showFound: null,
       filters: {},
     })
-    const params = ['found', 'score', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall']
+    const params = ['found', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall']
     for (const absent of params) {
       expect(search).not.toContain(`${absent}=`)
     }
@@ -61,7 +61,6 @@ describe('url state', () => {
 
   it('round-trips each slider on its own', () => {
     for (const [field, value] of [
-      ['minScore', 40],
       ['minLength', 120],
       ['maxLength', 380],
       ['minExposure', 25],

@@ -253,11 +253,11 @@ function DevSwitch() {
       {t(
         <p>
           <b>Switch on developer mode?</b> It shows unfinished things: urban lines, from a roof, near Berlin
-          only, with a filter for them, and what the score of a line is made of. The page reloads.
+          only, with a filter for them. The page reloads.
         </p>,
         <p>
           <b>Entwicklermodus einschalten?</b> Er zeigt Unfertiges: urbane Lines von Dächern, nur im Raum
-          Berlin, mit einem Filter dafür, und woraus sich der Score einer Line zusammensetzt. Die Seite lädt neu.
+          Berlin, mit einem Filter dafür. Die Seite lädt neu.
         </p>,
       )}
       <button onClick={() => setDevMode(true)}>{t('Switch on', 'Einschalten')}</button>

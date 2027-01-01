@@ -7,7 +7,7 @@ import { FullViewButton, Failure } from './buttons.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { CARD_SHARE, MapView, type Focus } from './MapView.js'
-import { LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, basemapNames, scoreColor } from './mapStyle.js'
+import { FOUND_COLOR, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, basemapNames } from './mapStyle.js'
 import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
 import { loadLibrary, spotFromHash, type ExportFile, type Spot, type SpotLine } from './spots.js'
@@ -141,7 +141,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   // Each slider starts where the link put it, or at the value where it filters nothing.
   const filter = <K extends keyof typeof FILTER_DEFAULTS>(field: K) =>
     initial.filters[field] ?? FILTER_DEFAULTS[field]
-  const [minScore, setMinScore] = useState(filter('minScore'))
   const [minLength, setMinLength] = useState(filter('minLength'))
   const [maxLength, setMaxLength] = useState(filter('maxLength'))
   const [minExposure, setMinExposure] = useState(filter('minExposure'))
@@ -484,8 +483,8 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const nationwide = useNationwide(showFound || foundIn3d, around3d ?? bbox, around3d ? LINES_FROM : zoom)
 
   const filters = useMemo(
-    () => ({ minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
-    [minScore, minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag],
+    () => ({ minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
+    [minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag],
   )
   const urban = useUrbanLines(DEV_MODE && (showFound || foundIn3d))
   const natural = !DEV_MODE || showNatural
@@ -815,7 +814,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     return visible.filter((c) => touches(box, c.a, c.b)).flatMap((c) => {
       const [a, b] = [utmOf(c.a), utmOf(c.b)]
       const isOpen = customUtm && ((near(a, customUtm.a) && near(b, customUtm.b)) || (near(a, customUtm.b) && near(b, customUtm.a)))
-      return isOpen || !mayCross(land, a, b) ? [] : [{ id: c.id, a, b, rigA: c.a.aFrame || 0, rigB: c.b.aFrame || 0, score: c.score }]
+      return isOpen || !mayCross(land, a, b) ? [] : [{ id: c.id, a, b, rigA: c.a.aFrame || 0, rigB: c.b.aFrame || 0 }]
     })
   }, [foundIn3d, full, customUtm, land, visible])
   useEffect(() => {
@@ -826,12 +825,12 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   /** Not measured, only hung over the ground: there can be two hundred of them. */
   const foundCompanions = useMemo(() => {
     void terrainVersion
-    return foundNearby.flatMap(({ id, a, b, rigA, rigB, score }) => {
+    return foundNearby.flatMap(({ id, a, b, rigA, rigB }) => {
       const anchorA = groundSampler.sample(a.e, a.n) + rigA
       const anchorB = groundSampler.sample(b.e, b.n) + rigB
       if (Number.isNaN(anchorA + anchorB)) return []
       return [{
-        id, a, b, anchorA, anchorB, kind: 'found' as const, color: scoreColor(score), noFall: [],
+        id, a, b, anchorA, anchorB, kind: 'found' as const, color: FOUND_COLOR, noFall: [],
         sagRatio: Math.max(SAG_MIN_PCT, startSag(minSag) ?? SAG_DEFAULT_PCT) / 100,
       }]
     })
@@ -1144,7 +1143,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const ranges = nationwide.index?.ranges
   const bounds = ranges && {
     sagFloor: params.sagRatio * 100,
-    maxScore: ranges.score,
     minLen: Math.floor(params.minLength),
     maxLen: ranges.length,
     maxExp: ranges.exposure,
@@ -1170,7 +1168,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const activeFilters: ActiveFilter[] = [
     ...(natural ? [] : [{ label: showUrban ? t('urban only', 'nur urban') : t('no anchors allowed', 'keine Anker erlaubt'), clear: () => setShowNatural(true) }]),
     ...([
-      ['minScore', (v) => t(`score ≥ ${v}`, `Score ≥ ${v}`), setMinScore],
       ['minLength', (v) => `≥ ${v} m ${t('long', 'lang')}`, setMinLength],
       ['maxLength', (v) => `≤ ${v} m ${t('long', 'lang')}`, setMaxLength],
       ['minExposure', (v) => `≥ ${v} m ${t('air', 'Luft')}`, setMinExposure],
@@ -1373,7 +1370,6 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
               )}
 
               <h2 style={{ marginTop: 14 }}>{t('Filters', 'Filter')}</h2>
-              <Slider label={t('Min score', 'Min. Score')} value={Math.min(minScore, bounds.maxScore)} min={0} max={bounds.maxScore} step={1} unit="" onChange={setMinScore} />
               {/* Logarithmic, because the search spans a decade and the short end is where the
                   choices are: half the found lines are under 150 m, which is a fifth of a linear track.
                   The floor is the shortest line the pipeline will report rather than zero, both
@@ -1415,13 +1411,13 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
               <div className="note">
                 {t(
                   <>
-                    Terrain clearance is enforced; canopy is only scored. A line with a high
+                    Every line keeps its distance from the terrain, but not from trees. A line with a high
                     &ldquo;blocked&rdquo; figure runs through the trees and is not walkable as-is. The
                     filter only knows the search&rsquo;s estimate of the trees; an open line has them
                     measured in most states, and can turn out worse.
                   </>,
                   <>
-                    Der Abstand zum Gelände ist Bedingung, Bäume zählen nur im Score. Eine Line mit hohem
+                    Alle Lines halten Abstand zum Gelände, aber nicht zu Bäumen. Eine Line mit hohem
                     Anteil „in Bäumen“ läuft durch die Bäume und ist so nicht begehbar. Der Filter kennt nur
                     die Schätzung der Suche. Bei einer geöffneten Line sind die Bäume in den meisten
                     Bundesländern gemessen, und der Anteil kann höher ausfallen.

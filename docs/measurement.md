@@ -74,8 +74,8 @@ rules: [`roads.ts`](../src/shared/roads.ts).
 
 ## Reading the results
 
-**Terrain clearance is enforced, canopy is only scored.** In closed forest most potential lines have a high
-"canopy blocked" figure and cannot be walked as they are. Look at that before the score.
+**Terrain clearance is enforced, canopy is not.** In closed forest most potential lines have a high
+"canopy blocked" figure and cannot be walked as they are. Look at that first.
 
 **A planned line is never hidden.** If it does not work, the panel says why.
 

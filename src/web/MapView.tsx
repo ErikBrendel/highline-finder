@@ -7,7 +7,7 @@ import type { FoundLine } from '../shared/foundLines.js'
 import { t, useLang } from './i18n.js'
 import { report } from './report.js'
 import {
-  BLEND_STOPS, CANOPY_STATES, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, PUBLIC_COLOR, SCORE_COLOR, SPAN_CAPS,
+  BLEND_STOPS, CANOPY_STATES, EMPHASIS_MS, HEAT_UNTIL, LINES_FROM, MINE_COLOR, PUBLIC_COLOR, FOUND_COLOR, SPAN_CAPS,
   basemapOpacity, basemapVisible, dataAttribution, lineOpacity, lineWidth, osmAttr, stopAt,
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
@@ -511,7 +511,8 @@ export function MapView({
         source: 'heat',
         paint: {
           'heatmap-weight': ['get', 'weight'],
-          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 11, 1.2, 16, 2.5],
+          // Weak from far out, where the blobs of half the country overlap into one flat wash.
+          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 5, 0.07, 7, 0.2, 9, 0.7, 11, 1.2, 16, 2.5],
           'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 6, 6, 11, 16, 16, 60],
           // Faded out by the time individual lines are legible: past here the candidates
           // themselves are the better answer, and a red wash over them only obscures them. Zoom
@@ -614,7 +615,7 @@ export function MapView({
         minzoom: LINES_FROM,
         layout: { ...SPAN_CAPS },
         paint: {
-          'line-color': SCORE_COLOR,
+          'line-color': FOUND_COLOR,
           'line-width': lineWidth(emphasiseLinesRef.current ? 1 : 0),
           'line-opacity': lineOpacity(emphasiseLinesRef.current ? 1 : 0),
         },

@@ -54,7 +54,7 @@ The naive search is every pair of cells, about 3.7 × 10¹¹ for 1 km². Each st
 4. **Heights.** Pick the attachment heights, 0 to 1.5 m on the ground, that are most level and then highest.
    Offlevel is capped at 3 % of span.
 5. **Profile.** Sample the sagging line and measure its clearance.
-6. **Score and dedup.** Two lines are the same when both ends are within `dedupRadius`.
+6. **Score and dedup.** The score only orders lines here and in the optimiser, the app never shows it. Two lines are the same when both ends are within `dedupRadius`.
 7. **Refine.** Move both anchors up to 3 m to the best nearby position, for the lines that can be published.
 
 Each module documents its own algorithm and limits: [`openness.ts`](../src/pipeline/openness.ts),
@@ -71,7 +71,7 @@ the files; the browser measures a line again when it is opened.
 The app first loads a few lines of each square, standing for the others, in one file for the whole country, then an
 overview of every line for the ground in view, in files of 64 km, both reduced to the rough place and what the filters
 read ([`overview.ts`](../src/shared/overview.ts)). From zoom 11 on it loads the lines themselves, in 8 km squares
-around the view. Zoomed out it draws them as **heat**, summed up on a grid by score
+around the view. Zoomed out it draws them as **heat**, counted on a grid
 ([`heat.ts`](../src/web/heat.ts)): that answers which valley is worth a trip, not which line to walk.
 
 ## OpenStreetMap data
