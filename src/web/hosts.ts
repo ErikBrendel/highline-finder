@@ -21,7 +21,7 @@ export const HTTPS_ONLY = {
 
 /**
  * Optional, because Node has no `import.meta.env` at all and the tools import this transitively:
- * `npm run slackmap` measures lines through the same source registry the browser uses, and there
+ * `placeLines.ts` measures lines through the same source registry the browser uses, and there
  * neither the dev server nor CORS exists, so the untouched URL is the right one.
  */
 export function reachable(url: string): string {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { STATES } from './coverage.js'
 import { integration } from './integration.js'
-import { ORTHO_SURVEYS, SHADE_SURVEYS, statesCovered } from './surveys.js'
+import { ORTHO_SURVEYS, SHADE_SURVEYS } from './surveys.js'
 
 describe('integration', () => {
   it('describes all sixteen states and nothing else', () => {
@@ -14,12 +14,11 @@ describe('integration', () => {
   /**
    * The trap this whole file exists to avoid. A state name is written out in three places -- the
    * elevation sources, the basemap layers and the outlines -- and one spelt differently in any of
-   * them does not fail: `nearState` waves an unknown name through and `statesCovered` quietly
-   * matches nothing, so the map goes on claiming the old thing with no error anywhere.
+   * them does not fail: `nearState` waves an unknown name through, so the map goes on claiming the old thing with no error anywhere.
    */
   it('uses no state name that has no outline', () => {
     const known = new Set(STATES.map((s) => s.name))
-    for (const name of [...statesCovered(ORTHO_SURVEYS), ...statesCovered(SHADE_SURVEYS)]) {
+    for (const name of [...ORTHO_SURVEYS, ...SHADE_SURVEYS].flatMap((layer) => layer.states)) {
       expect(known, `${name} is not a state in states.json`).toContain(name)
     }
   })

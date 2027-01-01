@@ -137,10 +137,6 @@ export function groundDistance(ae: number, an: number, be: number, bn: number): 
   return Math.hypot(be - ae, bn - an) / pointScale((ae + be) / 2)
 }
 
-export function tileId(e: number, n: number): string {
-  return `33${Math.floor(e / 1000)}-${Math.floor(n / 1000)}`
-}
-
 /** The kilometres a tile id names. The easting is negative west of about 9° E: `33-60-5560`. */
 export function tileKm(id: string): [number, number] {
   const [, e, n] = /^33(-?\d+)-(\d+)$/.exec(id)!

@@ -13,8 +13,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
 
 ## Simplify
 
-- Take out what nothing uses: `rescoreAtSag`, `rescoreForDisplay`, `IMAGERY_ATTR`, `statesCovered`, `tileId`, `findLines`, and
-  `src/tools/slackmap.ts` unless the ISA gives permission.
 - Split `App.tsx` (1,569 lines): the rig editor and the optimiser. Move the layer definitions out of `MapView.tsx`.
 - The guide as a native `<dialog>`, larger touch targets (some are about 15 px), better contrast.
 - **Speed.** Opening a line on a phone over 4G took 7.4 s and 12 MB, with the page blocked for up to 2.4 s. The 3D view also draws
@@ -63,8 +61,8 @@ The places that are in: [`publicSpots.json`](../src/web/publicSpots.json).
 
 slackmap.com is the ISA's world map, with 897 lines in Germany. Since 30.11.2026 its terms
 (<https://raw.githubusercontent.com/International-Slackline-Association/isa/main/slackmap/web/src/app/pages/Terms/index.tsx>)
-forbid scripts and reuse in another map without written permission, and its data answers 403. So `npm run slackmap`
-must not run again without it. Linking is free. The ISA offers access to projects that serve the community:
+forbid scripts and reuse in another map without written permission, and its data answers 403. The check against it
+(`src/tools/slackmap.ts`, in the history up to `22c1a2d`) is gone for that reason. Linking is free. The ISA offers access to projects that serve the community:
 ask slackmap@slacklineinternational.org before building any of this:
 
 - **Show the known lines on our map.** The cheapest of the three.
@@ -77,7 +75,7 @@ ask slackmap@slacklineinternational.org before building any of this:
 - **Tree anchors.** The main limitation. Much of the ground is pine forest, people rig in the trees, and
   the search cannot. It needs trunks, not crown heights: the classified laser scans (`als`) can tell them
   apart. Usable height is roughly 80 % of the trunk.
-- **Decide the minimum length and height on purpose.** `npm run slackmap` puts only 22 of 43 real German
+- **Decide the minimum length and height on purpose.** A check against Slackmap put only 22 of 43 real German
   highlines inside every hard filter; `minExposure` (10 m) and `minLength` (50 m) refuse nearly all the
   others. Loosen them, or make them a setting.
 - **Known-good lines as a regression suite.** Nothing shows what the search misses. A first entry:

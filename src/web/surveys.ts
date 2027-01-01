@@ -199,10 +199,6 @@ export const SHADE_SURVEYS: SurveyLayer[] = [
   },
 ]
 
-/** The states any of these layers answers for. */
-export const statesCovered = (layers: SurveyLayer[]): Set<string> =>
-  new Set(layers.flatMap((l) => l.states))
-
 /**
  * Sentinel-2, cloud-free, everywhere, under every orthophoto there is.
  *
@@ -226,9 +222,6 @@ export const SENTINEL = {
 /** Every credit a set of layers owes, each named once however many layers carry it. */
 export const creditsFor = (layers: { attr: string }[]): string =>
   [...new Set(layers.map((l) => l.attr))].join(' &middot; ')
-
-/** What the orthophoto stack owes, wherever its pixels are shown -- the map, or the 3D ground. */
-export const IMAGERY_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS])
 
 /**
  * The same thing short enough for the corner of the 3D view.

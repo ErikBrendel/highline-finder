@@ -5,15 +5,13 @@ import {
   metricsAt,
   penaltyOf,
   rawMetricsAt,
-  rescoreForDisplay,
   rejectionOf,
-  rescoreAtSag,
   scoreOf,
   violationsOf,
 } from './scoring.js'
 import { packProfile, unpackProfile } from './profile.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
-import type { Candidate, Crossing, ProfileSample } from './types.js'
+import type { Crossing, ProfileSample } from './types.js'
 import type { Metrics } from './scoring.js'
 
 const p = DEFAULT_PARAMS
@@ -367,71 +365,13 @@ describe('road crossings', () => {
   })
 })
 
-describe('rescoreAtSag', () => {
-  const profile = flatSpan()
-  const packed = packProfile(profile, p)
-  const m = metricsAt(packed, 200, 52, 52, 0.05, p)!
-  const candidate: Candidate = {
-    id: 'x',
-    kind: 'natural',
-    a: { lat: 0, lon: 0, e: 0, n: 0, ground: 50, anchor: 52, aFrame: 1.5 },
-    b: { lat: 0, lon: 0, e: 200, n: 0, ground: 50, anchor: 52, aFrame: 1.5 },
-    length: 200,
-    bearing: 90,
-    sag: 10,
-    offLevel: 0,
-    offLevelRatio: 0,
-    clearanceMin: m.clearanceMin,
-    exposure: m.exposure,
-    canopyClearanceMin: m.canopyClearanceMin,
-    canopyBlockedFraction: m.canopyBlockedFraction,
-    score: scoreOf(200, 0, m, p).score,
-    scoreParts: scoreOf(200, 0, m, p).parts,
-    maxSagRatio: maxFeasibleSag(packed, 200, 52, 52, p),
-    profile: packed,
-  }
-
-  /** The line height at midspan, as the browser derives it. */
-  const midLine = (c: Candidate, sagRatio: number) => {
-    const samples = unpackProfile(c.profile!, c.length, c.a.anchor, c.b.anchor, sagRatio, p)
-    return samples[Math.floor(samples.length / 2)]!.line
-  }
-
-  it('reproduces the original metrics at the sag it was generated with', () => {
-    const same = rescoreAtSag(candidate, 0.05, p)!
-    expect(same.clearanceMin).toBeCloseTo(candidate.clearanceMin, 1)
-    expect(same.exposure).toBeCloseTo(candidate.exposure, 1)
-  })
-
-  it('lowers clearance and sag-adjusted profile as sag increases', () => {
-    const looser = rescoreAtSag(candidate, 0.08, p)!
-    expect(looser.clearanceMin).toBeLessThan(candidate.clearanceMin)
-    expect(looser.sag).toBeGreaterThan(candidate.sag)
-    expect(midLine(looser, 0.08)).toBeLessThan(midLine(candidate, 0.05))
-  })
-
-  it('reports the loosest sag it still clears at', () => {
-    expect(candidate.maxSagRatio).toBeGreaterThan(0.05)
-    expect(rescoreAtSag(candidate, candidate.maxSagRatio - 0.001, p)).not.toBeNull()
-    expect(rescoreAtSag(candidate, candidate.maxSagRatio + 0.005, p)).toBeNull()
-  })
-
-  it('answers the validity question from maxSagRatio alone when no profile is stored', () => {
-    const { profile: _stored, ...bare } = candidate
-    expect(rescoreAtSag(bare, candidate.maxSagRatio, p)).not.toBeNull()
-    expect(rescoreAtSag(bare, candidate.maxSagRatio + 0.01, p)).toBeNull()
-  })
-
-  it('drops the candidate once sag makes it infeasible', () => {
-    // 30 m of air cannot absorb 4 * 0.5 * 200 * 0.25 = 25 m plus the 22 m it already sags.
-    expect(rescoreAtSag(candidate, 0.5, p)).toBeNull()
-  })
-
-  it('leaves length, offlevel and anchors untouched, since sag does not affect them', () => {
-    const looser = rescoreAtSag(candidate, 0.08, p)!
-    expect(looser.length).toBe(candidate.length)
-    expect(looser.offLevel).toBe(candidate.offLevel)
-    expect(looser.a).toEqual(candidate.a)
+describe('maxFeasibleSag', () => {
+  it('is the loosest sag the line still clears at', () => {
+    const packed = packProfile(flatSpan(), p)
+    const most = maxFeasibleSag(packed, 200, 52, 52, p)
+    expect(most).toBeGreaterThan(0.05)
+    expect(metricsAt(packed, 200, 52, 52, most - 0.001, p)).not.toBeNull()
+    expect(metricsAt(packed, 200, 52, 52, most + 0.005, p)).toBeNull()
   })
 })
 
@@ -559,47 +499,5 @@ describe('a profile with stations the survey never covered', () => {
       expect(wide.clearanceMin).toBeCloseTo(metrics(blanked(120, 170)).clearanceMin, 6)
       expect(wide.exposure).toBeCloseTo(metrics(blanked(120, 170)).exposure, 6)
     }
-  })
-})
-
-
-describe('rescoring a dataset line for display', () => {
-  /**
-   * A line that clears the ground by less than it is held to, which is what a finer re-measurement
-   * of a marginal candidate produces. 434780.5_5805692.5__434572.5_5805869.5 in the shipped dataset
-   * clears by 1.04 m where open water requires 1.00 -- four centimetres of margin, and the viewer
-   * measures every metre where the search measured every four.
-   */
-  const tight = (): Candidate => {
-    const span = flatSpan(50, 20, 200, 2).map((sm) =>
-      sm.d > 90 && sm.d < 110 ? { ...sm, ground: 69, groundMax: 69, surface: 69, surfaceMax: 69 } : sm)
-    return {
-      id: 'tight', kind: 'natural',
-      a: { lat: 0, lon: 0, e: 0, n: 0, ground: 50, anchor: 70, aFrame: 0 },
-      b: { lat: 0, lon: 0, e: 200, n: 0, ground: 50, anchor: 70, aFrame: 0 },
-      length: 200, bearing: 90, sag: 10, offLevel: 0, offLevelRatio: 0,
-      clearanceMin: 1, exposure: 20, canopyClearanceMin: 1, canopyBlockedFraction: 0,
-      score: 50, scoreParts: { exposure: 0, length: 0, canopy: 0, margin: 0, level: 0 },
-      maxSagRatio: 0.05, crossings: [], profile: packProfile(span, p),
-    } as unknown as Candidate
-  }
-
-  it('drops out of the filtered list, which is what the list is for', () => {
-    expect(rescoreAtSag(tight(), 0.05, p)).toBeNull()
-  })
-
-  it('still comes back with its profile and its figures, so the panel can draw it', () => {
-    const out = rescoreForDisplay(tight(), 0.05, p)
-    expect(out).not.toBeNull()
-    // The whole bug: this used to be null, the panel fell back to a candidate carrying no profile,
-    // and the chart waited on elevation that was never coming.
-    expect(out!.candidate.profile).toBeTruthy()
-    expect(Number.isFinite(out!.candidate.clearanceMin)).toBe(true)
-    expect(out!.violations.length).toBeGreaterThan(0)
-  })
-
-  it('says nothing is wrong with a line that clears everything', () => {
-    const fine = { ...tight(), profile: packProfile(flatSpan(50, 20, 200, 2), p) }
-    expect(rescoreForDisplay(fine, 0.05, p)!.violations).toEqual([])
   })
 })

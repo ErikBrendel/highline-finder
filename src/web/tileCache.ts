@@ -48,7 +48,7 @@ let dbPromise: Promise<IDBDatabase | null> | null = null
 /**
  * Somewhere other than IndexedDB to keep the bytes, for the one caller with no browser.
  *
- * `npm run slackmap` measures dozens of real lines through this same source registry. Uncached that
+ * `placeLines.ts` measures real lines through this same source registry. Uncached that
  * re-fetches every tile on every run, off shared services, to learn nothing new. So the tool hands
  * this a directory and the elevation path caches exactly as the browser's does.
  */
