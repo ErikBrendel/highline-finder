@@ -116,6 +116,12 @@ function SaveSheet({ spots, line, onDone }: { spots: Spots; line: LineSpec & { a
           {!canSecret && <span className="sub">{t(' — show secret spots first', ' – erst die geheimen Spots zeigen')}</span>}
         </label>
       )}
+      <span className="sub">
+        {t(
+          'Stays in this browser only. For another device, share or export it.',
+          'Bleibt nur in diesem Browser. Für ein anderes Gerät teilen oder exportieren.',
+        )}
+      </span>
       <div className="row">
         <button className="primary" onClick={save}>{t('Save', 'Speichern')}</button>
         <button onClick={onDone}>{cancel()}</button>
@@ -170,7 +176,7 @@ function MoveTo({ spots, from, index }: { spots: Spots; from: Spot; index: numbe
 
 const SecretTag = () => <span className="secret">{t('secret', 'geheim')}</span>
 
-function download(text: string) {
+export function download(text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url

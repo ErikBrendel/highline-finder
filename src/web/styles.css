@@ -97,6 +97,26 @@ header .spacer { flex: 1; }
    width is its client width whatever it is saying, and there is nothing to measure. */
 header[data-measuring] .spacer { flex: none; }
 
+.unsaved {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bad-text);
+  background: #fef2f2;
+  border-bottom: 1px solid var(--bad-edge);
+}
+.unsaved span { flex: 1 1 280px; }
+.unsaved button {
+  font: inherit; color: var(--bad-text); background: transparent; cursor: pointer;
+  border: 1px solid var(--bad-edge); border-radius: 5px; padding: 3px 9px;
+}
+.unsaved button:hover { background: var(--bad-wash); }
+
 /* Clipped, because a phone widens the whole page to fit whatever pokes out of it, and does not take
    that back: the details card shrinking out of full screen starts wider than the window. */
 .layout { flex: 1; display: flex; min-height: 0; overflow: clip; }

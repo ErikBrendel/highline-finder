@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.svg" />
     <title>Highline Finder</title>
+    <script>
+      // http is another address to the browser: kept lines would be missing there, and encryption does not work.
+      if (location.protocol === 'http:' && location.hostname === 'highline-finder.org') location.protocol = 'https:'
+    </script>
     <meta name="description" content="Find or plan a highline anywhere in Germany: length, height and clearance from public elevation data, with a 3D view." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Highline Finder" />

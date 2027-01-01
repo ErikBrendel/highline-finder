@@ -15,6 +15,7 @@ import { PUBLIC_SPOTS } from './publicSpots.js'
 import { PublicPanel } from './PublicPanel.js'
 import type { Lit } from './spotLists.js'
 import { SpotsPanel } from './SpotsPanel.js'
+import { UnsavedBanner } from './UnsavedBanner.js'
 import { SecretToggle } from './SecretToggle.js'
 import type { SavedDrawn } from './MapView.js'
 import { toUtm33 } from '../shared/geo.js'
@@ -1215,6 +1216,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
           i
         </button>
       </header>
+      {spots.unsaved && <UnsavedBanner spots={spots} />}
 
       <div className="layout">
         {panel === 'public' && (

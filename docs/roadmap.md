@@ -8,8 +8,6 @@ this file's history up to commit `7a71849`.
 
 From the code check and the synthetic user test of 01.01.2027 ([report](synthetic-users/runs/2027-01-01/report.md)), in this order.
 
-- **Never lose a kept line silently.** When the browser refuses to store, the line is listed as kept and is gone after a reload.
-  Say so, and say in the save form that lines stay in this browser only.
 - **A private contact and a way to remove a place**, with a list of places the search leaves out. Today there is only a public
   issue tracker.
 - **Protected areas as a fact on the line** (see Context), with a link to the DAV's rock closures

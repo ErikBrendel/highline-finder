@@ -31,6 +31,17 @@ Worth learning from: it searches any place on request, its getting-started page 
 through a first search with pictures, it marks anchors one can walk to, lists all lines from one anchor, and has
 a "report this line" (<https://github.com/reastdignity/Find-a-Line-WebUI/blob/main/docs/using-the-app.md>).
 
+Its author introduced it in SlackChat on 30.11.2026 (<https://www.facebook.com/groups/slackchat/posts/40336519215995133/>),
+with 78 reactions and 31 comments by 01.01.2027. Without an account only three comments can be read:
+
+- **Without filters the result is useless.** One search came back full of lines low over the ground and in trees, none of them
+  riggable, and the commenter asked which settings give good results. Good defaults matter more than many filters.
+- **Searching on request keeps the area small**, and another commenter calls that the flaw of the approach. Here everything is
+  computed beforehand, which is the answer to it.
+- The author agrees on what is hard: finding lines is easy, showing them sensibly is not. They plan what this project has for
+  Germany, whole countries computed beforehand with counts per square kilometre.
+- They measure their search against Slackmap and find 40 to 50 % of the lines there again.
+
 ## HighlineScout, and why it skipped Germany
 
 **HighlineScout** — <https://highlinescout.com>, "The smarter way to scout your next line" — computes

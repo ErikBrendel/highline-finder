@@ -93,24 +93,28 @@ export function loadVault(): Vault | null {
   }
 }
 
-/** Writes or removes the vault, and every other tab hears of it. */
-export function storeVault(vault: Vault | null): void {
+/** Writes or removes the vault, and every other tab hears of it. False where it could not. */
+export function storeVault(vault: Vault | null): boolean {
   try {
     if (vault) localStorage.setItem(VAULT_KEY, JSON.stringify(vault))
     else localStorage.removeItem(VAULT_KEY)
+    return true
   } catch (e) {
     report('storing the password settings', e)
+    return false
   }
 }
 
 export const loadSealed = (id: string) => localStorage.getItem(SEALED_PREFIX + id)
 
-export function storeSealed(id: string, sealed: string | null): void {
+export function storeSealed(id: string, sealed: string | null): boolean {
   try {
     if (sealed) localStorage.setItem(SEALED_PREFIX + id, sealed)
     else localStorage.removeItem(SEALED_PREFIX + id)
+    return true
   } catch (e) {
     report('storing a secret spot', e)
+    return false
   }
 }
 

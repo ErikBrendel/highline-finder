@@ -46,6 +46,7 @@ export interface Arrival {
 const COALESCE_MS = 800
 
 const DRAFT = 'draft'
+const LIBRARY = 'library'
 
 type Snapshot = Spot | SpotLine | null
 
@@ -192,6 +193,9 @@ export function reopened(o: Open, before: Library, after: Library): { open: Open
  * Secret spots are left out of everything this hands out until they are shown, and every page load
  * starts with them hidden. With a password set they are sealed on disk and opened only in memory,
  * after the password; hiding them drops both the key and what was opened. See vault.ts.
+ *
+ * A browser may refuse to store: a full quota, blocked site data. What it refused stays here, is tried
+ * again with the next change, and `unsaved` says so for as long as it lasts.
  */
 export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: boolean) => void) {
   const [start] = useState(() => {
@@ -202,6 +206,11 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: 
   const [open, setOpen] = useState<Open>(start.open)
   const [shared, setShared] = useState(start.shared)
   const libRef = useRef(lib)
+  /** The library as last stored or read. Behind `libRef` only while storing fails. */
+  const storedRef = useRef(lib)
+  /** What could not be stored: the library, or a secret spot by its id. */
+  const refused = useRef(new Set<string>())
+  const [unsaved, setUnsaved] = useState(false)
   const openRef = useRef(open)
   const sharedRef = useRef(shared)
   const histories = useRef(new Map<string, History>())
@@ -217,9 +226,16 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: 
   const sealing = useRef(new Map<string, number>())
   const sealCount = useRef(0)
 
-  const adopt = (next: Library) => {
+  const adopt = (next: Library, stored = next) => {
+    storedRef.current = stored
     libRef.current = next
     setLib(next)
+  }
+  const noteStored = (what: string, done: boolean) => {
+    if (done) refused.current.delete(what)
+    else refused.current.add(what)
+    setUnsaved(refused.current.size > 0)
+    return done
   }
   const setVaultTo = (v: Vault | null) => {
     vaultRef.current = v
@@ -232,7 +248,7 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: 
     if (!key) return
     seal(key, spotText(s), s.id).then(
       (text) => {
-        if (sealing.current.get(s.id) === ticket && vaultRef.current?.salt === v.salt) storeSealed(s.id, text)
+        if (sealing.current.get(s.id) === ticket && vaultRef.current?.salt === v.salt) noteStored(s.id, storeSealed(s.id, text))
       },
       (e: unknown) => report('sealing a secret spot', e),
     )
@@ -240,25 +256,26 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: 
   /** Writes the library, and with a password set, seals each secret spot that changed. */
   const persist = (l: Library) => {
     const v = vaultRef.current
-    storeLibrary(l, !!v)
+    if (!v) refused.current.clear()
+    if (noteStored(LIBRARY, storeLibrary(l, !!v))) storedRef.current = l
     if (!v) return
     const secret = new Map(l.spots.filter((s) => s.secret && !isShell(s)).map((s) => [s.id, s]))
     for (const id of known.current.keys()) {
       if (secret.has(id) || l.spots.some((s) => s.id === id && isShell(s))) continue
       known.current.delete(id)
       sealing.current.set(id, ++sealCount.current)
-      storeSealed(id, null)
+      noteStored(id, storeSealed(id, null))
     }
     for (const s of secret.values()) {
-      if (known.current.get(s.id) === s) continue
+      if (known.current.get(s.id) === s && !refused.current.has(s.id)) continue
       known.current.set(s.id, s)
       sealLater(s, v)
     }
   }
   const commit = (next: Library) => {
-    const stored = rebased(libRef.current, next, opened(loadLibrary(), known.current))
-    adopt(stored)
-    persist(stored)
+    const merged = rebased(storedRef.current, next, opened(loadLibrary(), known.current))
+    adopt(merged, storedRef.current)
+    persist(merged)
   }
   const show = (next: Open) => {
     openRef.current = next
@@ -355,12 +372,15 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: 
     if (o.kind === 'spot' && o.spot === id) go({ kind: 'none' })
   }
 
-  /** Takes in a library another tab stored, keeping the same line open. */
+  /** Takes in a library another tab stored, and lays over it what this one could not store, keeping the same line open. */
   const take = (theirs: Library) => {
     const before = normalized(libRef.current)
-    for (const key of changedKeys(before, theirs)) histories.current.delete(key)
-    adopt(theirs)
-    const { open: next, reload } = reopened(openRef.current, before, theirs)
+    const base = storedRef.current
+    const stored = rebased(base, base, theirs)
+    const after = rebased(base, libRef.current, stored)
+    for (const key of changedKeys(before, after)) histories.current.delete(key)
+    adopt(after, stored)
+    const { open: next, reload } = reopened(openRef.current, before, after)
     if (reload) go(next)
     else show(next)
     setVersion((v) => v + 1)
@@ -457,6 +477,9 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: 
     /** The kept lines that may be on screen: without the secret spots unless they are shown. */
     lib: view,
     open,
+    /** Some change could not be stored, and is lost with the page. */
+    unsaved,
+    saveAgain: () => persist(libRef.current),
     secrets: {
       shown,
       /** A password is set, and showing them asks for it. */
@@ -483,20 +506,25 @@ export function useSpots(arrival: Arrival, load: (line: LineSpec | null, moved: 
         if (vaultRef.current || !shownRef.current) return
         const { vault: v, key } = await newVault(password)
         const secret = libRef.current.spots.filter((s) => s.secret)
-        for (const s of secret) storeSealed(s.id, await seal(key, spotText(s), s.id))
+        const sealed = await Promise.all(secret.map(async (s) => [s.id, await seal(key, spotText(s), s.id)] as const))
+        // Only once all of it is stored may the readable spots be replaced by shells.
+        if (!noteStored(LIBRARY, sealed.every(([id, text]) => storeSealed(id, text)) && storeVault(v))) {
+          for (const [id] of sealed) storeSealed(id, null)
+          return
+        }
         keyRef.current = key
         for (const s of secret) known.current.set(s.id, s)
         setVaultTo(v)
-        storeVault(v)
         persist(libRef.current)
       },
       /** Stores the secret spots unsealed again, given the password. Resolves whether it was right. */
       removePassword: async (password: string): Promise<boolean> => {
         const v = vaultRef.current
         if (!v || !shownRef.current || !(await openVault(v, password))) return false
+        if (!noteStored(LIBRARY, storeLibrary(libRef.current, false))) return true
+        storedRef.current = libRef.current
         setVaultTo(null)
         keyRef.current = null
-        storeLibrary(libRef.current, false)
         for (const id of known.current.keys()) {
           sealing.current.set(id, ++sealCount.current)
           storeSealed(id, null)

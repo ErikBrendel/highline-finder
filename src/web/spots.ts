@@ -294,12 +294,14 @@ export function loadLibrary(): Library {
   }
 }
 
-/** `sealing` once a password is set: secret spots are then written as shells. */
-export function storeLibrary(lib: Library, sealing: boolean): void {
+/** `sealing` once a password is set: secret spots are then written as shells. False where it could not be stored. */
+export function storeLibrary(lib: Library, sealing: boolean): boolean {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(sealing ? sealedForm(lib) : lib))
+    return true
   } catch (e) {
     report('storing the saved lines', e)
+    return false
   }
 }
 
