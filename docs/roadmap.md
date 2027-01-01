@@ -13,7 +13,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
 
 ## Simplify
 
-- Move the layer definitions out of `MapView.tsx`.
 - **Speed.** Opening a line on a phone over 4G took 7.4 s and 12 MB, with the page blocked for up to 2.4 s.
 
 ## Planner

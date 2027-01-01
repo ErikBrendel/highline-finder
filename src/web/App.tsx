@@ -16,7 +16,7 @@ import type { Lit } from './spotLists.js'
 import { SpotsPanel } from './SpotsPanel.js'
 import { UnsavedBanner } from './UnsavedBanner.js'
 import { SecretToggle } from './SecretToggle.js'
-import type { SavedDrawn } from './MapView.js'
+import type { SavedDrawn } from './mapFeatures.js'
 import { toUtm33, toWgs84 } from '../shared/geo.js'
 import { PLANNED_ID, planLine, type PlannedLine, type RigHeights } from '../shared/plan.js'
 import {
