@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { bestOfChunk, mergeBest } from '../pipeline/bestLines.js'
 import { readStored, SEARCH_VERSION, storedChunks } from '../pipeline/chunkResult.js'
 import { chunkBounds, chunkOf, parseChunk } from '../pipeline/chunks.js'
+import { hiddenBy, hiddenPlaces } from '../pipeline/hidden.js'
 import { inLanes } from '../pipeline/mapterhorn.js'
 import { put } from '../pipeline/r2.js'
 import { toRow, type LinesIndex } from '../shared/foundLines.js'
@@ -43,12 +44,13 @@ const highest = (lines: Candidate[], pick: (l: Candidate) => number) =>
   Math.ceil(lines.reduce((most, l) => Math.max(most, pick(l)), 0))
 
 async function main(): Promise<void> {
+  const hidden = hiddenBy(await hiddenPlaces())
   const stored = await storedChunks()
   const searched = [...stored.keys()].sort()
   const outdated = searched.filter((chunk) => stored.get(chunk)! < SEARCH_VERSION)
   const best: Candidate[][] = []
   await inLanes(searched, LANES, async (chunk) => {
-    best.push(bestOfChunk(await readStored(chunk, stored.get(chunk))))
+    best.push(bestOfChunk(await readStored(chunk, stored.get(chunk))).filter((line) => !hidden(line)))
   })
   const lines: Published[] = []
   for (const line of mergeBest(best)) lines.push(await marked(line))

@@ -75,6 +75,8 @@ export default {
       return new Response('method not allowed', { status: 405, headers: cors })
     }
     const { pathname: path, search } = new URL(request.url)
+    // The raw results hold the places that are left out when publishing.
+    if (path.startsWith('/lines/found/')) return new Response('not public', { status: 404, headers: cors })
     if (path.startsWith('/osm/') || path.startsWith('/lines/')) {
       const object = await env.OSM.get(path.slice(1))
       if (!object) return new Response('no such block', { status: 404, headers: cors })

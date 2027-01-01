@@ -8,8 +8,8 @@ this file's history up to commit `7a71849`.
 
 From the code check and the synthetic user test of 01.01.2027 ([report](synthetic-users/runs/2027-01-01/report.md)), in this order.
 
-- **A private contact and a way to remove a place**, with a list of places the search leaves out. Today there is only a public
-  issue tracker.
+- **A private contact in the guide**, `kontakt@highline-finder.org`, once the domain receives mail. Places can already be taken
+  out ([pipeline.md](pipeline.md#hidden-places)), but the only way to ask for it is the public issue tracker.
 
 ## Simplify
 

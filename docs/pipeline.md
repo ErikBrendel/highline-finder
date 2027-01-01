@@ -91,6 +91,13 @@ The blocks live in the `highline-finder-osm` R2 bucket, served to the site by th
 from the index means there is nothing in that square; a listed block that does not load is a broken
 deployment. Format: [`osmBlocks.ts`](../src/shared/osmBlocks.ts).
 
+## Hidden places
+
+Places somebody asked us not to show are listed in `hidden.json` at the top of the R2 bucket, as
+`[{"lat": 51.0, "lon": 14.0, "radius": 300}]`. Publishing drops every line that comes into one. The list is not in this
+repo, which is public, and the proxy does not serve it. After adding a place, run the publish workflow and delete the older
+versions under `lines/`, which stay readable until then.
+
 ## Protected areas
 
 `npm run protected` reads nature reserves, national parks, core zones and natural monuments from Overpass and
