@@ -3,6 +3,7 @@ import { CHUNK_M, chunkBounds, chunkName, chunksOver, parseChunk } from '../pipe
 import { fromRow, type FoundLine, type LinesIndex } from '../shared/foundLines.js'
 import { utmBounds } from '../shared/geo.js'
 import { allLinesFile, FEW_LINES, fromColumns, type OverviewLine, type SquareOverviews } from '../shared/overview.js'
+import { DEV_MODE } from './devMode.js'
 import { linesUrl } from './hosts.js'
 import type { Bbox } from './inView.js'
 import { ALL_HEAT_FROM, HEAT_UNTIL, LINES_FROM } from './mapStyle.js'
@@ -41,7 +42,7 @@ export function squaresInView([south, west, north, east]: Bbox, margin = 0): str
   return chunksOver({ minE: minE - margin, minN: minN - margin, maxE: maxE + margin, maxN: maxN + margin }).map(chunkName)
 }
 
-export interface Nationwide {
+interface Found {
   index: LinesIndex | null
   /** The lines there are, roughly, by square: every one around a view close enough, elsewhere a few. */
   overview: Overview | null
@@ -52,8 +53,36 @@ export interface Nationwide {
   retry: () => void
 }
 
-/** What the search found, a view at a time. */
+export interface Nationwide extends Pick<Found, 'lines' | 'loading' | 'error' | 'retry'> {
+  /** How many lines there are, and where the filters end. Null until known. */
+  all: Pick<LinesIndex, 'ranges'> & { count: number } | null
+  overview: OverviewLine[] | null
+}
+
+/** What the search found, a view at a time, in developer mode in other countries too. */
 export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number): Nationwide {
+  const germany = useFound('', enabled, view, zoom)
+  const abroad = useFound('abroad/', enabled && DEV_MODE, view, zoom)
+  return useMemo(() => {
+    const both = [germany, abroad]
+    const indexes = both.flatMap((f) => f.index ?? [])
+    const most = (of: keyof LinesIndex['ranges']) => Math.max(...indexes.map((i) => i.ranges[of]))
+    return {
+      all: germany.index && {
+        count: indexes.flatMap((i) => Object.values(i.squares)).reduce((sum, n) => sum + n, 0),
+        ranges: { score: most('score'), length: most('length'), exposure: most('exposure') },
+      },
+      overview: germany.overview && both.flatMap((f) => [...(f.overview?.values() ?? [])].flat()),
+      lines: both.flatMap((f) => f.lines),
+      loading: both.some((f) => f.loading),
+      error: germany.error ?? abroad.error,
+      retry: () => both.forEach((f) => f.error !== null && f.retry()),
+    }
+  }, [germany, abroad])
+}
+
+/** One search's lines, `folder` being where under /lines/ they are published. */
+function useFound(folder: string, enabled: boolean, view: Bbox | null, zoom: number): Found {
   const [index, setIndex] = useState<LinesIndex | null>(null)
   const [few, setFew] = useState<Overview | null>(null)
   const [all, setAll] = useState<Overview | null>(null)
@@ -71,10 +100,10 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
       report('loading what the nationwide search found', e)
       setError(e)
     }
-    load<LinesIndex>('index.json')
+    load<LinesIndex>(`${folder}index.json`)
       .then(async (found) => {
         setIndex(found)
-        setFew(await overviewFile(`${found.version}/${FEW_LINES}`))
+        setFew(await overviewFile(`${folder}${found.version}/${FEW_LINES}`))
       })
       .catch(failed)
   }, [enabled, attempt])
@@ -82,7 +111,7 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
   const heatKey = useMemo(() => {
     if (!enabled || !index || !view || zoom < ALL_HEAT_FROM || zoom >= HEAT_UNTIL) return ''
     const files = squaresInView(view, MARGIN).filter((name) => index.squares[name]).map(allLinesFile)
-    return [...new Set(files)].map((file) => `${index.version}/${file}`).join()
+    return [...new Set(files)].map((file) => `${folder}${index.version}/${file}`).join()
   }, [enabled, index, view, zoom])
 
   useEffect(() => {
@@ -105,7 +134,7 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
     if (!enabled || !index || !view || zoom < LINES_FROM) return ''
     return squaresInView(view, MARGIN)
       .filter((name) => index.squares[name])
-      .map((name) => `${index.version}/${name}.json`)
+      .map((name) => `${folder}${index.version}/${name}.json`)
       .join()
   }, [enabled, index, view, zoom])
 
@@ -124,5 +153,6 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
     }
   }, [key, attempt])
 
-  return { index, overview, lines: held.lines, loading: enabled && !error && (!index || held.key !== key), error, retry }
+  const loading = enabled && !error && (!index || held.key !== key)
+  return useMemo(() => ({ index, overview, lines: held.lines, loading, error, retry }), [index, overview, held, loading, error])
 }

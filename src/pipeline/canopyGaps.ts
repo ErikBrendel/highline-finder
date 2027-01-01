@@ -26,8 +26,10 @@ const COVER_RES = 10
 const ASSUMED_HEIGHT = 20
 
 const coverUrl = (lon: number, lat: number): string => {
-  const corner = (v: number, digits: number) => String(Math.floor(v / FILE_DEGREES) * FILE_DEGREES).padStart(digits, '0')
-  return `https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N${corner(lat, 2)}E${corner(lon, 3)}_Map.tif`
+  const corner = (v: number) => Math.floor(v / FILE_DEGREES) * FILE_DEGREES
+  const east = corner(lon)
+  const file = `N${String(corner(lat)).padStart(2, '0')}${east < 0 ? 'W' : 'E'}${String(Math.abs(east)).padStart(3, '0')}`
+  return `https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_${file}_Map.tif`
 }
 
 async function forestIn({ e0, n1, w: size }: Grid): Promise<(e: number, n: number) => boolean> {

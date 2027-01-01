@@ -66,8 +66,8 @@ export const publishable = (lines: Candidate[], country?: string): Candidate[] =
     [a, b].every(({ e, n }) => (country ? inState(country, e, n) : inAnyState(e, n))),
   )
 
-export const bestOfChunk = (result: ChunkResult): Candidate[] =>
-  publishable(result.lines.map((l) => ({ ...l, kind: 'natural' })))
+export const bestOfChunk = (result: ChunkResult, country?: string): Candidate[] =>
+  publishable(result.lines.map((l) => ({ ...l, kind: 'natural' })), country)
 
 /** The lines worth publishing, out of each chunk's best. */
 export const mergeBest = (chunks: Candidate[][]): Candidate[] => bestPerKm2(chunks.flat(), KEEP_PER_KM2, KEEP_APART)

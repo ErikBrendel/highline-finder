@@ -17,11 +17,15 @@ import { persistently } from '../pipeline/persistently.js'
  */
 
 const CACHE = new URL('../../data/cache/', import.meta.url).pathname
-const COUNTRIES = ['germany', 'france', 'switzerland', 'liechtenstein', 'austria', 'norway']
-const BRITISH = ['england', 'wales']
+const COUNTRIES = ['germany', 'france', 'switzerland', 'liechtenstein', 'austria', 'norway', 'poland', 'slovakia', 'slovenia']
+const NAMED_OTHERWISE: Record<string, string> = {
+  czechia: 'czech-republic',
+  england: 'united-kingdom/england',
+  wales: 'united-kingdom/wales',
+}
 const geofabrik = (area: string) => {
-  const folder = COUNTRIES.includes(area) ? '' : BRITISH.includes(area) ? 'united-kingdom/' : 'germany/'
-  return `https://download.geofabrik.de/europe/${folder}${area}-latest.osm.pbf`
+  const path = NAMED_OTHERWISE[area] ?? (COUNTRIES.includes(area) ? area : `germany/${area}`)
+  return `https://download.geofabrik.de/europe/${path}-latest.osm.pbf`
 }
 
 export function extractPath(state: string): string {

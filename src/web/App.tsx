@@ -443,7 +443,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const withUrban = DEV_MODE && (showFound || foundIn3d) && showUrban
   const heat = useMemo(
     () => heatOf([
-      ...(natural ? [...(nationwide.overview?.values() ?? [])].flat() : []),
+      ...(natural ? (nationwide.overview ?? []) : []),
       ...(withUrban ? urban.overview : []),
     ].filter((l) => passes(l, filters))),
     [nationwide.overview, urban, natural, withUrban, filters],
@@ -809,7 +809,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     if (!measurable(e, n)) return MEASURABLE.some((name) => stateInView(name, view)) ? null : ('nothing' as const)
     // From further out the middle of the view says little about the rest of it.
     if (zoom < LINES_FROM) return null
-    if (abroad(e, n)) return 'abroad' as const
+    if (abroad(e, n)) return sourceFor(e, n) ? ('abroad' as const) : ('abroadEstimated' as const)
     return sourceFor(e, n) ? null : ('estimated' as const)
   }, [view, zoom])
 
@@ -888,7 +888,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
 
   const kinds = [
     { name: t('natural', 'natürlich'), help: t('Both ends on the ground. Walk in and rig.', 'Beide Enden am Boden. Hingehen und riggen.'), on: showNatural, set: setShowNatural,
-      count: Object.values(nationwide.index?.squares ?? {}).reduce((sum, n) => sum + n, 0) },
+      count: nationwide.all?.count ?? 0 },
     { name: t('urban', 'urban'),
       help: t(
         'At least one end on a roof. Needs access to the building and permission to rig off it.',
@@ -1058,8 +1058,8 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                   data-protected
                 />
             </div>
-          {showFound && showFilters && nationwide.index && (
-            <FilterPanel filters={filters} onFilter={setFilter} onSag={filterSag} active={activeFilters} ranges={nationwide.index.ranges}>
+          {showFound && showFilters && nationwide.all && (
+            <FilterPanel filters={filters} onFilter={setFilter} onSag={filterSag} active={activeFilters} ranges={nationwide.all.ranges}>
               {DEV_MODE && (
                 <>
                   <h2 style={{ marginTop: 14 }}>{t('Anchors', 'Anker')}</h2>
@@ -1156,6 +1156,19 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                   <>
                     <b>Bäume hier geschätzt:</b> Sie stammen aus einer Satellitenkarte, die um Meter
                     danebenliegen kann. Gebäudehöhen kommen aus OpenStreetMap.
+                  </>,
+                )
+              ) : offMap === 'abroadEstimated' ? (
+                t(
+                  <>
+                    <b>Little is known here:</b> trees are an estimate that can be metres off, and buildings, roads,
+                    railways, water and protected areas are missing. Czech terrain and some of the Polish is
+                    coarse, and rock towers are missing from it.
+                  </>,
+                  <>
+                    <b>Hier ist wenig bekannt:</b> Bäume sind geschätzt und können um Meter danebenliegen. Gebäude,
+                    Straßen, Bahnen, Wasser und Schutzgebiete fehlen. In Tschechien und Teilen Polens ist das Gelände
+                    grob, und Felstürme fehlen darin.
                   </>,
                 )
               ) : offMap === 'abroad' ? (

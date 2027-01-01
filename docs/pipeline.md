@@ -10,7 +10,7 @@ npm run nationwide -- 52_729                  # one 8 km square, into data/natio
 gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
 gh workflow run nationwide.yml -f states=Hessen -f then='Bayern;Berlin,Bremen'   # one run after the other
 gh workflow run nationwide.yml   # only publish again
-gh workflow run nationwide.yml -f country=Liechtenstein   # another country, stored apart and not published
+gh workflow run nationwide.yml -f country=Liechtenstein -f then='Switzerland;Austria'   # other countries, for developer mode only
 ```
 
 - **The workflow splits the states over 40 jobs.** Each square's raw result goes to R2 as soon as it is done,
@@ -22,6 +22,8 @@ gh workflow run nationwide.yml -f country=Liechtenstein   # another country, sto
 - **The last job publishes.** It merges everything stored so far, and the proxy serves it as `/lines/`. Which
   lines are kept is decided by [`bestLines.ts`](../src/pipeline/bestLines.ts), per square before it is stored and again
   in that merge. So a stricter rule needs no new search, a looser one does.
+- **Other countries are kept apart**, raw results and published lines both, so a German run never mixes with them. Their
+  roads, water and buildings are built in the run itself, and the planner does not have them.
 - **Never run two searches at once on one machine.** One can read a file the other has half written.
 
 Each square loads a margin beyond its edges and reports only lines whose first anchor it owns, so none is

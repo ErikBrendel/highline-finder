@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { bestOfChunk, mergeBest } from '../pipeline/bestLines.js'
 import { readStored, SEARCH_VERSION, storedChunks } from '../pipeline/chunkResult.js'
 import { chunkBounds, chunkOf, parseChunk } from '../pipeline/chunks.js'
+import { COUNTRY_NAMES } from '../pipeline/stateGround.js'
 import { hiddenBy, hiddenPlaces } from '../pipeline/hidden.js'
 import { inLanes } from '../pipeline/mapterhorn.js'
 import { put } from '../pipeline/r2.js'
@@ -16,7 +17,11 @@ import type { Candidate } from '../shared/types.js'
  *
  * One file per 8 km square and the overviews of them under a new version, then the index naming it,
  * for the same reason as in osmUpload.ts.
+ *
+ * With --abroad it is those of all other countries together, which only developer mode loads.
  */
+
+const ABROAD = process.argv.includes('--abroad')
 
 const LANES = 32
 const FOREVER = 'public, max-age=31536000, immutable'
@@ -45,16 +50,21 @@ const highest = (lines: Candidate[], pick: (l: Candidate) => number) =>
 
 async function main(): Promise<void> {
   const hidden = hiddenBy(await hiddenPlaces())
-  const stored = await storedChunks()
-  const searched = [...stored.keys()].sort()
-  const outdated = searched.filter((chunk) => stored.get(chunk)! < SEARCH_VERSION)
+  const searched = new Set<string>()
+  const outdated = new Set<string>()
   const best: Candidate[][] = []
-  await inLanes(searched, LANES, async (chunk) => {
-    best.push(bestOfChunk(await readStored(chunk, stored.get(chunk))).filter((line) => !hidden(line)))
-  })
+  for (const country of ABROAD ? COUNTRY_NAMES : [undefined]) {
+    const stored = await storedChunks(country)
+    await inLanes([...stored], LANES, async ([chunk, version]) => {
+      searched.add(chunk)
+      if (version < SEARCH_VERSION) outdated.add(chunk)
+      best.push(bestOfChunk(await readStored(chunk, version, country), country).filter((line) => !hidden(line)))
+    })
+    if (country && stored.size) console.log(`${country}: ${stored.size} chunks`)
+  }
   const lines: Published[] = []
   for (const line of mergeBest(best)) lines.push(await marked(line))
-  console.log(`${searched.length} chunks merged into ${lines.length} lines, ${outdated.length} chunks from before search version ${SEARCH_VERSION}`)
+  console.log(`${searched.size} chunks merged into ${lines.length} lines, ${outdated.size} chunks from before search version ${SEARCH_VERSION}`)
   console.log(`${lines.filter((l) => l.protected).length} lines touch a protected area`)
 
   const squares = new Map<string, Published[]>()
@@ -66,7 +76,7 @@ async function main(): Promise<void> {
 
   const version = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13)
   const publish = (path: string, value: unknown, cacheControl: string) =>
-    put(`lines/${path}`, JSON.stringify(value), 'application/json', cacheControl)
+    put(`lines/${ABROAD ? 'abroad/' : ''}${path}`, JSON.stringify(value), 'application/json', cacheControl)
 
   await inLanes([...squares], LANES, ([key, held]) => publish(`${version}/${key}.json`, held.map(toRow), FOREVER))
   const few: SquareOverviews = {}
@@ -82,8 +92,8 @@ async function main(): Promise<void> {
   await inLanes([...all], LANES, ([file, held]) => publish(`${version}/${file}`, held, FOREVER))
   const index: LinesIndex = {
     version,
-    searched,
-    outdated,
+    searched: [...searched].sort(),
+    outdated: [...outdated].sort(),
     squares: Object.fromEntries([...squares].map(([key, held]) => [key, held.length])),
     ranges: {
       score: highest(lines, (l) => l.score),

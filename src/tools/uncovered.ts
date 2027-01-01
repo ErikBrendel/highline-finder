@@ -5,7 +5,8 @@ import polygonClipping, { type MultiPolygon, type Ring } from 'polygon-clipping'
  * Everything without data, for the map to darken: the world with the countries cut out.
  *
  * Run by hand and about never: `npm run uncovered`. The output is committed: one file for Germany, one
- * for developer mode with the other countries too, and their rough outlines for choosing a survey.
+ * for developer mode with the other countries too, and their outlines, rough for choosing a survey and
+ * fine for the search.
  *
  * From OpenStreetMap rather than from VG250 like the state borders, because its outlines run out to
  * sea. Cut along the coast, the map would be dark between the islands.
@@ -20,6 +21,10 @@ const ABROAD = {
   R58447: 'England',
   R58437: 'Wales',
   R1059668: 'Norway',
+  R51684: 'Czechia',
+  R49715: 'Poland',
+  R14296: 'Slovakia',
+  R218657: 'Slovenia',
 }
 
 /** As far north and south as a web map goes. */
@@ -45,7 +50,7 @@ async function outlines(ids: string[], tolerance: number): Promise<Map<string, R
 
 async function write(path: string, data: unknown) {
   const text = JSON.stringify(data)
-  await writeFile(new URL(`../web/${path}`, import.meta.url), `${text}\n`)
+  await writeFile(new URL(`../${path}`, import.meta.url), `${text}\n`)
   console.log(`wrote ${path}: ${(text.length / 1024).toFixed(0)} KB`)
 }
 
@@ -53,14 +58,16 @@ const darkOutside = (holes: Ring[]) => ({ type: 'Polygon', coordinates: [WORLD, 
 
 async function main() {
   const fine = await outlines([GERMANY, ...Object.keys(ABROAD)], 0.001)
-  await write('public/uncovered.json', darkOutside(fine.get(GERMANY)!))
+  await write('web/public/uncovered.json', darkOutside(fine.get(GERMANY)!))
 
   // Neighbours share a border that was simplified twice, so they overlap and leave gaps until joined.
   const all: MultiPolygon = [...fine.values()].flat().map((ring) => [ring])
-  await write('public/uncovered-dev.json', darkOutside(polygonClipping.union(all).map(([outer]) => outer!)))
+  await write('web/public/uncovered-dev.json', darkOutside(polygonClipping.union(all).map(([outer]) => outer!)))
 
   const rough = await outlines(Object.keys(ABROAD), 0.01)
-  await write('countries.json', Object.entries(ABROAD).map(([id, name]) => ({ name, rings: rough.get(id) })))
+  const named = (outlines: Map<string, Ring[]>) => Object.entries(ABROAD).map(([id, name]) => ({ name, rings: outlines.get(id) }))
+  await write('web/countries.json', named(rough))
+  await write('pipeline/countries.json', named(fine))
 }
 
 main().catch((e: unknown) => {

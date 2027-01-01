@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { toWgs84, utmBounds } from '../shared/geo.js'
-import { COUNTRIES, stateBox } from '../web/coverage.js'
+import { nearState, stateBox } from '../web/coverage.js'
 import { CHUNK_M, chunkBounds, chunkName, chunksOver } from './chunks.js'
 
 const BOUNDARIES = new URL('../web/public/boundaries.json', import.meta.url).pathname
+const COUNTRIES = new URL('countries.json', import.meta.url).pathname
 
 interface Boundaries {
   features: { properties: { name: string }; geometry: { coordinates: [number, number][][] } }[]
@@ -17,7 +18,9 @@ const rings = new Map<string, number[][][]>(
 )
 
 export const STATE_NAMES = [...rings.keys()]
-for (const country of COUNTRIES) rings.set(country.name, country.rings)
+const abroad = JSON.parse(readFileSync(COUNTRIES, 'utf8')) as { name: string; rings: number[][][] }[]
+export const COUNTRY_NAMES = abroad.map((c) => c.name)
+for (const country of abroad) rings.set(country.name, country.rings)
 const boxes = new Map([...rings.keys()].map((name) => [name, stateBox(name)]))
 
 function covers(name: string, { lat, lon }: ReturnType<typeof toWgs84>): boolean {
@@ -34,7 +37,7 @@ function covers(name: string, { lat, lon }: ReturnType<typeof toWgs84>): boolean
   return inside
 }
 
-/** Whether a point in EPSG:25833 is on a state's ground, to the 100 m or so its outline is good for. A country's is good for 1 km. */
+/** Whether a point in EPSG:25833 is on a state's or country's ground, to the 100 m or so its outline is good for. */
 export const inState = (name: string, e: number, n: number): boolean => covers(name, toWgs84(e, n))
 
 export function inAnyState(e: number, n: number): boolean {
@@ -43,6 +46,8 @@ export function inAnyState(e: number, n: number): boolean {
 }
 
 const SAMPLES = 24
+/** Metres from a chunk's middle that its corners and the error of a coarse outline stay within. */
+const NEAR = 10_000
 
 /** Every chunk holding some of a state's or country's ground, sampled on a 24 x 24 grid. */
 export function chunksOfState(name: string): string[] {
@@ -53,6 +58,8 @@ export function chunksOfState(name: string): string[] {
   return chunksOver(utmBounds({ west, south, east, north }))
     .filter((c) => {
       const { minE, minN } = chunkBounds(c)
+      const { lat, lon } = toWgs84(minE + CHUNK_M / 2, minN + CHUNK_M / 2)
+      if (!nearState(name, lon, lat, NEAR)) return false
       return offsets.some((de) => offsets.some((dn) => inState(name, minE + de, minN + dn)))
     })
     .map(chunkName)

@@ -34,9 +34,9 @@ export const SEARCH_VERSION = 5
 
 /**
  * Where the results are kept between runs, so states can be searched one after the other. Another
- * country's have a folder of their own, which publishing does not read.
+ * country's have a folder of their own. The proxy serves neither.
  */
-const folder = (country?: string) => (country ? `lines/abroad/${country}/` : 'lines/found/')
+const folder = (country?: string) => (country ? `found-abroad/${country}/` : 'lines/found/')
 const stored = (version: number, chunk: string, country?: string) => `${folder(country)}${version}/${chunk}.json.gz`
 
 export async function storeResult(result: ChunkResult, country?: string): Promise<void> {
@@ -55,12 +55,12 @@ export async function storedChunks(country?: string): Promise<Map<string, number
 }
 
 /** The newest result of a chunk. */
-export const readStored = (chunk: string, version = SEARCH_VERSION): Promise<ChunkResult> =>
-  persistently(() => readNewest(chunk, version))
+export const readStored = (chunk: string, version = SEARCH_VERSION, country?: string): Promise<ChunkResult> =>
+  persistently(() => readNewest(chunk, version, country))
 
-async function readNewest(chunk: string, version: number): Promise<ChunkResult> {
-  const packed = await get(stored(version, chunk))
-  if (!packed && version > 1) return readNewest(chunk, version - 1)
+async function readNewest(chunk: string, version: number, country?: string): Promise<ChunkResult> {
+  const packed = await get(stored(version, chunk, country))
+  if (!packed && version > 1) return readNewest(chunk, version - 1, country)
   if (!packed) throw new Error(`no stored result of ${chunk}`)
   return JSON.parse((await promisify(gunzip)(packed)).toString('utf8')) as ChunkResult
 }
