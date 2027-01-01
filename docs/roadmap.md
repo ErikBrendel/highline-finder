@@ -4,13 +4,6 @@ Only what is still open. What exists is described in [measurement.md](measuremen
 [pipeline.md](pipeline.md). The measurements behind finished work, and options that were rejected, are in
 this file's history up to commit `7a71849`.
 
-## Before sharing with the whole DSV
-
-From the code check and the synthetic user test of 01.01.2027 ([report](synthetic-users/runs/2027-01-01/report.md)), in this order.
-
-- **A private contact in the guide**, `kontakt@highline-finder.org`, once the domain receives mail. Places can already be taken
-  out ([pipeline.md](pipeline.md#hidden-places)), but the only way to ask for it is the public issue tracker.
-
 ## Simplify
 
 - **Speed.** Opening a line on a phone over 4G takes about 9 s and 12 to 13 MB, with the page blocked for up to 1.4 s.

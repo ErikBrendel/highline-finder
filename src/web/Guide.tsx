@@ -28,6 +28,8 @@ const Feature = ({ kind, icon, title, children }: {
  * What the lines on the map are comes first, because they are what is on screen and explain nothing
  * of themselves: least of all that no person has looked at them.
  */
+const CONTACT = <a href="mailto:kontakt@highline-finder.org">kontakt@highline-finder.org</a>
+
 const About = ({ onImport }: { onImport: (e: MouseEvent<HTMLButtonElement>) => void }) => (
   <>
     <div className="features">
@@ -144,18 +146,31 @@ const About = ({ onImport }: { onImport: (e: MouseEvent<HTMLButtonElement>) => v
         )}
       </section>
       <section>
-        <h3>Feedback</h3>
+        <h3>{t('Feedback and contact', 'Feedback und Kontakt')}</h3>
         {t(
-          <p>
-            Something wrong, missing or confusing?{' '}
-            <a href={`${REPO}/issues`} target="_blank" rel="noreferrer">Open an issue on GitHub</a>, best
-            with the link to the line. Issues are public, so leave out spots you want to keep quiet.
-          </p>,
-          <p>
-            Etwas ist falsch, fehlt oder ist verwirrend?{' '}
-            <a href={`${REPO}/issues`} target="_blank" rel="noreferrer">Erstell ein Issue auf GitHub</a>, am
-            besten mit dem Link zur Line. Issues sind öffentlich, also lass Spots weg, die geheim bleiben sollen.
-          </p>,
+          <>
+            <p>
+              Something wrong, missing or confusing? Write to {CONTACT}, best with the link to the line, or{' '}
+              <a href={`${REPO}/issues`} target="_blank" rel="noreferrer">open an issue on GitHub</a>. Issues are
+              public, so leave out spots you want to keep quiet.
+            </p>
+            <p>
+              Should a place not be shown here, because of access, nature or the people who live there? Write to
+              the same address, and potential lines there are taken out.
+            </p>
+          </>,
+          <>
+            <p>
+              Etwas ist falsch, fehlt oder ist verwirrend? Schreib an {CONTACT}, am besten mit dem Link zur Line,
+              oder{' '}
+              <a href={`${REPO}/issues`} target="_blank" rel="noreferrer">erstell ein Issue auf GitHub</a>. Issues
+              sind öffentlich, also lass Spots weg, die geheim bleiben sollen.
+            </p>
+            <p>
+              Ein Ort soll hier nicht auftauchen, wegen Zugang, Natur oder Anwohnern? Schreib an dieselbe Adresse,
+              dann nehmen wir die potenziellen Lines dort heraus.
+            </p>
+          </>,
         )}
       </section>
     </div>
