@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { CloseButton, FullViewButton, Failure } from './buttons.js'
 import type { ProtectedArea } from '../shared/protectedAreas.js'
+import { AreaList } from './AreaList.js'
 import { useAreasUnder } from './useProtectedAreas.js'
 import type { Candidate, Params, ProfileSample } from '../shared/types.js'
 import { DASH, lineFacts } from './facts.js'
@@ -356,12 +357,8 @@ function ProtectedNote({ areas }: { areas: ProtectedArea[] | null }) {
   return (
     <div className="caveat protected">
       <strong>{t('In or over a protected area', 'In oder über einem Schutzgebiet')}</strong>
-      <ul>
-        {areas.map(({ id, properties: { title, name } }) => (
-          <li key={id}>{name.toLowerCase().includes(title.toLowerCase()) ? name : `${title} ${name}`}</li>
-        ))}
-      </ul>
-      {t('Its own rules say what is allowed. Closed rocks: ', 'Was dort erlaubt ist, steht in der Schutzverordnung. Gesperrte Felsen: ')}
+      <AreaList areas={areas} />{' '}
+      {t('Closed rocks: ', 'Gesperrte Felsen: ')}
       <a href="https://www.dav-felsinfo.de" target="_blank" rel="noreferrer">dav-felsinfo.de</a>
     </div>
   )

@@ -133,6 +133,8 @@ somebody asks: Find-a-Line already searches abroad, and alpine squares cost five
 - **Switzerland and Austria first:** 1 m terrain or better in Mapterhorn, open surface models a browser can read. Then
   France. Poland, Slovakia, Slovenia and Norway have 1 m terrain too. Czechia has 5 m in Mapterhorn and Italy mostly
   10 m, which is too coarse for rock.
+- **Czechia, with Ostrov as a public spot.** Its survey's 2 m surface model (`dmp1g`) can be read by a browser and shows
+  the towers that the 5 m terrain smooths away. The spot waits for it, and for the details from people who rig there.
 - **What is German in the code:** the gate `inGermany`, the place search, the start view, a handful of texts. Everything
   is computed in UTM 33, which is fine from France to Poland, and wrong by metres in the USA.
 - **If the search follows:** about 40 job-hours for Austria, 20 for Switzerland, 140 for France, all free on a public

@@ -8,8 +8,15 @@ import { toUtm33 } from './geo.js'
  *
  * In files of 64 km, and an area whole in each one it reaches into.
  */
-export type ProtectedArea = Feature<MultiPolygon, { title: string; name: string }> & { id: number }
-export type ProtectedAreas = FeatureCollection<MultiPolygon, ProtectedArea['properties']> & { features: ProtectedArea[] }
+export type ProtectedArea = Feature<MultiPolygon, AreaProperties> & { id: number }
+export interface AreaProperties {
+  title: string
+  name: string
+  /** As OpenStreetMap writes it: `de:Title`. */
+  wikipedia?: string
+  website?: string
+}
+export type ProtectedAreas = FeatureCollection<MultiPolygon, AreaProperties> & { features: ProtectedArea[] }
 
 const FILE_M = 64_000
 

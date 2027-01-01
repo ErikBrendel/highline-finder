@@ -50,6 +50,15 @@ function titleOf({ protect_class: level, protection_title: title, boundary, name
   return !level && /naturschutzgebiet|^ ?NSG\b/i.test(said) ? 'Naturschutzgebiet' : null
 }
 
+/** Where to read more about an area. Anyone can write these tags, so only what is a web address gets through. */
+function sourcesOf({ wikipedia = '', website, 'contact:website': contact, url }: Record<string, string>) {
+  const site = [website, contact, url]
+    .flatMap((tag) => tag?.split(';') ?? [])
+    .map((address) => address.trim())
+    .find((address) => /^https?:\/\//.test(address) && URL.canParse(address))
+  return { ...(/^[a-z]{2,3}:[^/]/.test(wikipedia) && { wikipedia }), ...(site && { website: site }) }
+}
+
 const flat = (points: Points) => points.flatMap(({ lat, lon }) => toUtm33(lat, lon))
 const pairs = (pts: number[]) => Array.from({ length: pts.length / 2 }, (_, i) => [pts[2 * i]!, pts[2 * i + 1]!])
 
@@ -91,7 +100,7 @@ async function main(): Promise<void> {
     const area: ProtectedArea = {
       type: 'Feature',
       id: type === 'way' ? id : -id,
-      properties: { title, name: tags.name ?? '' },
+      properties: { title, name: tags.name ?? '', ...sourcesOf(tags) },
       geometry: { type: 'MultiPolygon', coordinates: polygons.map((rings) => rings.map(toLonLat)) },
     }
     kinds.set(title, (kinds.get(title) ?? 0) + 1)

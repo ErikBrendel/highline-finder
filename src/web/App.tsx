@@ -1050,7 +1050,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                 </Layer>
                 <Layer
                   name={t('Protected areas', 'Schutzgebiete')}
-                  note={showProtected && zoom < PROTECTED_FROM ? t('zoom in', 'näher zoomen') : ''}
+                  note={!showProtected ? '' : zoom < PROTECTED_FROM ? t('zoom in', 'näher zoomen') : t('click one for its name', 'anklicken für den Namen')}
                   on={showProtected}
                   onToggle={setShowProtected}
                   data-protected

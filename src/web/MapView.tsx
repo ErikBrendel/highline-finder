@@ -12,7 +12,8 @@ import {
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
 import type { HeatSpot } from './heat.js'
-import type { ProtectedArea } from '../shared/protectedAreas.js'
+import { areasUnder, type ProtectedArea } from '../shared/protectedAreas.js'
+import { AreaList } from './AreaList.js'
 import type { CustomPoints, LatLon } from './planPoints.js'
 import type { Fix } from './locate.js'
 import { LocateControl } from './locateControl.js'
@@ -24,6 +25,15 @@ import {
 } from './mapFeatures.js'
 import { addLayers, mapScreen, OPEN_COLOURS, spotClickable } from './mapLayers.js'
 
+
+/** As wide as `.mapmenu` in styles.css may get. */
+const MENU_W = 270
+
+/** Beside the pointer, and wholly on the map. */
+const menuPlace = ({ x, y }: { x: number; y: number }, { clientWidth, clientHeight }: HTMLElement) => ({
+  left: Math.max(0, Math.min(x, clientWidth - MENU_W)),
+  ...(y > clientHeight / 2 ? { bottom: clientHeight - y } : { top: y }),
+})
 
 /** Where a visit without a view in its link starts: all of Germany, south-west and north-east. */
 const GERMANY: [[number, number], [number, number]] = [
@@ -180,6 +190,9 @@ export function MapView({
   // as it was when the map was built.
   const menuRef = useRef(menu)
   menuRef.current = menu
+  const areasRef = useRef(protectedAreas)
+  areasRef.current = protectedAreas
+  const menuAreas = menu ? areasUnder(protectedAreas, menu, menu) : []
   /** Read in the same handlers, to tell a tap that clears something from a tap that clears nothing. */
   const openRef = useRef(open)
   openRef.current = open
@@ -359,7 +372,9 @@ export function MapView({
         // offers it -- but only a tap that had nothing else to do. While something is open or the menu
         // is already up, the tap means "close that", and answering it with a fresh menu would put
         // something back the moment the user asked for the screen to be clear.
-        if (touching.current && !dismissed) openMenu(e)
+        // A click into a protected area asks what it is, and the menu says so.
+        const at = { lat: e.lngLat.lat, lon: e.lngLat.lng }
+        if (!dismissed && (touching.current || areasUnder(areasRef.current, at, at).length)) openMenu(e)
       })
       m.on('contextmenu', openMenu)
       m.on('moveend', () => {
@@ -576,7 +591,8 @@ export function MapView({
     <>
       <div id="map" ref={el} />
       {menu && (
-        <div className="mapmenu" style={{ left: menu.x, top: menu.y }}>
+        <div className="mapmenu" style={menuPlace(menu, el.current!)}>
+          {menuAreas.length > 0 && <div className="areas"><AreaList areas={menuAreas} /></div>}
           <button
             onClick={() => {
               onSetCustom('a', { lat: menu.lat, lon: menu.lon })
