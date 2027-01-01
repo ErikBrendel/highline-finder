@@ -24,7 +24,7 @@ slow. Locals beat any map at rules and at what already has bolts.
 
 ## User stories
 ### S1 — Three days near Garmisch
-- **Arrives:** the bare link, posted in an international group. `https://erikbrendel.github.io/highline-finder/`
+- **Arrives:** the bare link, posted in an international group. `https://highline-finder.org/`
 - **Device:** phone
 - **Wants:** "Lines under 200 m near Garmisch, with a short walk from a road."
 - **Done when:** they have one or two candidates and know roughly how far the walk is.
@@ -40,7 +40,7 @@ slow. Locals beat any map at rules and at what already has bolts.
 - **Without the tool:** asking a local club, which is the right answer; the tool can at most name it.
 
 ### S3 — And at home?
-- **Arrives:** the bare link again, in the evening. `https://erikbrendel.github.io/highline-finder/`
+- **Arrives:** the bare link again, in the evening. `https://highline-finder.org/`
 - **Device:** phone
 - **Wants:** "Measure our line in the Polish Jura, near Ogrodzieniec castle."
 - **Done when:** they have a measured line there, or understand why not.

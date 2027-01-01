@@ -1,11 +1,11 @@
-name: Deploy to GitHub Pages
+name: Old address forwards to highline-finder.org
 
 on:
   push:
     branches: [main]
+    paths: [bridge/**, src/web/public/preview.png, .github/workflows/pages.yml]
   workflow_dispatch:
 
-# Least privilege by default; the deploy job widens this for itself only.
 permissions:
   contents: read
 
@@ -16,36 +16,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          # Active LTS, and the same major used for local development.
-          node-version: 24
-          cache: npm
-
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-
-      - run: npm run build
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+
+      - name: Every path forwards, and cards already posted keep their picture
+        run: cp bridge/index.html bridge/404.html && cp src/web/public/preview.png bridge/
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: bridge
+
       - id: deployment
         uses: actions/deploy-pages@v5

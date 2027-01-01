@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="origin" />
+    <title>Highline Finder</title>
+    <link rel="canonical" href="https://highline-finder.org/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Highline Finder" />
+    <meta property="og:description" content="Find or plan a highline anywhere in Germany: length, height and clearance from public elevation data, with a 3D view." />
+    <meta property="og:image" content="https://highline-finder.org/preview.png" />
+    <script>
+      // The site lives at highline-finder.org. This forwards every old link unchanged, along with what
+      // was kept in this browser, which a browser does not show to another address. It goes in the
+      // fragment, so no server sees it; src/web/handover.ts takes it from there. Nothing is deleted here.
+      const kept = {}
+      try {
+        for (const key of Object.keys(localStorage)) {
+          // Not the location switch: a new address would have to ask for permission out of the blue.
+          if (key.startsWith('highline-finder.') && key !== 'highline-finder.locating') kept[key] = localStorage.getItem(key)
+        }
+      } catch {
+        // Storage refused, so nothing was ever kept.
+      }
+      const fragment = [location.hash.slice(1), Object.keys(kept).length && `kept=${encodeURIComponent(JSON.stringify(kept))}`]
+      const target = `https://highline-finder.org/${location.search}#${fragment.filter(Boolean).join('&')}`
+      location.replace(target.replace(/#$/, ''))
+    </script>
+  </head>
+  <body>
+    <p>Highline Finder: <a href="https://highline-finder.org/">highline-finder.org</a></p>
+  </body>
+</html>

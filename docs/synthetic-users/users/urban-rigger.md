@@ -38,7 +38,7 @@ place where a tool can beat the status quo outright.
 
 ## User stories
 ### S1 — Does it do cities?
-- **Arrives:** the bare tool, on a laptop in the evening. `https://erikbrendel.github.io/highline-finder/`
+- **Arrives:** the bare tool, on a laptop in the evening. `https://highline-finder.org/`
 - **Device:** desktop
 - **Wants:** "I rig in a city. Is any of this about buildings, or is it all forest?"
 - **Done when:** they have understood that the potential lines are natural ones only, and that a line from a
@@ -70,7 +70,7 @@ place where a tool can beat the status quo outright.
 
 ### S4 — What has been done in Berlin
 - **Arrives:** the bare tool, panning to Berlin, where the big city lines were.
-  `https://erikbrendel.github.io/highline-finder/`
+  `https://highline-finder.org/`
 - **Device:** desktop
 - **Wants:** "Show me city lines that were really rigged, and how they were anchored."
 - **Done when:** they have opened one real city line and can say between what it hung and how high.

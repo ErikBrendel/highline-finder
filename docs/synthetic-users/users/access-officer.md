@@ -27,7 +27,7 @@ works, because the people know each other. No map replaces that; a map can only 
 
 ## User stories
 ### S1 — Our rocks
-- **Arrives:** the bare link, forwarded by the board. `https://erikbrendel.github.io/highline-finder/`
+- **Arrives:** the bare link, forwarded by the board. `https://highline-finder.org/`
 - **Device:** desktop
 - **Wants:** "Show me what it says about the Battert near Baden-Baden. That is a nature reserve, and part of it is closed for the falcons."
 - **Done when:** they know whether lines are shown there and whether anything says the place is protected.

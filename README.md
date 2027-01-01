@@ -1,7 +1,7 @@
 # Highline Finder
 
 Find or plan a [highline](https://en.wikipedia.org/wiki/Slacklining#Highlining) anywhere in Germany, measured
-against the public survey of the ground it crosses: <https://erikbrendel.github.io/highline-finder/>
+against the public survey of the ground it crosses: <https://highline-finder.org/>
 
 - Search for a place or paste coordinates, then set two anchors. You get length, height above ground,
   clearance along the whole sagging line, no-fall zones, roads underneath, and a 3D view.
@@ -29,8 +29,8 @@ npm run typecheck
 npm run build         # static bundle in dist/
 ```
 
-A push to `main` deploys the site to GitHub Pages, and the proxy in `proxy/` to Cloudflare when it
-changed. The potential lines are published separately, so none of this needs the search pipeline.
+A push to `main` deploys the site to Cloudflare (`site/`), and the proxy in `proxy/` when it changed. The old
+address on GitHub Pages only forwards (`bridge/`). The potential lines are published separately, so none of this needs the search pipeline.
 
 ## Documentation
 

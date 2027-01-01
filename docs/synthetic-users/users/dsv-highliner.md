@@ -58,7 +58,7 @@ quo is fine is a real result here, not a gap.
 
 ### S5 — Just the bare link to the tool
 - **Arrives:** the tool itself, with no line and no view attached — shared generically, or found
-  through the repo. `https://erikbrendel.github.io/highline-finder/`
+  through the repo. `https://highline-finder.org/`
 - **Device:** desktop
 - **Wants:** "Someone said this finds highlines. Show me."
 - **Done when:** they have got themselves to actual lines on the map and looked at one, under their

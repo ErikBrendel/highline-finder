@@ -37,7 +37,7 @@ here is the tool handing them lines they cannot rig.
 ## User stories
 ### S1 — Anything near me at all
 - **Arrives:** the bare tool, on the phone, in a gap during the day.
-  `https://erikbrendel.github.io/highline-finder/`
+  `https://highline-finder.org/`
 - **Device:** Pixel 7
 - **Wants:** "Is there a gap anywhere near me I could actually rig?"
 - **Done when:** they have a specific line on screen and know roughly where it is.

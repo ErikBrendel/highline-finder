@@ -14,7 +14,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
   issue tracker.
 - **Protected areas as a fact on the line** (see Context), with a link to the DAV's rock closures
   (<https://www.dav-felsinfo.de>). Potential lines stand on the Battert rocks today, without a word about it.
-- **A domain of its own**, because kept lines do not move along (see Link previews).
 - **The opened line in view on phones.** The panel covers it, also when it comes from a link. A line link without a map section
   closes onto the whole of Germany.
 - **Errors a person can read**, with a retry: proxy down, no WebGL, a survey that does not answer.
@@ -134,15 +133,12 @@ ask slackmap@slacklineinternational.org before building any of this:
 ## Link previews
 
 Messengers and Facebook show a card for a link, and a shared link is how most people arrive. Today every link gets
-the same English card. Those programs run no JavaScript, and GitHub Pages serves one HTML for all links.
+the same English card. Those programs run no JavaScript, and one HTML is served for all links.
 
-- **Now, without a server:** remove `og:url`. It names the bare page for every link, and Facebook may take that as the
-  address to open, so the line would be lost. Title and description in German.
+- **Now, without a server:** title and description in German.
 - **A card per link:** a Worker in front of the site fills in the title ("Highline, 494 m") and an image drawn on
   request: a line with its hillshade from above, its profile, length and height; a spot with all its lines from
-  above. Needs the site on Cloudflare under its own domain, so that a copied address works as well as the share
-  button, and the paid plan, because the free one stops a request after 10 ms of computing.
-- **Move before many people use it.** Kept lines belong to the address they were kept under and do not move along.
+  above. The free plan stops a request after 10 ms of computing, so the image has to be a very simple one.
 - **Privacy:** the card shows the place to everybody in the chat without a click. The coordinates are in the link
   anyway, but a secret spot should get the plain card. Images must not be stored or logged.
 
@@ -170,5 +166,3 @@ somebody asks: Find-a-Line already searches abroad, and alpine squares cost five
 - **The proxy's daily limit.** Cloudflare's free plan allows 100,000 requests a day, for all visitors together; past
   that, potential lines, roads and water stop loading until the next day. The pipeline no longer uses the proxy.
   If visitors alone come close: longer browser caching first, then the paid plan.
-- **Cache headers.** GitHub Pages allows ten minutes for everything. Cloudflare could keep hashed assets
-  forever, but that alone is not worth a move.

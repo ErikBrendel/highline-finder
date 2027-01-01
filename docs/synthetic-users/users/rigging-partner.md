@@ -81,7 +81,7 @@ impression and search-help." Expect nothing of the tool past that first impressi
 
 ### S5 — The one from last week
 - **Arrives:** a return visit: last week they kept a line they liked, now they want it back and change one end.
-  `https://erikbrendel.github.io/highline-finder/`
+  `https://highline-finder.org/`
 - **Device:** phone
 - **Wants:** to find the kept line again, move one anchor a few metres, and send the changed line to a friend.
 - **Done when:** the changed line is kept and a link to it is ready to send.

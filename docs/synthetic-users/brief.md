@@ -4,7 +4,7 @@ A map of possible [highlines](https://en.wikipedia.org/wiki/Slacklining#Highlini
 a program in public elevation data, and a planner that measures any span between two anchors you set yourself.
 
 ## Start and URL
-- Deployed, and what visitors get: <https://erikbrendel.github.io/highline-finder/>. **Test this one**, unless
+- Deployed, and what visitors get: <https://highline-finder.org/>. **Test this one**, unless
   the change under test is not deployed yet.
 - `npm run dev` → <http://localhost:5173/highline-finder/>. Developer mode is on there by default; set
   `localStorage['highline-finder.dev'] = '0'` to see what a visitor sees.

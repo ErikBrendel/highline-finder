@@ -61,7 +61,7 @@ whole mechanism, and a map cannot replace it.
   into browsing is working against the sender.
 
 ### S4 — The festival everybody talks about
-- **Arrives:** the bare link, tapped in the chat. `https://erikbrendel.github.io/highline-finder/`
+- **Arrives:** the bare link, tapped in the chat. `https://highline-finder.org/`
 - **Device:** phone
 - **Wants:** "They all talk about Meisterstein. What does it look like there, and how big are those lines?"
 - **Done when:** they have seen the place with its lines and can name the longest or the highest.
@@ -71,7 +71,7 @@ whole mechanism, and a map cannot replace it.
 ### S5 — Posted in the Facebook group
 - **Arrives:** a post in a big slackline group: "someone built a map of every possible highline in Germany", with
   the bare link and forty comments. Tapped inside the Facebook app, which opens it in the app's own browser.
-  `https://erikbrendel.github.io/highline-finder/`
+  `https://highline-finder.org/`
 - **Device:** phone, in Facebook's in-app browser.
 - **Wants:** to see if there is anything near home (Kassel), and to answer in the comments with one line: "look,
   this one is twenty minutes from me".
@@ -84,7 +84,7 @@ whole mechanism, and a map cannot replace it.
 
 ### S6 — Saved it, where is it?
 - **Arrives:** two days later, in the phone's normal browser, typing the address from memory or from the chat.
-  `https://erikbrendel.github.io/highline-finder/`
+  `https://highline-finder.org/`
 - **Device:** phone. Seed: in Facebook's in-app browser, keep one line near Kassel with a name. Then close that
   browser and open a fresh one, because the two do not share what a page has stored.
 - **Wants:** the line they saved.
