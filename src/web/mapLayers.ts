@@ -67,6 +67,15 @@ export const spotClickable = (m: maplibregl.Map, f: maplibregl.MapGeoJSONFeature
 
 /** Every source and layer over the basemaps, lowest first. The sources start empty. */
 export function addLayers(m: maplibregl.Map) {
+  // See `npm run uncovered`. Without the file the map is only less clear, so nothing waits for it.
+  m.addSource('uncovered', { type: 'geojson', data: new URL(`${import.meta.env.BASE_URL}uncovered.json`, location.href).href })
+  m.addLayer({
+    id: 'uncovered',
+    type: 'fill',
+    source: 'uncovered',
+    paint: { 'fill-color': '#0f172a', 'fill-opacity': 0.5 },
+  })
+
   m.addSource('heat', { type: 'geojson', data: emptyCollection })
   m.addLayer({
     id: 'heat',

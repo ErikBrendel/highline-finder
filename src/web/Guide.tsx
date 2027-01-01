@@ -92,7 +92,8 @@ const About = ({ onImport }: { onImport: (e: MouseEvent<HTMLButtonElement>) => v
               Terrain is the state surveys&rsquo; 1 m laser scan. It can be years old, and quarries change.
               Trees and roofs are measured too, except in Schleswig-Holstein. There, and in the
               filters everywhere, trees are estimated from satellite images and can be metres off.
-              Roads, water and most buildings come from OpenStreetMap.
+              Roads, water and most buildings come from OpenStreetMap. Where the map is dark, outside
+              Germany, there is no data.
             </p>
             <p>
               Potential lines in nature reserves, national parks and natural monuments are hidden, unless the
@@ -109,8 +110,9 @@ const About = ({ onImport }: { onImport: (e: MouseEvent<HTMLButtonElement>) => v
             <p>
               Das Gelände stammt aus den 1-m-Laserscans der Landesvermessungsämter. Sie können Jahre alt
               sein, und Steinbrüche verändern sich. Auch Bäume und Dächer sind gemessen, außer in
-              Schleswig-Holstein. Dort und überall in den Filtern sind die Bäume aus Satellitenbildern geschätzt und können um Meter danebenliegen. Straßen, Wasser und die meisten Gebäude kommen
-              aus OpenStreetMap.
+              Schleswig-Holstein. Dort und überall in den Filtern sind die Bäume aus Satellitenbildern
+              geschätzt und können um Meter danebenliegen. Straßen, Wasser und die meisten Gebäude kommen
+              aus OpenStreetMap. Wo die Karte dunkel ist, außerhalb Deutschlands, gibt es keine Daten.
             </p>
             <p>
               Potenzielle Lines in Naturschutzgebieten, Nationalparks und Naturdenkmalen sind ausgeblendet,
