@@ -54,15 +54,12 @@ const bbWms = (path: string, layer: string) =>
   anyWms(`https://isk.geobasis-bb.de/mapproxy/${path}/service/wms`, layer)
 
 /**
- * Every state orthophoto a browser can reach, at twenty centimetres or better.
+ * Every state's orthophoto, at twenty centimetres or better.
  *
- * Thirteen of sixteen. Hamburg and Hessen publish theirs but not anywhere a browser was able to
- * find; Mecklenburg-Vorpommern's is reachable and unusable -- it burns "© GeoBasis-DE/M-V" into
- * the corner of every image it renders, which on 256 px tiles is the credit repeated across the
- * whole map rather than once under it. Those three show Sentinel-2, as every state used to.
+ * Mecklenburg-Vorpommern's comes from its archive, a layer per year of which each holds a part of the
+ * state: the main service burns its credit into the corner of every tile.
  *
- * Order is not significant: no two of these overlap, and none is a fallback for another. A state
- * without one falls all the way to the ten-metre imagery rather than borrowing a neighbour's.
+ * Order is not significant: no two of these overlap, and none is a fallback for another.
  */
 export const ORTHO_SURVEYS: SurveyLayer[] = [
   { states: ['Brandenburg', 'Berlin'], url: bbWms('dop20c', 'bebb_dop20c'), attr: LGB_ATTR },
@@ -127,6 +124,21 @@ export const ORTHO_SURVEYS: SurveyLayer[] = [
     states: ['Bremen'],
     url: anyWms('https://geodienste.bremen.de/wms_dop_lb', 'dop10_2025_HB'),
     attr: '&copy; Landesamt GeoInformation Bremen (CC BY 4.0)',
+  },
+  {
+    states: ['Hamburg'],
+    url: anyWms('https://geodienste.hamburg.de/wms_dop_zeitreihe_unbelaubt', 'dop_zeitreihe_unbelaubt'),
+    attr: 'Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung (dl-de/by-2.0)',
+  },
+  {
+    states: ['Hessen'],
+    url: anyWms('https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows', 'he_dop_rgb'),
+    attr: 'Geobasisdaten &copy; Hessische Verwaltung für Bodenmanagement und Geoinformation',
+  },
+  {
+    states: ['Mecklenburg-Vorpommern'],
+    url: anyWms('https://www.geodaten-mv.de/dienste/doparchiv_wms/service', 'rgb2023,rgb2024,rgb2025'),
+    attr: '&copy; GeoBasis-DE/M-V (CC BY 4.0)',
   },
 ]
 
@@ -226,7 +238,7 @@ export const creditsFor = (layers: { attr: string }[]): string =>
 /**
  * The same thing short enough for the corner of the 3D view.
  *
- * The full list is thirteen surveys long and would be most of the picture. It is one Escape away on
+ * The full list is fifteen surveys long and would be most of the picture. It is one Escape away on
  * the map, where the licences' naming requirement is already met in full; this says whose pixels
  * these are and where the rest of the sentence is.
  */

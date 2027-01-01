@@ -26,7 +26,7 @@ search always estimates trees, so where the planner has them measured its canopy
 Terrain can be years old. Where the surface model lies more than 3 m below it, earth was moved between the
 two surveys, and the panel says so. A pit that was filled up looks like trees and is not noticed.
 
-A roof is as high as the surface model says. Only Schleswig-Holstein and Thuringia have none a browser can
+A roof is as high as the surface model says. Only Schleswig-Holstein has none a browser can
 read: there a roof is as high as OpenStreetMap says, which knows it for about one building in ten. The rest
 are taken as 10 m, and the panel says so when a line crosses one.
 

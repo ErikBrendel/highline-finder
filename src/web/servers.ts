@@ -35,6 +35,7 @@ const SERVERS: [RegExp, () => string][] = [
   [/\/hh\//, survey('Hamburg', 'Hamburg')],
   [/\/sl\//, survey('Saarland', 'Saarland')],
   [/\/hb\//, survey('Bremen', 'Bremen')],
+  [/\/th\//, survey('Thuringia', 'Thüringen')],
   [/\/chm\//, () => t('Canopy map by Meta and WRI', 'Baumkarte von Meta und WRI')],
   [/geobasis-bb\.de/, survey('Brandenburg', 'Brandenburg')],
   [/nrw\.de/, survey('North Rhine-Westphalia', 'Nordrhein-Westfalen')],

@@ -23,10 +23,10 @@ describe('integration', () => {
     }
   })
 
-  /** The guide names these two. */
+  /** The guide names it. */
   it('reads canopy off the source that actually answers there', () => {
     const estimated = integration().filter((f) => f.canopy === 'estimated')
-    expect(estimated.map((f) => f.name).sort()).toEqual(['Schleswig-Holstein', 'Thüringen'])
+    expect(estimated.map((f) => f.name).sort()).toEqual(['Schleswig-Holstein'])
   })
 
   /** Berlin is a hole in Brandenburg's outline, and the same survey holds both. */

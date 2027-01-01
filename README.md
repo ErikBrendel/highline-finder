@@ -6,8 +6,8 @@ against the public survey of the ground it crosses: <https://highline-finder.org
 - Search for a place or paste coordinates, then set two anchors. You get length, height above ground,
   clearance along the whole sagging line, no-fall zones, roads underneath, and a 3D view.
 - The link is the line: whoever opens it sees the same view and can move the anchors.
-- Terrain is 1 m survey data in every state. Trees and roofs are measured too, except in Thuringia
-  and Schleswig-Holstein, where they are estimated.
+- Terrain is 1 m survey data in every state. Trees and roofs are measured too, except in
+  Schleswig-Holstein, where they are estimated.
 - About 890,000 lines all over Germany, found by a program and checked by nobody. Zoomed out they are
   drawn as heat, zoomed in one by one, with filters for length, exposure, trees and fall depth.
 - **Developer mode**, at the bottom of the guide, adds 3,317 urban lines (an end on a roof) near Berlin.

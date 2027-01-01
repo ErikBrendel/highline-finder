@@ -12,18 +12,6 @@ this file's history up to commit `7a71849`.
 ## Planner
 
 - **A page for a building's owner:** map, profile, figures and the note about old data, printable.
-- **Aerial photos for Hamburg, Hesse and Mecklenburg-Vorpommern.** Found and tested, a browser can read all three as WMS:
-  - Hamburg: `https://geodienste.hamburg.de/wms_dop_zeitreihe_unbelaubt`, layer `dop_zeitreihe_unbelaubt`, taken without
-    leaves. "Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung (LGV)", dl-de/by-2.0.
-  - Hesse: `https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows`, layer `he_dop_rgb`.
-    "Geobasisdaten © Hessische Verwaltung für Bodenmanagement und Geoinformation".
-  - Mecklenburg-Vorpommern: `https://www.geodaten-mv.de/dienste/doparchiv_wms/service`, layers
-    `rgb2023,rgb2024,rgb2025`, without the credit that the state's main service prints into every tile.
-    "© GeoBasis-DE/M-V", CC BY 4.0.
-- **Measured trees in Thuringia.** The state has a new server, a few weeks old in January 2027, with 1 m files of 8 MB per
-  square kilometre, partly readable, through the proxy:
-  `https://opengeodata.thueringen.de/hoehendaten/DOM/dom_2020-2025/dom1_32_{E}_{N}_1_th_2020-2025.zip`.
-  EPSG:25832, empty cells -9999, "© GDI-Th", CC BY 4.0. The old server answers 200 with an error page.
 - **Measured trees in Schleswig-Holstein**, the hard one: 105 MB and 20 s per square kilometre. It needs a 1 m copy of our own,
   about 25 GB after fetching 1.8 TB, so ask the survey first. easygeodata.de has it prepared, but also wants to be asked.
 - **Leash fall and backup fall together on the profile.** The rig calculator computes both, but the chart
@@ -149,8 +137,6 @@ already searches abroad. Sources, addresses and measurements per country: [other
 
 ## Hosting
 
-- **Storage.** 6.5 of the 10 free GB are used. 2.9 GB are results of search versions 1 to 4, which can be deleted: every square
-  has a result of version 5.
 - **The proxy's daily limit.** Cloudflare's free plan allows 100,000 requests a day, for all visitors together; past
   that, potential lines, roads and water stop loading until the next day. The pipeline no longer uses the proxy.
   If visitors alone come close: longer browser caching first, then the paid plan.

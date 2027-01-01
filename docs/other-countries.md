@@ -123,13 +123,10 @@ the terrain on bare rock would be the sign.
 It runs without a change: one 8 km square took 112 s at Lauterbrunnen, 87 s at the Rax and 57 s in the Ardèche. Roads and
 buildings were missing there, because they come from the German extract.
 
-**Storage is the limit, not computing.** Cloudflare's free plan holds 10 GB, of which 6.5 GB are used.
+**Storage is the limit, not computing.** Cloudflare's free plan holds 10 GB, of which 3.6 GB are used.
 
 | | Squares | Computing | Results stored as today |
 |---|---|---|---|
 | Switzerland | 720 | 20 h | 3 GB |
 | Austria | 1,450 | 40 h | 7 to 10 GB |
 | France | 9,000 | 140 h | 15 GB or more |
-
-About 2.9 GB of the 6.5 are results of earlier search versions, which no square needs any more. Beyond that, only the lines
-good enough to be shown could be stored.

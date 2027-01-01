@@ -45,6 +45,10 @@ export const PROXIED = {
     origin: 'https://gdi2.geo.bremen.de',
     path: /^\/inspire\/download\/DOM\/data\/Gitternetz_DOM1_(?:2017_HB|2015_BHV)_ASCII_XYZ\.zip$/,
   },
+  th: {
+    origin: 'https://opengeodata.thueringen.de',
+    path: /^\/hoehendaten\/DOM\/dom_2020-2025\/dom1_32_\d{3}_\d{4}_1_th_2020-2025\.zip$/,
+  },
   chm: {
     origin: 'https://dataforgood-fb-data.s3.amazonaws.com',
     path: /^\/forests\/v2\/global\/dinov3_global_chm_v2_ml3\/chm\/[0-3]{10}\.tif$/,

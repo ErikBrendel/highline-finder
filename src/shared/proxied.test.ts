@@ -27,6 +27,9 @@ describe('upstream', () => {
     expect(upstream('/by/a/dom20/DOM/32650_5480_20_DOM.tif')).toBe(
       'https://download1.bayernwolke.de/a/dom20/DOM/32650_5480_20_DOM.tif',
     )
+    expect(upstream('/th/hoehendaten/DOM/dom_2020-2025/dom1_32_640_5630_1_th_2020-2025.zip')).toBe(
+      'https://opengeodata.thueringen.de/hoehendaten/DOM/dom_2020-2025/dom1_32_640_5630_1_th_2020-2025.zip',
+    )
     expect(upstream('/chm/forests/v2/../../secret')).toBeNull()
     expect(upstream('/constructor/x')).toBeNull()
   })

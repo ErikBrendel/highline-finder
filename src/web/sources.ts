@@ -13,7 +13,7 @@ import { fetchIfThere, partLayer, remoteImage, tileLayer, wcsLayer, type Layer }
 /**
  * Where the trees and roofs under a line come from. The ground is Mapterhorn's everywhere (ground.ts).
  *
- * Every state but two publishes a surface model a browser can be brought to read, but there is no one
+ * Every state but one publishes a surface model a browser can be brought to read, but there is no one
  * service that serves all of them: they differ in protocol, in projection, in whether they wrap the
  * answer in a MIME envelope, and in whether they send CORS headers at all. So this is a list, tried in
  * order. Where none answers, the canopy map's estimate stands in, and the app says so.
@@ -269,6 +269,23 @@ export const badenWuerttemberg = survey({
   }),
 })
 
+/** Thuringia: square kilometres, each a ZIP with the same heights as GeoTIFF and as text. */
+export const thueringen = survey({
+  id: 'th',
+  attribution: 'GDI-Th, CC BY 4.0',
+  states: ['Thüringen'],
+  surface: tileLayer({
+    name: 'th-dom1',
+    zone: 32,
+    side: 1000,
+    read: (e, n, into) =>
+      unzipInto(
+        proxied('th', `/hoehendaten/DOM/dom_2020-2025/dom1_32_${e / 1000}_${n / 1000}_1_th_2020-2025.zip`),
+        into,
+      ),
+  }),
+})
+
 /** Bavaria: 0.2 m tiles of 48 MB per square kilometre, which is why they are read in parts. */
 export const bayern = survey({
   id: 'by',
@@ -400,6 +417,7 @@ export const SOURCES: Source[] = [
   rheinlandPfalz,
   hessen,
   badenWuerttemberg,
+  thueringen,
   bayern,
 ]
 
