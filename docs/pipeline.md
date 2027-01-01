@@ -68,8 +68,9 @@ planned by hand; the ones developer mode shows (`src/web/public/urban.json`) are
 earlier search over parts of Brandenburg that no longer exists. Trees are an estimate, so the canopy figures can be metres off. Elevation profiles are not in
 the files; the browser measures a line again when it is opened.
 
-The app loads one overview of every line, reduced to its rough place and what the filters read
-([`overview.ts`](../src/shared/overview.ts)), and from zoom 11 on the lines themselves, in 8 km squares
+The app first loads a few lines of each square, standing for the others, in one file for the whole country, then an
+overview of every line for the ground in view, in files of 64 km, both reduced to the rough place and what the filters
+read ([`overview.ts`](../src/shared/overview.ts)). From zoom 11 on it loads the lines themselves, in 8 km squares
 around the view. Zoomed out it draws them as **heat**, summed up on a grid by score
 ([`heat.ts`](../src/web/heat.ts)): that answers which valley is worth a trip, not which line to walk.
 
@@ -91,5 +92,6 @@ deployment. Format: [`osmBlocks.ts`](../src/shared/osmBlocks.ts).
 
 ## Caching
 
-Everything fetched is kept: by the pipeline in `data/cache/`, by the browser in IndexedDB. So a failed run
+Everything fetched is kept: by the pipeline in `data/cache/`, by the browser in IndexedDB, except the potential lines
+themselves, which are left to its ordinary cache. So a failed run
 resumes where it stopped. A 404 is an answer too and is cached as an empty file.

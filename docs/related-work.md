@@ -2,8 +2,8 @@
 
 Surveyed November 2026, from the community's own forums and pages rather than from search-engine
 summaries; every URL here was opened. Find-a-Line and HiLo Profiler were added in December 2026, from
-their repositories. This is the *community* neighbourhood — spot databases and the
-habits that stand in for them. The technical neighbours are at the end.
+their repositories. Slackmap, Find-a-Line and the groups were checked again in
+January 2027. This is the *community* neighbourhood — spot databases and the habits that stand in for them. The technical neighbours are at the end.
 
 ## Find-a-Line: the direct competitor, and it covers Germany
 
@@ -23,8 +23,13 @@ from its documentation; its results have not been compared with this project's y
 | Backup fall | Says plainly that it is not checked | Calculated by the rig calculator |
 | Getting in | GitHub or Google sign-in, possibly approval by hand; or a local install | A link, no account |
 
-Worth learning from: it searches any place on request, and its getting-started page walks a highliner
-through a first search with pictures.
+Since December 2026 its public server limits a search to 200 km² and lines to 3000 m. Its terrain list also
+has Austria, Switzerland, Czechia, Poland, France, Slovakia and Slovenia; a precomputed map exists for
+Slovakia only.
+
+Worth learning from: it searches any place on request, its getting-started page walks a highliner
+through a first search with pictures, it marks anchors one can walk to, lists all lines from one anchor, and has
+a "report this line" (<https://github.com/reastdignity/Find-a-Line-WebUI/blob/main/docs/using-the-app.md>).
 
 ## HighlineScout, and why it skipped Germany
 
@@ -59,14 +64,33 @@ ideas worth taking are in [roadmap.md](roadmap.md).
 
 | Tool | What it is | What it lacks |
 |---|---|---|
-| **Slackmap (ISA)** <https://www.slacklineinternational.org/slackmap/> | The community's canonical world map of spots, with restriction levels, run by the ISA Nature and Access Commission | Only what someone entered. The page is itself a volunteer appeal — it asks for people to maintain the webapp and implement features. Measures nothing. |
+| **Slackmap (ISA)** <https://www.slacklineinternational.org/slackmap/> | The community's canonical world map of spots, with restriction levels, run by the ISA Nature and Access Commission | Only what someone entered, with anchors "sometimes 200 m off". Since late 2026 it has a 3D mode with a terrain profile and measured numbers; finding possible lines is ruled out there as "Not needed" (<https://raw.githubusercontent.com/International-Slackline-Association/isa/main/slackmap/docs/3d-mode.md>). So the search complements it, and the planners begin to overlap. |
 | **SlackMap (iOS)** <https://apps.apple.com/it/app/slackmap/id6751760457> | Separate iPhone app: community spots, two picked anchor points, ratings, following | New, essentially unreviewed; its relationship to the ISA map is unclear |
 | **Slackspot (Gibbon)** <https://slackspot.gibbon-slacklines.com/> | Manufacturer-run spot directory | Account required past browsing; no sign of current activity |
 | **Deutscher Slacklineverband** <https://deutscherslacklineverband.org/> | The German national body | Its `Basics > Highlines` page reads, in full: *"Hier gibt es bald alle Infos zum Thema Highlines!"* Its one working highline tool is a Luftamt registration form, Bavaria only. No spot data of any kind. |
-| **Facebook groups** (`slackchat` and the city groups) | The actual mechanism — people post when and where a line is going up | Nothing searchable, nothing persistent, an account and an introduction required |
 | **Google Earth / Street View** | What people genuinely scout with today | No ground elevation under the span, no canopy or building height, no length without measuring by hand |
 
-The adjacent sports show where crowd-sourcing ends up. Mountain Project (<https://mountainproject.com/about>)
+## Groups: what people really use, and where a link gets posted
+
+Asking people is how spots are found, and it happens in groups. The DSV says that nearly every larger city has an
+active community, organised *"meist über Messengergruppen oder auch Facebook"*
+(<https://deutscherslacklineverband.org/basics/rodeolines/>). The worldwide Facebook group SlackChat has more
+than 7,000 members (<https://www.balancecommunity.com/pages/community>, undated). Of the clubs on the DSV's list,
+some link a Facebook page or group, others Instagram only
+(<https://deutscherslacklineverband.org/vereine/>, January 2027). How active the groups still are cannot be seen
+without an account.
+
+- **Not a rival.** A group answers what no map knows: whether it is allowed, who has been there, who comes along. It
+  is bad at overview, at searching, and at numbers. The best this project can do is to give the conversation a link
+  to one measured line.
+- **The likeliest way in.** A post with the bare link brings strangers, on phones, into the browser built into the
+  Facebook app. So the preview card matters, and lines kept there are not found again in the phone's own browser.
+- **Some of it is closed on purpose.** The club in Halle gives what one needs to know about highlining at Löbejün only
+  in a closed group (<https://slackliner-halle.jimdoweb.com/mehr-2/spots/>).
+
+## Where crowd-sourcing ends up
+
+The adjacent sports show it. Mountain Project (<https://mountainproject.com/about>)
 has corrections stuck behind unreachable volunteer admins. A paragliding site closed years earlier
 kept reappearing downstream in Windy after being deleted upstream, and pilots were still trying to
 find ground that was off-limits

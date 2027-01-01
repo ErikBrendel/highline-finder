@@ -141,3 +141,20 @@ run should be read against that: a fix that adds a control is probably the wrong
 
 ### Status quo wins
 - **What to tie to.** The tool can say there are trees near an anchor; whether one holds is seen on site.
+
+## 2027-01-01 — phase 4, second test run ([report](runs/2027-01-01/report.md))
+
+### Earlier ideas
+- **Confirmed and built:** the shared link arrives as the line. Nobody met a wall of text first.
+- **Confirmed, still open:** something to put in front of an owner; the filter's trees against the panel's.
+- **Not reached:** a sceptic's own line with a surveyed length; secret spots.
+
+### Tool helps
+- **A private way to have a place taken out.** — access-officer
+- **Protection as a fact on the line, with whom to ask.** — access-officer, visiting-highliner
+- **Distance to the nearest road or path.** — visiting-highliner
+- **Move the map so that the tapped line stays visible above its panel.** No new control. — four personas
+- **Say that a kept line lives in this browser only.** — newcomer
+
+### Status quo wins
+- **Permission and closures of the day.** The tool can point to the source; the answer comes from people.

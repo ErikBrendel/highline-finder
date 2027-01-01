@@ -68,14 +68,14 @@ place where a tool can beat the status quo outright.
   rigger who has clamped T-bars into window frames knows that is the whole question.
 - **Without the tool:** Street View, and a look from the pavement.
 
-### S4 — The hole where Berlin should be
-- **Arrives:** panning to Berlin, the obvious place to look for a city line.
+### S4 — What has been done in Berlin
+- **Arrives:** the bare tool, panning to Berlin, where the big city lines were.
+  `https://erikbrendel.github.io/highline-finder/`
 - **Device:** desktop
-- **Wants:** "The biggest city in the region. Show me its roofs."
-- **Done when:** they understand that there are no buildings in Berlin's data and that this is a gap
-  in the source, not an absence of lines.
-- **Gives up when:** the map is simply empty and they read that as "no city lines exist".
-- **Without the tool:** everyone in Berlin already does this by eye.
+- **Wants:** "Show me city lines that were really rigged, and how they were anchored."
+- **Done when:** they have opened one real city line and can say between what it hung and how high.
+- **Gives up when:** real lines cannot be told from computed ones, or nothing says where the anchors were.
+- **Without the tool:** videos and asking the people who were there.
 
 ### S5 — Something to put in front of an owner
 - **Arrives:** at the end of the sitting, with a line open.

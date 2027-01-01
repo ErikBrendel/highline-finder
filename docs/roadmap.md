@@ -4,8 +4,36 @@ Only what is still open. What exists is described in [measurement.md](measuremen
 [pipeline.md](pipeline.md). The measurements behind finished work, and options that were rejected, are in
 this file's history up to commit `7a71849`.
 
+## Before sharing with the whole DSV
+
+From the code check and the synthetic user test of 01.01.2027 ([report](synthetic-users/runs/2027-01-01/report.md)), in this order.
+
+- **Never lose a kept line silently.** When the browser refuses to store, the line is listed as kept and is gone after a reload.
+  Say so, and say in the save form that lines stay in this browser only.
+- **A private contact and a way to remove a place**, with a list of places the search leaves out. Today there is only a public
+  issue tracker.
+- **Protected areas as a fact on the line** (see Context), with a link to the DAV's rock closures
+  (<https://www.dav-felsinfo.de>). Potential lines stand on the Battert rocks today, without a word about it.
+- **A domain of its own**, because kept lines do not move along (see Link previews).
+- **The opened line in view on phones.** The panel covers it, also when it comes from a link. A line link without a map section
+  closes onto the whole of Germany.
+- **Errors a person can read**, with a retry: proxy down, no WebGL, a survey that does not answer.
+- **Paid proxy plan.** One line in Bavaria takes 74 to 138 requests, so about 700 to 1,400 opened lines use up the free day.
+- **Flag a line that runs in the ground.** "No-fall zones 108 m" of 112 m carries no mark, and "optimise" can end there.
+- **Explain the colours and the minimum score** where they are shown.
+
+## Simplify
+
+- Take out what nothing uses: `rescoreAtSag`, `rescoreForDisplay`, `IMAGERY_ATTR`, `statesCovered`, `tileId`, `findLines`, and
+  `src/tools/slackmap.ts` unless the ISA gives permission.
+- Split `App.tsx` (1,569 lines): the rig editor and the optimiser. Move the layer definitions out of `MapView.tsx`.
+- The guide as a native `<dialog>`, larger touch targets (some are about 15 px), better contrast.
+- **Speed.** Opening a line on a phone over 4G took 7.4 s and 12 MB, with the page blocked for up to 2.4 s. The 3D view also draws
+  every frame while nothing moves, which costs battery.
+
 ## Planner
 
+- **A page for a building's owner:** map, profile, figures and the note about old data, printable.
 - **Measured trees in Thuringia and Schleswig-Holstein**, the last two states where they are estimated.
   Thuringia's download server was down when the others were added. Schleswig-Holstein publishes only files
   far too large to read for one line; easygeodata.de has both states prepared, but asks for permission first.
@@ -27,7 +55,7 @@ this file's history up to commit `7a71849`.
 
 Real lines, stored in the repo and shown to everybody, because they show best what the tool can do.
 
-Meisterstein, Okertal, Wendelstein, Hohnstein, Geierlay and Löbejün are in.
+The places that are in: [`publicSpots.json`](../src/web/publicSpots.json).
 
 - **More sets:** other public highline festivals and events in Germany, such as length records. The source
   material stays out of the repo.
@@ -37,19 +65,22 @@ Meisterstein, Okertal, Wendelstein, Hohnstein, Geierlay and Löbejün are in.
 - **Nature protection.** <https://geodienste.bfn.de/ogc/wfs/schutzgebiet> has all protected areas for the
   whole country, browser-readable, GML only. Fetch once in a tool, simplify, ship as a static file, the
   way `boundaries.ts` does it. Land ownership and former military land have no national source.
-- **Approach.** Distance and walking time from the nearest road or path.
+- **Approach.** Distance and walking time from the nearest road or path, on the line and as a filter. The feature the visiting
+  highliner missed most.
+- **Aviation rules** as figures on the line: LuftVG §16a starts at 75 m length and 20 m height. Wording to be checked by the DSV.
 - **Seasonality.** The surface model is one point in time, so leaf-on or leaf-off changes the answer.
 - **Wind and sun exposure** from the terrain.
 
 ## Slackmap
 
-slackmap.com is the ISA's world map, with 897 lines in Germany. Its data
-(`data.slackmap.com/geojson/lines/all.geojson`) was open to anyone until it began answering 403 in December
-2026, which also stops `npm run slackmap`, and **no licence is stated for it**. Ask the ISA before building
-any of this:
+slackmap.com is the ISA's world map, with 897 lines in Germany. Since 30.11.2026 its terms
+(<https://raw.githubusercontent.com/International-Slackline-Association/isa/main/slackmap/web/src/app/pages/Terms/index.tsx>)
+forbid scripts and reuse in another map without written permission, and its data answers 403. So `npm run slackmap`
+must not run again without it. Linking is free. The ISA offers access to projects that serve the community:
+ask slackmap@slacklineinternational.org before building any of this:
 
 - **Show the known lines on our map.** The cheapest of the three.
-- **Offer our profile view for their lines.** They have no elevation data, and a link is enough.
+- **Offer our profile view for their lines.** A link is enough. Worth less since Slackmap has a 3D mode of its own.
 - **Give measured lengths and heights back** for the 48 German highlines that have figures, through an ISA
   account.
 
@@ -87,6 +118,7 @@ any of this:
 
 - **Reuse the nearby roads** across a refinement's steps, instead of looking them up at each one.
 - **Share anchors between neighbouring squares.** About 23 % are scanned twice.
+- **Trees in the search against trees in the planner.** With the filter at 4 and 7 %, lines opened with up to 87 %.
 - **Check the potential lines**: the best ones against real surface models, and against highlines known to exist. On rock the score hardly tells good from
   very good.
 - **Newer terrain in open pits.** Mapterhorn can hold an older survey than the state's own service: at one sand pit in
@@ -98,6 +130,40 @@ any of this:
   December 2026; once it is fixed there, the patch can go.
 - **Search in the browser**, for any area. The algorithms are platform-independent. Missing: running them
   off the main thread, and deciding how much to fetch.
+
+## Link previews
+
+Messengers and Facebook show a card for a link, and a shared link is how most people arrive. Today every link gets
+the same English card. Those programs run no JavaScript, and GitHub Pages serves one HTML for all links.
+
+- **Now, without a server:** remove `og:url`. It names the bare page for every link, and Facebook may take that as the
+  address to open, so the line would be lost. Title and description in German.
+- **A card per link:** a Worker in front of the site fills in the title ("Highline, 494 m") and an image drawn on
+  request: a line with its hillshade from above, its profile, length and height; a spot with all its lines from
+  above. Needs the site on Cloudflare under its own domain, so that a copied address works as well as the share
+  button, and the paid plan, because the free one stops a request after 10 ms of computing.
+- **Move before many people use it.** Kept lines belong to the address they were kept under and do not move along.
+- **Privacy:** the card shows the place to everybody in the chat without a click. The coordinates are in the link
+  anyway, but a secret spot should get the plain card. Images must not be stored or logged.
+
+## Other countries
+
+So that it can be shown to the ISA. Checked in January 2027. The planner comes first, the search stays German until
+somebody asks: Find-a-Line already searches abroad, and alpine squares cost five times as much as the average.
+
+- **Say what is coarse, also at the German border.** Mapterhorn answers at zoom 16 with Czech 5 m terrain that is only
+  enlarged, so a line at Ostrov looks as if it were measured at 1 m. Its coverage tiles name the source
+  (`https://single-archive-tiles.mapterhorn.com/coverage/{z}/{x}/{y}.mvt`); the tile's status does not.
+- **Roads, water and buildings before anything else.** They come from a German extract, and a missing block counts as
+  "nothing there". Without them a line abroad would show no road below it, and no warning.
+- **Switzerland and Austria first:** 1 m terrain or better in Mapterhorn, open surface models a browser can read. Then
+  France. Poland, Slovakia, Slovenia and Norway have 1 m terrain too. Czechia has 5 m in Mapterhorn and Italy mostly
+  10 m, which is too coarse for rock.
+- **What is German in the code:** the gate `inGermany`, the place search, the start view, a handful of texts. Everything
+  is computed in UTM 33, which is fine from France to Poland, and wrong by metres in the USA.
+- **If the search follows:** about 40 job-hours for Austria, 20 for Switzerland, 140 for France, all free on a public
+  repo. The one overview file must be split by country before France.
+- **The proxy's daily limit** is shared by all visitors, so the paid plan comes before the announcement.
 
 ## Hosting
 

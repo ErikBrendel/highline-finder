@@ -78,3 +78,12 @@ impression and search-help." Expect nothing of the tool past that first impressi
 - **Gives up when:** they cannot get a usable location out in two or three actions; they screenshot
   it and move on.
 - **Without the tool:** ask for the coordinates in the chat.
+
+### S5 — The one from last week
+- **Arrives:** a return visit: last week they kept a line they liked, now they want it back and change one end.
+  `https://erikbrendel.github.io/highline-finder/`
+- **Device:** phone
+- **Wants:** to find the kept line again, move one anchor a few metres, and send the changed line to a friend.
+- **Done when:** the changed line is kept and a link to it is ready to send.
+- **Gives up when:** the kept line is gone, or it is unclear whether the change was saved.
+- **Without the tool:** scrolling the chat for the old link.
