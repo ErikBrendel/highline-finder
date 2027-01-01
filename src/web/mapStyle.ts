@@ -194,3 +194,6 @@ export const LINES_FROM = 11
 export const ALL_HEAT_FROM = 8
 export const HEAT_UNTIL = 14
 
+/** The zoom from which protected areas are drawn: further out they are specks, and all of the country's to load. */
+export const PROTECTED_FROM = 8
+

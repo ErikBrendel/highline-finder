@@ -92,8 +92,14 @@ const About = ({ onImport }: { onImport: () => void }) => (
               the filters everywhere, trees are estimated from satellite images and can be metres off.
               Roads, water and most buildings come from OpenStreetMap.
             </p>
+            <p>
+              Potential lines in nature reserves, national parks and natural monuments are hidden, unless the
+              filters say otherwise. Landscape and bird protection areas are not marked, and nor are seasonal
+              closures: for rocks, look at{' '}
+              <a href="https://www.dav-felsinfo.de" target="_blank" rel="noreferrer">dav-felsinfo.de</a>.
+            </p>
             <div className="warn">
-              <b>Not in the data:</b> who owns the ground, whether it is protected, whether a tree or rock
+              <b>Not in the data:</b> who owns the ground, what is allowed there, whether a tree or rock
               holds. Access, permission and the judgement to rig stay with you.
             </div>
           </>,
@@ -105,8 +111,14 @@ const About = ({ onImport }: { onImport: () => void }) => (
               geschätzt und können um Meter danebenliegen. Straßen, Wasser und die meisten Gebäude kommen
               aus OpenStreetMap.
             </p>
+            <p>
+              Potenzielle Lines in Naturschutzgebieten, Nationalparks und Naturdenkmalen sind ausgeblendet,
+              außer die Filter sagen es anders. Landschafts- und Vogelschutzgebiete sind nicht markiert, und
+              zeitweise Sperrungen auch nicht: Für Felsen hilft{' '}
+              <a href="https://www.dav-felsinfo.de" target="_blank" rel="noreferrer">dav-felsinfo.de</a>.
+            </p>
             <div className="warn">
-              <b>Nicht in den Daten:</b> wem der Boden gehört, ob er geschützt ist, ob ein Baum oder Fels
+              <b>Nicht in den Daten:</b> wem der Boden gehört, was dort erlaubt ist, ob ein Baum oder Fels
               hält. Zugang, Erlaubnis und die Entscheidung zu riggen liegen bei dir.
             </div>
           </>,

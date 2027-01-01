@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       states:
-        description: States to search, by name, separated by commas
+        description: States to search, by name, separated by commas; none only publishes again
         default: Brandenburg
       zoom:
         description: Terrain tiles to search on, 16 (0.75 m) or 14 (3 m)
@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   search:
+    if: ${{ inputs.states != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:

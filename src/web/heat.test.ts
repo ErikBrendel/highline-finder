@@ -6,12 +6,17 @@ import { FILTER_DEFAULTS } from './urlState.js'
 
 const line = (over: Partial<OverviewLine> = {}): OverviewLine => ({
   e: 416_100, n: 5_832_100, score: 70, length: 200, exposure: 20,
-  canopyBlockedFraction: 0.1, offLevelRatio: 0.01, maxSagRatio: 0.06, lines: 1, ...over,
+  canopyBlockedFraction: 0.1, offLevelRatio: 0.01, maxSagRatio: 0.06, protected: false, lines: 1, ...over,
 })
 
 describe('passes', () => {
   it('keeps every line while nothing is filtered', () => {
     expect(passes(line(), FILTER_DEFAULTS)).toBe(true)
+  })
+
+  it('hides a line in a protected area until asked for', () => {
+    expect(passes(line({ protected: true }), FILTER_DEFAULTS)).toBe(false)
+    expect(passes(line({ protected: true }), { ...FILTER_DEFAULTS, protectedToo: 1 })).toBe(true)
   })
 
   it('drops a line for each filter it misses', () => {

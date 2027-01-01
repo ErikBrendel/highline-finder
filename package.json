@@ -19,6 +19,7 @@
     "osm:buildings": "NODE_OPTIONS=--max-old-space-size=16384 tsx src/tools/osmBuildings.ts",
     "osm:upload": "tsx src/tools/osmUpload.ts",
     "boundaries": "tsx src/tools/boundaries.ts",
+    "protected": "tsx src/tools/protectedAreas.ts",
     "slackmap": "tsx src/tools/slackmap.ts",
     "states": "tsx src/tools/states.ts",
     "place": "tsx src/tools/placeLines.ts"

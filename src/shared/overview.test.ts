@@ -5,7 +5,7 @@ const CORNER = { minE: 416_000, minN: 5_832_000 }
 
 const line = (over: Partial<OverviewLine> = {}): OverviewLine => ({
   e: 417_130, n: 5_833_900, score: 63.4, length: 212.3, exposure: 24.6,
-  canopyBlockedFraction: 0.234, offLevelRatio: 0.0123, maxSagRatio: 0.0593, lines: 1, ...over,
+  canopyBlockedFraction: 0.234, offLevelRatio: 0.0123, maxSagRatio: 0.0593, protected: true, lines: 1, ...over,
 })
 
 describe('overview columns', () => {
@@ -34,6 +34,12 @@ describe('the few lines standing for a square', () => {
 
   it('keep the one line only a filter would find', () => {
     expect(few).toContainEqual(longest)
+  })
+
+  it('stand apart for the lines in protected areas', () => {
+    const free = many.map((l) => ({ ...l, protected: false }))
+    const open = fewOf([...many, ...free]).filter((l) => !l.protected)
+    expect(open.reduce((sum, l) => sum + l.lines, 0)).toBeCloseTo(200)
   })
 
   it('leave a lonely line as it is', () => {

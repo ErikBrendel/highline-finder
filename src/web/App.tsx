@@ -7,7 +7,7 @@ import { FullViewButton, Failure } from './buttons.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
 import { CARD_SHARE, MapView, type Focus } from './MapView.js'
-import { FOUND_COLOR, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, basemapNames } from './mapStyle.js'
+import { FOUND_COLOR, LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PROTECTED_FROM, PUBLIC_COLOR, basemapNames } from './mapStyle.js'
 import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
 import { loadLibrary, spotFromHash, type ExportFile, type Spot, type SpotLine } from './spots.js'
@@ -47,6 +47,7 @@ import { RangeSlider, Slider } from './Slider.js'
 import { landAround, mayCross } from './patch3d.js'
 import { useNationwide } from './foundSquares.js'
 import { useUrbanLines } from './urbanLines.js'
+import { useAreasInView } from './useProtectedAreas.js'
 import { DEV_MODE } from './devMode.js'
 import { changed, FILTER_DEFAULTS, movedFilters, parseUrl, toSearch } from './urlState.js'
 import { optimizeFrame, scanMargin, startingSpacing } from './optimize.js'
@@ -147,6 +148,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const [maxCanopy, setMaxCanopy] = useState(filter('maxCanopy'))
   const [maxOffLevel, setMaxOffLevel] = useState(filter('maxOffLevel'))
   const [minSag, setMinSag] = useState(filter('minSag'))
+  const [protectedToo, setProtectedToo] = useState(filter('protectedToo'))
   /**
    * Whether the planned line's panel is open.
    *
@@ -168,6 +170,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   /** Not in the URL: which of one's own lines are out of the way says nothing to anyone else. */
   const [showMine, setShowMine] = useRemembered('highline-finder.show-mine', true)
   const [showPublic, setShowPublic] = useRemembered('highline-finder.show-public', true)
+  const [showProtected, setShowProtected] = useRemembered('highline-finder.show-protected', false)
   const shows = (kind: SavedDrawn['kind']) => kind === 'shared' || (kind === 'public' ? showPublic : showMine)
   // Closed by default: the control column is 288 px, which is most of a phone screen, and someone
   // arriving has a map to look at before they have anything to filter.
@@ -483,9 +486,10 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const nationwide = useNationwide(showFound || foundIn3d, around3d ?? bbox, around3d ? LINES_FROM : zoom)
 
   const filters = useMemo(
-    () => ({ minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag }),
-    [minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag],
+    () => ({ minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag, protectedToo }),
+    [minLength, maxLength, minExposure, maxCanopy, maxOffLevel, minSag, protectedToo],
   )
+  const protectedAreas = useAreasInView(showProtected, bbox, zoom)
   const urban = useUrbanLines(DEV_MODE && (showFound || foundIn3d))
   const natural = !DEV_MODE || showNatural
   const withUrban = DEV_MODE && (showFound || foundIn3d) && showUrban
@@ -1174,6 +1178,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
       ['maxCanopy', (v) => `≤ ${v} % ${t('blocked', 'in Bäumen')}`, setMaxCanopy],
       ['maxOffLevel', (v) => `≤ ${decimal(v)} % ${t('offlevel', 'Offlevel')}`, setMaxOffLevel],
       ['minSag', (v) => `${t('fall depth', 'Falltiefe')} ${decimal(v)} %`, filterSag],
+      ['protectedToo', () => t('protected areas too', 'auch Schutzgebiete'), setProtectedToo],
     ] satisfies [keyof typeof FILTER_DEFAULTS, (v: number) => string, (v: number) => void][]).flatMap(([field, label, set]) => {
     const v = moved[field]
     return v === undefined ? [] : [{ label: label(v), clear: () => set(FILTER_DEFAULTS[field]) }]
@@ -1326,6 +1331,13 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                   )}
                   {showFound && activeFilters.length > 0 && <FilterChips active={activeFilters} />}
                 </Layer>
+                <Layer
+                  name={t('Protected areas', 'Schutzgebiete')}
+                  note={showProtected && zoom < PROTECTED_FROM ? t('zoom in', 'näher zoomen') : ''}
+                  on={showProtected}
+                  onToggle={setShowProtected}
+                  data-protected
+                />
             </div>
           {showFound && showFilters && bounds && (
             <div className="filters">
@@ -1424,6 +1436,16 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                   </>,
                 )}
               </div>
+              <label className="check">
+                <input type="checkbox" checked={protectedToo > 0} onChange={(e) => setProtectedToo(Number(e.target.checked))} />
+                {t('Show lines in protected areas too', 'Auch Lines in Schutzgebieten zeigen')}
+              </label>
+              <div className="note">
+                {t(
+                  'Hidden otherwise: lines with an anchor in a nature reserve, national park or natural monument, or passing over one.',
+                  'Sonst ausgeblendet: Lines mit einem Anker in einem Naturschutzgebiet, Nationalpark oder Naturdenkmal, und solche, die darüber führen.',
+                )}
+              </div>
             </div>
           )}
           {nationwide.error !== null && (
@@ -1470,6 +1492,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
             open={open || !!spots.spot}
             basemapMix={basemapMix}
             heat={heat}
+            protectedAreas={protectedAreas}
             initialBbox={initial.bbox}
             fix={fix}
             locating={locating}

@@ -12,6 +12,7 @@ import {
 } from './mapStyle.js'
 import { PLANNED_ID } from '../shared/plan.js'
 import type { HeatSpot } from './heat.js'
+import type { ProtectedArea } from '../shared/protectedAreas.js'
 import { spanGeometry, type CustomPoints, type LatLon } from './planPoints.js'
 import type { Fix } from './locate.js'
 import { LocateControl } from './locateControl.js'
@@ -270,6 +271,7 @@ interface Props {
   open: boolean
   basemapMix: number
   heat: HeatSpot[]
+  protectedAreas: ProtectedArea[]
   /** south, west, north, east from the URL; without one the map opens on all of Germany. */
   initialBbox: [number, number, number, number] | null
   /** Where the device says it is, or null when nobody is asking. */
@@ -349,6 +351,7 @@ export function MapView({
   open,
   basemapMix,
   heat,
+  protectedAreas,
   initialBbox,
   fix,
   locating,
@@ -581,6 +584,20 @@ export function MapView({
           ;(m.getSource('borders') as maplibregl.GeoJSONSource | undefined)?.setData(geo)
         })
         .catch((e: unknown) => report('loading boundaries.json', e))
+
+      m.addSource('protected', { type: 'geojson', data: emptyCollection })
+      m.addLayer({
+        id: 'protected',
+        type: 'fill',
+        source: 'protected',
+        paint: { 'fill-color': '#15803d', 'fill-opacity': 0.22 },
+      })
+      m.addLayer({
+        id: 'protectedEdge',
+        type: 'line',
+        source: 'protected',
+        paint: { 'line-color': '#15803d', 'line-width': 1.5, 'line-opacity': 0.8 },
+      })
 
       // Under the lines, over everything else: it is context for the selected line, not a feature.
       m.addSource('band', { type: 'geojson', data: emptyCollection })
@@ -821,6 +838,13 @@ export function MapView({
     const src = m.getSource('heat') as maplibregl.GeoJSONSource | undefined
     src?.setData(heatGeoJson(heat))
   }, [heat, ready])
+
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready) return
+    const src = m.getSource('protected') as maplibregl.GeoJSONSource | undefined
+    src?.setData({ type: 'FeatureCollection', features: protectedAreas })
+  }, [protectedAreas, ready])
 
   /**
    * Swelling and settling the found lines, a frame at a time.

@@ -53,7 +53,7 @@ describe('url state', () => {
       showFound: null,
       filters: {},
     })
-    const params = ['found', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall']
+    const params = ['found', 'len', 'maxlen', 'air', 'canopy', 'level', 'fall', 'protected']
     for (const absent of params) {
       expect(search).not.toContain(`${absent}=`)
     }
@@ -67,6 +67,7 @@ describe('url state', () => {
       ['maxCanopy', 30],
       ['maxOffLevel', 1.5],
       ['minSag', 6.5],
+      ['protectedToo', 1],
     ] as const) {
       const back = parseUrl(toSearch({ ...everything, filters: { [field]: value } }))
       expect(back.filters).toEqual({ [field]: value })

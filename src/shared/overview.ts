@@ -10,7 +10,10 @@ import type { Candidate } from './types.js'
 export type Filterable = Pick<
   Candidate,
   'length' | 'exposure' | 'score' | 'canopyBlockedFraction' | 'offLevelRatio' | 'maxSagRatio'
->
+> & {
+  /** Whether it has an anchor in a strictly protected area or passes over one. */
+  protected: boolean
+}
 
 export interface OverviewLine extends Filterable {
   /** Its middle. */
@@ -38,6 +41,7 @@ export const overviewOf = (l: Filterable & Record<'a' | 'b', { e: number; n: num
   canopyBlockedFraction: l.canopyBlockedFraction,
   offLevelRatio: l.offLevelRatio,
   maxSagRatio: l.maxSagRatio,
+  protected: l.protected,
   e: (l.a.e + l.b.e) / 2,
   n: (l.a.n + l.b.n) / 2,
   lines: 1,
@@ -57,12 +61,12 @@ const FEW_SPREAD = 4
 /**
  * A few of a square's lines: of every 4 km the extremes the filters ask for, so that hardly a filter
  * empties a place here that has a line passing it, and some spread evenly over the scores, which
- * stand for the rest.
+ * stand for the rest. Those in protected areas apart, since the map hides them unless asked.
  */
 export function fewOf(lines: OverviewLine[]): OverviewLine[] {
   const cells = new Map<string, OverviewLine[]>()
   for (const line of lines) {
-    const cell = `${Math.floor(line.e / FEW_CELL)}_${Math.floor(line.n / FEW_CELL)}`
+    const cell = `${Math.floor(line.e / FEW_CELL)}_${Math.floor(line.n / FEW_CELL)}_${line.protected}`
     if (cells.has(cell)) cells.get(cell)!.push(line)
     else cells.set(cell, [line])
   }
@@ -97,14 +101,15 @@ export function toColumns(lines: OverviewLine[], { minE, minN }: Corner): Overvi
       Math.round(l.offLevelRatio * 1000),
       Math.round(l.maxSagRatio * 1000),
       Math.round(l.lines),
+      Number(l.protected),
     ])
     .sort((p, q) => p[0]! - q[0]! || p[1]! - q[1]! || q[2]! - p[2]!)
-  return Array.from({ length: 9 }, (_, column) => rows.map((row) => row[column]!))
+  return Array.from({ length: 10 }, (_, column) => rows.map((row) => row[column]!))
 }
 
 export function fromColumns(columns: OverviewColumns, { minE, minN }: Corner): OverviewLine[] {
-  const [x, y, score, length, exposure, blocked, offLevel, maxSag, count] = columns as
-    [number[], number[], number[], number[], number[], number[], number[], number[], number[]]
+  const [x, y, score, length, exposure, blocked, offLevel, maxSag, count, guarded] = columns as
+    [number[], number[], number[], number[], number[], number[], number[], number[], number[], (number[] | undefined)]
   return x.map((_, i) => ({
     e: minE + (x[i]! + 0.5) * OVERVIEW_CELL,
     n: minN + (y[i]! + 0.5) * OVERVIEW_CELL,
@@ -115,5 +120,6 @@ export function fromColumns(columns: OverviewColumns, { minE, minN }: Corner): O
     offLevelRatio: offLevel[i]! / 1000,
     maxSagRatio: maxSag[i]! / 1000,
     lines: count[i]!,
+    protected: guarded?.[i] === 1,
   }))
 }

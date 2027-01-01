@@ -34,6 +34,8 @@ export interface Filters {
   maxOffLevel: number
   /** The fall depth a found line has to clear the terrain at, % of span. */
   minSag: number
+  /** 1 to show lines in protected areas as well. */
+  protectedToo: number
 }
 
 export const FILTER_DEFAULTS: Filters = {
@@ -43,6 +45,7 @@ export const FILTER_DEFAULTS: Filters = {
   maxCanopy: 100,
   maxOffLevel: 100,
   minSag: 0,
+  protectedToo: 0,
 }
 
 /** URL parameter name per filter, kept short enough to read in a shared link. */
@@ -53,6 +56,7 @@ const FILTER_PARAMS: Record<keyof Filters, string> = {
   maxCanopy: 'canopy',
   maxOffLevel: 'level',
   minSag: 'fall',
+  protectedToo: 'protected',
 }
 
 export interface UrlState {

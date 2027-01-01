@@ -9,6 +9,7 @@ How a single line is judged is in [measurement.md](measurement.md).
 npm run nationwide -- 52_729                  # one 8 km square, into data/nationwide/
 gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
 gh workflow run nationwide.yml -f states=Hessen -f then='Bayern;Berlin,Bremen'   # one run after the other
+gh workflow run nationwide.yml -f states=''   # only publish again
 ```
 
 - **The workflow splits the states over 40 jobs.** Each square's raw result goes to R2 as soon as it is done,
@@ -89,6 +90,13 @@ npm run osm:upload -- --prune   # next time: drop all but the newest two version
 The blocks live in the `highline-finder-osm` R2 bucket, served to the site by the proxy as `/osm/`; the pipeline reads the bucket directly. A block missing
 from the index means there is nothing in that square; a listed block that does not load is a broken
 deployment. Format: [`osmBlocks.ts`](../src/shared/osmBlocks.ts).
+
+## Protected areas
+
+`npm run protected` reads nature reserves, national parks, core zones and natural monuments from Overpass and
+writes them to `src/web/public/protected/`. Publishing marks each line that touches one, and the site hides those
+unless asked, so run the publish workflow after changing them. The source is OpenStreetMap because the federal agency's
+service (BfN) refuses scripts.
 
 ## Caching
 

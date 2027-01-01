@@ -11,6 +11,7 @@ const line: FoundLine = {
   canopyBlockedFraction: 0.125,
   offLevelRatio: 0.0312,
   maxSagRatio: 0.0875,
+  protected: true,
 }
 
 describe('a line in a square file', () => {

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { bestOfChunk, mergeBest } from '../pipeline/bestLines.js'
 import { readStored, SEARCH_VERSION, storedChunks } from '../pipeline/chunkResult.js'
 import { chunkBounds, chunkOf, parseChunk } from '../pipeline/chunks.js'
@@ -5,6 +7,7 @@ import { inLanes } from '../pipeline/mapterhorn.js'
 import { put } from '../pipeline/r2.js'
 import { toRow, type LinesIndex } from '../shared/foundLines.js'
 import { allLinesFile, FEW_LINES, fewOf, overviewOf, toColumns, type OverviewLine, type SquareOverviews } from '../shared/overview.js'
+import { areasUnder, protectedFilesAt, type ProtectedArea, type ProtectedAreas } from '../shared/protectedAreas.js'
 import type { Candidate } from '../shared/types.js'
 
 /**
@@ -17,6 +20,25 @@ import type { Candidate } from '../shared/types.js'
 const LANES = 32
 const FOREVER = 'public, max-age=31536000, immutable'
 
+const PROTECTED = new URL('../web/public/protected/', import.meta.url)
+const areas = new Map<string, ProtectedArea[]>()
+
+async function areasIn(file: string): Promise<ProtectedArea[]> {
+  const known = areas.get(file)
+  if (known) return known
+  const at = new URL(file, PROTECTED)
+  const held = existsSync(at) ? (JSON.parse(await readFile(at, 'utf8')) as ProtectedAreas).features : []
+  areas.set(file, held)
+  return held
+}
+
+type Published = Candidate & { protected: boolean }
+
+async function marked(line: Candidate): Promise<Published> {
+  const near = await Promise.all(protectedFilesAt(line.a, line.b).map(areasIn))
+  return { ...line, protected: areasUnder(near.flat(), line.a, line.b).length > 0 }
+}
+
 const highest = (lines: Candidate[], pick: (l: Candidate) => number) =>
   Math.ceil(lines.reduce((most, l) => Math.max(most, pick(l)), 0))
 
@@ -28,10 +50,12 @@ async function main(): Promise<void> {
   await inLanes(searched, LANES, async (chunk) => {
     best.push(bestOfChunk(await readStored(chunk, stored.get(chunk))))
   })
-  const lines = mergeBest(best)
+  const lines: Published[] = []
+  for (const line of mergeBest(best)) lines.push(await marked(line))
   console.log(`${searched.length} chunks merged into ${lines.length} lines, ${outdated.length} chunks from before search version ${SEARCH_VERSION}`)
+  console.log(`${lines.filter((l) => l.protected).length} lines touch a protected area`)
 
-  const squares = new Map<string, Candidate[]>()
+  const squares = new Map<string, Published[]>()
   for (const line of lines) {
     const held = squares.get(chunkOf(line))
     if (held) held.push(line)

@@ -10,8 +10,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
 
 - **A private contact and a way to remove a place**, with a list of places the search leaves out. Today there is only a public
   issue tracker.
-- **Protected areas as a fact on the line** (see Context), with a link to the DAV's rock closures
-  (<https://www.dav-felsinfo.de>). Potential lines stand on the Battert rocks today, without a word about it.
 - **Flag a line that runs in the ground.** "No-fall zones 108 m" of 112 m carries no mark, and "optimise" can end there.
 
 ## Simplify
@@ -54,9 +52,8 @@ The places that are in: [`publicSpots.json`](../src/web/publicSpots.json).
 
 ## Context
 
-- **Nature protection.** <https://geodienste.bfn.de/ogc/wfs/schutzgebiet> has all protected areas for the
-  whole country, browser-readable, GML only. Fetch once in a tool, simplify, ship as a static file, the
-  way `boundaries.ts` does it. Land ownership and former military land have no national source.
+- **More about the ground.** Closure times of single rocks, and FFH and bird protection areas. Land ownership and
+  former military land have no national source.
 - **Approach.** Distance and walking time from the nearest road or path, on the line and as a filter. The feature the visiting
   highliner missed most.
 - **Aviation rules** as figures on the line: LuftVG §16a starts at 75 m length and 20 m height. Wording to be checked by the DSV.

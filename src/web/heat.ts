@@ -9,7 +9,8 @@ export const passes = (l: Filterable, f: Filters): boolean =>
   l.length <= f.maxLength &&
   l.exposure >= f.minExposure &&
   l.canopyBlockedFraction * 100 <= f.maxCanopy &&
-  l.offLevelRatio * 100 <= f.maxOffLevel
+  l.offLevelRatio * 100 <= f.maxOffLevel &&
+  (!l.protected || f.protectedToo > 0)
 
 export interface HeatSpot {
   lat: number

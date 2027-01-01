@@ -28,11 +28,12 @@ export const toRow = (l: FoundLine): number[] => [
   round(l.b.lat, 6), round(l.b.lon, 6), round(l.b.aFrame, 2),
   round(l.length, 1), round(l.exposure, 1), round(l.score, 1),
   round(l.canopyBlockedFraction, 3), round(l.offLevelRatio, 4), round(l.maxSagRatio, 4),
+  Number(l.protected),
 ]
 
 export function fromRow(row: number[]): FoundLine {
-  const [aLat, aLon, aFrame, bLat, bLon, bFrame, length, exposure, score, blocked, offLevel, maxSag] = row as
-    [number, number, number, number, number, number, number, number, number, number, number, number]
+  const [aLat, aLon, aFrame, bLat, bLon, bFrame, length, exposure, score, blocked, offLevel, maxSag, guarded] = row as
+    [number, number, number, number, number, number, number, number, number, number, number, number, number]
   return {
     id: `${aLat}_${aLon}__${bLat}_${bLon}`,
     a: { lat: aLat, lon: aLon, aFrame },
@@ -43,5 +44,6 @@ export function fromRow(row: number[]): FoundLine {
     canopyBlockedFraction: blocked,
     offLevelRatio: offLevel,
     maxSagRatio: maxSag,
+    protected: guarded === 1,
   }
 }

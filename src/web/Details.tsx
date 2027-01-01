@@ -1,5 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 import { CloseButton, FullViewButton, Failure } from './buttons.js'
+import type { ProtectedArea } from '../shared/protectedAreas.js'
+import { useAreasUnder } from './useProtectedAreas.js'
 import type { Candidate, Params, ProfileSample } from '../shared/types.js'
 import { DASH, lineFacts } from './facts.js'
 import type { PlannedLine, RigHeights } from '../shared/plan.js'
@@ -349,6 +351,22 @@ function Caveat({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+function ProtectedNote({ areas }: { areas: ProtectedArea[] | null }) {
+  if (!areas?.length) return null
+  return (
+    <div className="caveat protected">
+      <strong>{t('In or over a protected area', 'In oder über einem Schutzgebiet')}</strong>
+      <ul>
+        {areas.map(({ id, properties: { title, name } }) => (
+          <li key={id}>{name.toLowerCase().includes(title.toLowerCase()) ? name : `${title} ${name}`}</li>
+        ))}
+      </ul>
+      {t('Its own rules say what is allowed. Closed rocks: ', 'Was dort erlaubt ist, steht in der Schutzverordnung. Gesperrte Felsen: ')}
+      <a href="https://www.dav-felsinfo.de" target="_blank" rel="noreferrer">dav-felsinfo.de</a>
+    </div>
+  )
+}
+
 /**
  * Panel width in pixels, or null for whatever the stylesheet chooses.
  *
@@ -372,6 +390,7 @@ export function Details({
   found, canopy, assumedRoof, earthMoved, sag, onSag, whole, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
   rig, onRig, onFlip, picked, onPick, onClose, keep, editable, holding, companions, onCompanion, lineSwitches,
 }: Props) {
+  const protectedAreas = useAreasUnder(at)
   const refusedSurface = failures.surface != null && <p><Failure error={failures.surface} onRetry={onRetry} /></p>
   /**
    * How much room the profile has, which is the only thing that decides how it is drawn.
@@ -1013,11 +1032,17 @@ export function Details({
               )}
             </Caveat>
           )}
+          <ProtectedNote areas={protectedAreas} />
           <div className="note unchecked">
-            {t(
-              'From elevation data, which may be years old. Access, protection and anchors are not checked.',
-              'Aus Höhendaten, die Jahre alt sein können. Zugang, Schutzgebiete und Anker sind nicht geprüft.',
-            )}
+            {protectedAreas
+              ? t(
+                  'From elevation data, which may be years old. Access and anchors are not checked, and not every kind of protection is known here.',
+                  'Aus Höhendaten, die Jahre alt sein können. Zugang und Anker sind nicht geprüft, und nicht jede Art von Schutz ist hier bekannt.',
+                )
+              : t(
+                  'From elevation data, which may be years old. Access, protection and anchors are not checked.',
+                  'Aus Höhendaten, die Jahre alt sein können. Zugang, Schutzgebiete und Anker sind nicht geprüft.',
+                )}
           </div>
         </div>
       )}
