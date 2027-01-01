@@ -9,7 +9,7 @@ How a single line is judged is in [measurement.md](measurement.md).
 npm run nationwide -- 52_729                  # one 8 km square, into data/nationwide/
 gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
 gh workflow run nationwide.yml -f states=Hessen -f then='Bayern;Berlin,Bremen'   # one run after the other
-gh workflow run nationwide.yml -f states=''   # only publish again
+gh workflow run nationwide.yml   # only publish again
 ```
 
 - **The workflow splits the states over 40 jobs.** Each square's raw result goes to R2 as soon as it is done,
