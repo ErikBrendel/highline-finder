@@ -350,7 +350,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   /** Escape takes one step back, the topmost thing first. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('[role=dialog]')) return
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
       if (e.target instanceof Element && e.target.matches(TYPING)) return
       if (placing) setPlacing(null)
       else if (saving) setSaving(false)

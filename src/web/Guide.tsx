@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { CloseButton } from './buttons.js'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { DEV_MODE, setDevMode } from './devMode.js'
+import { Dialog } from './Dialog.js'
 import { fixed, setLang, t, useLang, type Lang } from './i18n.js'
 import { cacheStats, clearTileCache } from './tileCache.js'
 
@@ -28,7 +28,7 @@ const Feature = ({ kind, icon, title, children }: {
  * What the lines on the map are comes first, because they are what is on screen and explain nothing
  * of themselves: least of all that no person has looked at them.
  */
-const About = ({ onImport }: { onImport: () => void }) => (
+const About = ({ onImport }: { onImport: (e: MouseEvent<HTMLButtonElement>) => void }) => (
   <>
     <div className="features">
       <Feature kind="explore" title={t('Explore lines', 'Lines entdecken')} icon="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15">
@@ -162,6 +162,9 @@ const About = ({ onImport }: { onImport: () => void }) => (
   </>
 )
 
+/** As long as `guide-leave` in styles.css. */
+const LEAVING_MS = 430
+
 const LANGUAGES: Record<Lang, string> = { en: 'English', de: 'Deutsch' }
 
 export function Guide({
@@ -173,69 +176,33 @@ export function Guide({
   onOpenMine: () => void
 }) {
   const current = useLang()
-  /**
-   * Kept on the page until it has finished leaving.
-   *
-   * CSS cannot animate an element that is being removed, so closing sets a flag instead of
-   * unmounting, the stylesheet plays the arrival backwards, and `onClose` is called when that
-   * animation ends. Every way out goes through `leave` for that reason -- the backdrop, the button
-   * and Escape -- so none of them can skip the flight back to the corner the guide came from.
-   */
+  /** Closed already, and on the page for as long as the card takes to fly to the button that opens it again. */
   const [closing, setClosing] = useState(false)
-  const leave = () => setClosing(true)
-
-  /**
-   * A backstop, because the failure this guards against is one that has already happened once.
-   *
-   * Unmounting hangs off `animationend`, and an animation that never runs never ends -- the first
-   * version of the leaving animation reused the arrival's name, so the browser did not restart it,
-   * nothing fired, and the invisible backdrop stayed over the page eating clicks. Whatever the
-   * stylesheet does or fails to do, the dialog goes after this.
-   */
   useEffect(() => {
     if (!closing) return
-    const late = setTimeout(onClose, 900)
-    return () => clearTimeout(late)
+    const gone = setTimeout(onClose, LEAVING_MS)
+    return () => clearTimeout(gone)
   }, [closing, onClose])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') leave()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
   return (
-    <div className="guidewrap" data-closing={closing || undefined} onClick={leave}>
-      <div
-        className="guide"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('About Highline Finder', 'Über Highline Finder')}
-        onClick={(e) => e.stopPropagation()}
-        // On the card rather than the backdrop: the card is what moves, and the two animations are
-        // not the same length. Guarded, because the arrival ends here too.
-        onAnimationEnd={() => closing && onClose()}
-      >
-        <div className="head">
-          <strong>Highline Finder</strong>
-          <div className="languages" role="group" aria-label={t('Language', 'Sprache')}>
-            {(Object.keys(LANGUAGES) as Lang[]).map((lang) => (
-              <button key={lang} lang={lang} aria-pressed={lang === current} onClick={() => setLang(lang)}>
-                {LANGUAGES[lang]}
-              </button>
-            ))}
-          </div>
-          <CloseButton onClick={leave} />
+    <Dialog
+      title="Highline Finder"
+      closing={closing}
+      onClose={() => setClosing(true)}
+      extras={
+        <div className="languages" role="group" aria-label={t('Language', 'Sprache')}>
+          {(Object.keys(LANGUAGES) as Lang[]).map((lang) => (
+            <button key={lang} lang={lang} aria-pressed={lang === current} onClick={() => setLang(lang)}>
+              {LANGUAGES[lang]}
+            </button>
+          ))}
         </div>
-        <div className="body">
-          <About onImport={() => { onOpenMine(); leave() }} />
-          <TileCache />
-          <DevSwitch />
-        </div>
-      </div>
-    </div>
+      }
+    >
+      <About onImport={(e) => { onOpenMine(); e.currentTarget.closest('dialog')!.close() }} />
+      <TileCache />
+      <DevSwitch />
+    </Dialog>
   )
 }
 

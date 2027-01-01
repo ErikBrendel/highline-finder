@@ -6,7 +6,7 @@
   --border: #d5d9e0;
   --text: #1c2130;
   --muted: #5d6677;
-  --accent: #0284c7;
+  --accent: #0369a1;
   /* Panels laid over the map: opaque enough to read, translucent enough to keep the place. */
   --overlay: rgba(255, 255, 255, 0.94);
   --shadow: rgba(15, 23, 42, 0.16);
@@ -284,7 +284,7 @@ header[data-measuring] .spacer { flex: none; }
 }
 .filter { margin-bottom: 12px; }
 .filter label {
-  display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;
+  display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 5px;
 }
 .filter label span:last-child { color: var(--accent); font-variant-numeric: tabular-nums; }
 .filter input[type=range] { width: 100%; accent-color: var(--accent); }
@@ -296,12 +296,25 @@ header[data-measuring] .spacer { flex: none; }
   position: absolute;
   left: 0;
   width: 100%;
+  height: 20px;
   margin: 0;
+  -webkit-appearance: none; appearance: none;
   background: none;
   pointer-events: none;
 }
-.range input[type=range]::-webkit-slider-thumb { pointer-events: auto; }
-.range input[type=range]::-moz-range-thumb { pointer-events: auto; }
+/* The rail is drawn once, here: the browser's own would be drawn twice, the upper over the lower thumb. */
+.range::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 6px;
+  border-radius: 3px; background: var(--panel-2); border: 1px solid var(--border);
+}
+.range input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: pointer;
+  width: 15px; height: 15px; border-radius: 50%; background: var(--accent);
+}
+.range input[type=range]::-moz-range-thumb {
+  pointer-events: auto; cursor: pointer;
+  width: 15px; height: 15px; border: none; border-radius: 50%; background: var(--accent);
+}
 .range input[type=range]::-moz-range-track { background: none; }
 /* A single-thumb track painted in stretches, so a height is read against what it would take to
    reach it. Taller than .rangefill: here the colour is the point rather than a progress hint. */
@@ -348,11 +361,9 @@ header[data-measuring] .spacer { flex: none; }
 
 .rangefill {
   position: absolute;
-  top: 9px;
-  height: 3px;
-  border-radius: 2px;
+  top: 7px;
+  height: 6px;
   background: var(--accent);
-  opacity: 0.5;
 }
 
 .kinds {
@@ -373,7 +384,7 @@ header[data-measuring] .spacer { flex: none; }
   border: 1px solid var(--border);
 }
 .kinds button b { font-size: 10px; font-weight: 600; text-transform: capitalize; }
-.kinds button span { font-size: 10px; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.kinds button span { font-size: 10px; font-variant-numeric: tabular-nums; }
 .kinds button:hover { color: var(--text); }
 .kinds button[data-active='true'] {
   color: var(--text);
@@ -405,58 +416,22 @@ header[data-measuring] .spacer { flex: none; }
 }
 .guidebtn:hover { color: var(--accent); border-color: var(--accent); }
 
-/* The backdrop takes the click that closes, so anywhere off the card dismisses it. */
-.guidewrap {
-  position: fixed;
-  inset: 0;
-  /* Above the full line view and the kept lines over it. A shared link can open straight into that
-     view, and on a first visit the guide has to be readable over it -- at 10 it was behind it, so a
-     first-time reader following a link saw nothing. */
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(15, 23, 42, 0.35);
-  animation: guide-fade 170ms ease-out;
-}
 /*
- * Up and to the right, because that is where the "i" is: at the end of the header bar, and in the
- * head of the full-screen view for the same reason. Stylised rather than measured -- the card is
- * centred and the button's position depends on how the header has collapsed, so an exact flight
- * would mean measuring on every open. What this has to say is only "it went up there".
+ * The guide flies to the "i" that opens it again when it is closed: up and to the right, at the end of
+ * the header bar. Stylised rather than measured -- what this has to say is only "it went up there".
  *
- * Leaving is the same keyframes run backwards, held at the end so the card does not flash back into
- * place for the frame before it is unmounted. The dialog stays mounted until the animation ends;
- * see Guide.
+ * Leaving has keyframes of its own rather than the arrival reversed, because an animation restarts only
+ * when its *name* changes. By then the dialog is closed, so the page underneath works again already.
  */
-/*
- * Leaving has keyframes of its own rather than the arrival run backwards.
- *
- * Reversing looked tidier and did not work at all: an animation restarts only when its *name*
- * changes, so setting the same name again with `reverse` on it left the finished arrival finished.
- * Nothing moved, and -- worse -- no second `animationend` ever fired, so the dialog was never told
- * to unmount and its backdrop sat over the page swallowing every click.
- *
- * Slower going than coming, because this is the direction carrying information: arriving, the card
- * is the thing you are about to read, and leaving, the flight is the only thing that says where it
- * went and how to get it back.
- */
-.guidewrap[data-closing] {
-  animation: guide-unfade 400ms ease-in forwards;
-  /* Let the page underneath be used while the card is still flying off it. */
+.guide[data-closing] {
+  position: fixed; inset: 0; z-index: 30;
   pointer-events: none;
-}
-.guidewrap[data-closing] .guide {
   animation: guide-leave 430ms cubic-bezier(0.4, 0, 0.75, 0.5) forwards;
 }
+.guide::backdrop { background: rgba(15, 23, 42, 0.35); animation: guide-fade 170ms ease-out; }
 @keyframes guide-fade {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-@keyframes guide-unfade {
-  from { opacity: 1; }
-  to { opacity: 0; }
 }
 /*
  * Shrunk to a point at the corner rather than faded away in the middle of the screen.
@@ -483,10 +458,16 @@ header[data-measuring] .spacer { flex: none; }
 }
 .guide {
   animation: guide-arrive 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
-  width: min(920px, 100%);
-  max-height: 100%;
+  width: min(920px, 100% - 48px);
+  max-width: none;
+  max-height: calc(100% - 48px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  outline: none;
   display: flex;
   flex-direction: column;
+  color: inherit;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -828,7 +809,7 @@ header[data-measuring] .spacer { flex: none; }
   .details[data-sizing] { animation-duration: 1ms; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .guidewrap, .guidewrap .guide, .guidewrap[data-closing], .guidewrap[data-closing] .guide {
+  .guide, .guide::backdrop, .guide[data-closing] {
     animation-duration: 1ms;
   }
 }
@@ -1496,7 +1477,8 @@ header .spotsbtn {
   border: 1px solid var(--border); border-radius: 5px; padding: 3px 7px;
   background: transparent; cursor: pointer; white-space: nowrap;
 }
-header .spotsbtn[data-public] { color: var(--public); }
+/* Darker than --public, which is too light for text this small. */
+header .spotsbtn[data-public] { color: #0e7490; }
 header .spotsbtn:hover, header .spotsbtn[data-active] { border-color: currentColor; }
 /* `--tone` is the colour the panel's lines have on the map. */
 .spots {
@@ -1630,7 +1612,7 @@ header .spotsbtn[data-active] { background: var(--panel-2); }
 }
 .helpbtn:hover, .helpbtn[aria-expanded='true'] { color: var(--accent); border-color: var(--accent); }
 
-.rigcalc { width: min(760px, 100%); animation: guide-fade 170ms ease-out; }
+.rigcalc { width: min(760px, 100% - 48px); animation: guide-fade 170ms ease-out; }
 .rigcalc .body { overflow-y: auto; font-size: 12px; line-height: 1.5; }
 .rigcalc h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 16px 0 6px; }
 .rigcalc p { margin: 0 0 10px; }
@@ -1652,3 +1634,21 @@ header .spotsbtn[data-active] { background: var(--panel-2); }
 .rigwebbings td:nth-child(3), .rigwebbings td:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rigwebbings tr { cursor: pointer; }
 .rigwebbings tr[data-active] td { background: var(--panel-2); }
+
+/* Everything small enough to miss with a finger. Last, because it overrides the sizes above. */
+@media (pointer: coarse) {
+  header { padding: 5px 12px; align-items: center; }
+  header .spotsbtn, header .share, .details .headbtns button, .scenelegend .heights button,
+  .basemaps .ticks button, .filters h2 button, .guide button, .spotshead .close { min-height: 32px; }
+  header .external { padding: 8px 7px; }
+  .guidebtn { width: 32px; height: 32px; }
+  .helpbtn { width: 28px; height: 28px; font-size: 12px; }
+  .scenelegend .heights button, .guide .close, .spotshead .close { min-width: 32px; }
+  .basemaps .ticks button { min-width: 40px; }
+  .basemaps .ticks button:first-child { text-align: left; }
+  .basemaps .ticks button:last-child { text-align: right; }
+  .basemaps input[type=range], .filter > input[type=range] { height: 28px; }
+  .basemaps .ticks { margin-top: -8px; }
+  .filters h2 { align-items: center; margin-bottom: 2px; }
+  .check { min-height: 32px; }
+}

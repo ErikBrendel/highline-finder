@@ -13,8 +13,7 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
 
 ## Simplify
 
-- Split `App.tsx` (1,569 lines): the rig editor and the optimiser. Move the layer definitions out of `MapView.tsx`.
-- The guide as a native `<dialog>`, larger touch targets (some are about 15 px), better contrast.
+- Move the layer definitions out of `MapView.tsx`.
 - **Speed.** Opening a line on a phone over 4G took 7.4 s and 12 MB, with the page blocked for up to 2.4 s.
 
 ## Planner
