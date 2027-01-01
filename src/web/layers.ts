@@ -4,7 +4,8 @@ import { blitGeoTiff } from '../shared/geotiff.js'
 import { latticeProjector, toUtm32, toWgs84 } from '../shared/geo.js'
 import { fetchCached, readCached, writeCached } from './tileCache.js'
 import { reachable } from './hosts.js'
-import { ServerError, ask } from './servers.js'
+import { RangedFile } from './rangedFile.js'
+import { ServerError } from './servers.js'
 
 /**
  * The two shapes a survey publishes a height model in: a coverage service asked for one window at a
@@ -239,26 +240,20 @@ const PART = 250
 
 const images = new Map<string, Promise<GeoTIFFImage | null>>()
 
-/**
- * A GeoTIFF on a server, opened without downloading it and read in blocks of so many bytes. Null where
- * there is no such file.
- */
-export function remoteImage(url: string, blockSize = 65_536): Promise<GeoTIFFImage | null> {
+/** A GeoTIFF on a server, opened without downloading it. Null where there is no such file. */
+export function remoteImage(url: string): Promise<GeoTIFFImage | null> {
   let job = images.get(url)
   if (!job) {
-    job = (async () => {
-      // Asked for one byte first, because the library does not say why a request failed.
-      const probe = await ask(url, { headers: { Range: 'bytes=0-0' } }).catch((e: unknown) => {
+    job = import('geotiff')
+      .then(async ({ GeoTIFF }) => {
+        // Its types ask for more than the library ever calls.
+        const source = new RangedFile(url) as unknown as Parameters<typeof GeoTIFF.fromSource>[0]
+        return (await GeoTIFF.fromSource(source)).getImage()
+      })
+      .catch((e: unknown) => {
         if (e instanceof ServerError && e.status === 404) return null
         throw e
       })
-      if (!probe) return null
-      if (probe.status !== 206) throw new ServerError(url, probe.status)
-      const { fromUrl } = await import('geotiff')
-      // Without a block size, which its types leave out, the library reads the file's index four bytes at a time.
-      const options = { allowFullFile: false, blockSize }
-      return (await fromUrl(url, options)).getImage()
-    })()
     job.catch(() => images.delete(url))
     images.set(url, job)
   }

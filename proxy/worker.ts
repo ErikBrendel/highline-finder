@@ -64,6 +64,8 @@ export default {
       ? {
           'Access-Control-Allow-Origin': origin,
           'Access-Control-Allow-Headers': 'Range',
+          // A browser asks before sending several ranges at once, and that counts as a request too.
+          'Access-Control-Max-Age': '86400',
           'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag',
           Vary: 'Origin',
         }

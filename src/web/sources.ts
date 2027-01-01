@@ -269,15 +269,12 @@ export const badenWuerttemberg = survey({
   }),
 })
 
-/** Two thirds fewer requests than the usual 64 KB for half as much data again: each one counts towards the proxy's daily limit. */
-const BAVARIAN_BLOCK = 512 * 1024
-
 /** Bavaria: 0.2 m tiles of 48 MB per square kilometre, which is why they are read in parts. */
 export const bayern = survey({
   id: 'by',
   attribution: 'Bayerische Vermessungsverwaltung, CC BY 4.0',
   states: ['Bayern'],
-  surface: partLayer('by-dom20', (e, n) => remoteImage(proxied('by', `/a/dom20/DOM/32${e}_${n}_20_DOM.tif`), BAVARIAN_BLOCK)),
+  surface: partLayer('by-dom20', (e, n) => remoteImage(proxied('by', `/a/dom20/DOM/32${e}_${n}_20_DOM.tif`))),
 })
 
 /** The surface model of a survey that publishes a whole city or district as one ZIP. */

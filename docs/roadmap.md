@@ -12,7 +12,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
   issue tracker.
 - **Protected areas as a fact on the line** (see Context), with a link to the DAV's rock closures
   (<https://www.dav-felsinfo.de>). Potential lines stand on the Battert rocks today, without a word about it.
-- **Paid proxy plan.** One line in Bavaria takes 74 to 138 requests, so about 700 to 1,400 opened lines use up the free day.
 - **Flag a line that runs in the ground.** "No-fall zones 108 m" of 112 m carries no mark, and "optimise" can end there.
 
 ## Simplify
@@ -153,7 +152,7 @@ somebody asks: Find-a-Line already searches abroad, and alpine squares cost five
   is computed in UTM 33, which is fine from France to Poland, and wrong by metres in the USA.
 - **If the search follows:** about 40 job-hours for Austria, 20 for Switzerland, 140 for France, all free on a public
   repo. The one overview file must be split by country before France.
-- **The proxy's daily limit** is shared by all visitors, so the paid plan comes before the announcement.
+- **The proxy's daily limit** is shared by all visitors. A line in Bavaria takes about 20 requests, so about 5,000 of them use up a day.
 
 ## Hosting
 
