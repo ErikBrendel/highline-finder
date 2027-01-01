@@ -256,6 +256,8 @@ const SKETCH_HEAVY = 50
 
 /** How long a camera left alone waits before it starts turning again. */
 const RESUME_AFTER_MS = 4000
+/** How long the view goes on being drawn after the last change, for what eases into place. */
+const SETTLE_MS = 500
 
 
 /** A polyline as a three.js curve, parameterised by point index so a tube puts a ring on each. */
@@ -991,10 +993,34 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     preview()
   }
 
+  let drawUntil = 0
+  const wake = () => {
+    drawUntil = performance.now() + SETTLE_MS
+  }
+  const wasAt = new Vector3()
+  const wasLookingAt = new Vector3()
+  /** What `controls.update()` returns is no answer: rounding in the distance already counts as a zoom there. */
+  const cameraMoved = () => {
+    const moved = wasAt.distanceTo(camera.position) + wasLookingAt.distanceTo(controls.target)
+    // About a tenth of a pixel.
+    if (moved < 1e-4 * camera.position.distanceTo(controls.target)) return false
+    wasAt.copy(camera.position)
+    wasLookingAt.copy(controls.target)
+    return true
+  }
+  let onScreen = true
+  const visibility = new IntersectionObserver(([entry]) => {
+    onScreen = entry!.isIntersecting
+    wake()
+  })
+  visibility.observe(canvas)
+  canvas.addEventListener('webglcontextrestored', wake)
+
   /** Where a mouse is, so the frame loop can say whether it is over something it can pick up. */
   let hover: { x: number; y: number } | null = null
 
   const onDown = (ev: PointerEvent) => {
+    wake()
     const which = anchorAt(ev.clientX, ev.clientY)
     if (which === null) {
       pressedElsewhere = { x: ev.clientX, y: ev.clientY }
@@ -1010,6 +1036,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   }
 
   const onMove = (ev: PointerEvent) => {
+    wake()
     // A larger ball in its own colour, and a cursor that changes, are what say an anchor can be
     // taken. Mouse only: a finger has no hover, and there is nothing to show it.
     hover = ev.pointerType === 'mouse' ? { x: ev.clientX, y: ev.clientY } : null
@@ -1024,6 +1051,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   }
 
   const onUp = (ev: PointerEvent) => {
+    wake()
     const elsewhere = pressedElsewhere
     pressedElsewhere = null
     if (!pressed) {
@@ -1051,6 +1079,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
   }
 
   const onLeave = () => {
+    wake()
     hover = null
   }
 
@@ -1152,6 +1181,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
 
   let raf = requestAnimationFrame(function frame(now) {
     raf = requestAnimationFrame(frame)
+    if (!onScreen) return
     steer()
     followZoom()
     if (!pressed) {
@@ -1168,10 +1198,11 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
     }
     styleBalls(HOVER_EASE)
     controls.update()
-    renderer.render(scene, camera)
+    if (cameraMoved()) wake()
+    if (now < drawUntil) renderer.render(scene, camera)
   })
 
-  return {
+  const handle: Scene3D = {
     radius: input.radius,
     focus(which) {
       if (which === focused) return
@@ -1277,6 +1308,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       cancelAnimationFrame(raf)
       clearTimeout(idle)
       observer.disconnect()
+      visibility.disconnect()
       for (const [type, fn] of [
         ['pointerdown', onDown],
         ['pointermove', onMove],
@@ -1286,6 +1318,7 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
         canvas.removeEventListener(type, fn, { capture: true })
       }
       canvas.removeEventListener('pointerleave', onLeave)
+      canvas.removeEventListener('webglcontextrestored', wake)
       controls.dispose()
       disposeProps(propsRoot)
       others = []
@@ -1312,4 +1345,11 @@ export function createScene(canvas: HTMLCanvasElement, input: SceneInput): Scene
       renderer.dispose()
     },
   }
+  // Whatever is called from outside may change the picture, so every use of the handle draws again.
+  return new Proxy(handle, {
+    get(target, key) {
+      wake()
+      return Reflect.get(target, key)
+    },
+  })
 }
