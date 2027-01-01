@@ -195,13 +195,15 @@ export function parseUrl(search: string): UrlState {
   }
 }
 
+const hundredths = (v: number): string => String(Math.round(v * 100) / 100)
+
 export function toSearch(s: UrlState): string {
   const q = new URLSearchParams()
   if (s.bbox) q.set('at', bboxText(s.bbox))
   const { a, b, rig, sag } = s.line
   if (a) q.set('a', `${coord(a.lat)},${coord(a.lon)}`)
   if (b) q.set('b', `${coord(b.lat)},${coord(b.lon)}`)
-  if (rig) q.set('rig', `${rig.a.toFixed(2)},${rig.b.toFixed(2)}`)
+  if (rig) q.set('rig', `${hundredths(rig.a)},${hundredths(rig.b)}`)
   if (sag !== null) q.set('sag', sag.toFixed(1))
   if (s.name) q.set('name', s.name)
   if (s.basemapMix !== null) q.set('map', s.basemapMix.toFixed(1))
@@ -209,7 +211,7 @@ export function toSearch(s: UrlState): string {
   if (s.full === true) q.set('full', '1')
   for (const [field, param] of Object.entries(FILTER_PARAMS) as [keyof Filters, string][]) {
     const v = s.filters[field]
-    if (v !== undefined) q.set(param, String(Math.round(v * 100) / 100))
+    if (v !== undefined) q.set(param, hundredths(v))
   }
   // A comma needs no escaping in a query, and the link is easier to read without.
   return q.toString().replaceAll('%2C', ',')
