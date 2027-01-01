@@ -110,15 +110,11 @@ ask slackmap@slacklineinternational.org before building any of this:
 
 ## Link previews
 
-Messengers and Facebook show a card for a link, and a shared link is how most people arrive. Today every link gets
-the same English card. Those programs run no JavaScript, and one HTML is served for all links.
+A link to a line shows its name, its length and a street map with the line on it (`site/worker.ts`). Still missing:
 
-- **Now, without a server:** title and description in German.
-- **A card per link:** a Worker in front of the site fills in the title ("Highline, 494 m") and an image drawn on
-  request: a line with its hillshade from above, its profile, length and height; a spot with all its lines from
-  above. The free plan stops a request after 10 ms of computing, so the image has to be a very simple one.
-- **Privacy:** the card shows the place to everybody in the chat without a click. The coordinates are in the link
-  anyway, but a secret spot should get the plain card. Images must not be stored or logged.
+- **The side view.** The heights would have to be in the link, because the free plan stops a request after 10 ms of
+  computing, too little to read terrain.
+- **Spots.** They are shared in the link's fragment, which no server sees, so they show the plain card.
 
 ## Other countries
 

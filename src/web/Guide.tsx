@@ -134,14 +134,15 @@ const About = ({ onImport }: { onImport: (e: MouseEvent<HTMLButtonElement>) => v
             public services, which see your IP address and the area you look at. Some of it passes
             through a small server of this project, which keeps no log. Place names you search for go to
             komoot&rsquo;s Photon. A shared link contains the line&rsquo;s coordinates, and so does the
-            request that opens it.
+            request that opens it. Chat apps may ask for its preview picture, whose map comes from the BKG.
           </p>,
           <p>
             Kein Konto, keine Cookies, kein Tracking. Karten und Höhen kommen von den
             Landesvermessungsämtern und anderen öffentlichen Diensten, die deine IP-Adresse und das
             angesehene Gebiet sehen. Ein Teil läuft über einen kleinen Server dieses Projekts, der nichts
             protokolliert. Gesuchte Ortsnamen gehen an Photon von komoot. Ein geteilter Link enthält die
-            Koordinaten der Line, und ebenso die Anfrage, die ihn öffnet.
+            Koordinaten der Line, und ebenso die Anfrage, die ihn öffnet. Chat-Apps rufen dazu eventuell ein Vorschaubild ab,
+            dessen Karte vom BKG kommt.
           </p>,
         )}
       </section>

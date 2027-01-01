@@ -1,13 +1,18 @@
 name = "highline-finder"
 account_id = "053ba900a5229724c70287fff3635098"
 compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+main = "worker.ts"
 workers_dev = false
 preview_urls = false
 routes = [{ pattern = "highline-finder.org", custom_domain = true }]
 
-# Files only and no code, so visits do not count towards the daily requests the proxy needs.
+# The worker runs for the page and the preview picture only. Those two count towards the 100,000 daily requests shared
+# with the proxy, and answer with an error once they are used up. All other files are free.
 [assets]
 directory = "../dist"
+binding = "ASSETS"
+run_worker_first = ["/", "/card.png"]
 
 # Off, because the guide promises visitors that requests are not logged.
 [observability]
