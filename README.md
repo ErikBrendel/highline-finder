@@ -27,6 +27,7 @@ npm run dev           # the site, with developer mode on
 npm test              # unit + integration tests
 npm run typecheck
 npm run build         # static bundle in dist/
+npm run traffic       # today's requests against the free daily limit
 ```
 
 A push to `main` deploys the site to Cloudflare (`site/`), and the proxy in `proxy/` when it changed. The old

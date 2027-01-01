@@ -21,7 +21,8 @@
     "boundaries": "tsx src/tools/boundaries.ts",
     "protected": "tsx src/tools/protectedAreas.ts",
     "states": "tsx src/tools/states.ts",
-    "place": "tsx src/tools/placeLines.ts"
+    "place": "tsx src/tools/placeLines.ts",
+    "traffic": "tsx src/tools/traffic.ts"
   },
   "dependencies": {
     "@jsquash/webp": "^1.5.0",
