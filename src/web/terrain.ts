@@ -5,7 +5,7 @@ import type { Roofs } from '../shared/anchoring.js'
 import { fetchCached } from './tileCache.js'
 import { STATES, nearState } from './coverage.js'
 import { footprintsIn, rasteriseFootprints } from './footprints.js'
-import { inGermany, loadGround } from './ground.js'
+import { loadGround, measurable } from './ground.js'
 import { HOLES, readSurface, type CityModel } from './sources.js'
 import { toWgs84 } from '../shared/geo.js'
 import { t } from './i18n.js'
@@ -223,7 +223,7 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
   const cells = ground.data.length
 
   const mid = { e: e0 + WINDOW / 2, n: n0 + WINDOW / 2 }
-  if (!inGermany(mid.e, mid.n)) throw new Error(t('no elevation source covers this ground', 'für dieses Gelände gibt es keine Höhendaten'))
+  if (!measurable(mid.e, mid.n)) throw new Error(t('no elevation source covers this ground', 'für dieses Gelände gibt es keine Höhendaten'))
   const refusals: unknown[] = []
   const [, sources] = await Promise.all([loadGround(ground), readSurface(surface, refusals)])
   const models = sources.flatMap((s) => s.cityModel ?? [])

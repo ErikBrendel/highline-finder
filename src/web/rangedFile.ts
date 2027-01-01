@@ -63,6 +63,8 @@ export function partsOf(reply: ArrayBuffer): Part[] {
 export class RangedFile {
   readonly fileSize = null
   private head: Promise<Part[]> | null = null
+  /** Some servers answer a request for several ranges with the whole file. */
+  private oneRangeEach = false
   private next: { pieces: Piece[]; parts: Promise<Part[]> } | null = null
 
   constructor(private readonly url: string) {}
@@ -95,10 +97,17 @@ export class RangedFile {
   }
 
   private async request(stretches: Piece[]): Promise<Part[]> {
+    if (this.oneRangeEach && stretches.length > 1) {
+      return (await Promise.all(stretches.map((stretch) => this.request([stretch])))).flat()
+    }
     const ranges = stretches.map(({ offset, length }) => `${offset}-${offset + length - 1}`).join(',')
     const res = await ask(this.url, { headers: { Range: `bytes=${ranges}` } })
     if (res.status !== 206) {
       await res.body?.cancel()
+      if (res.status === 200 && stretches.length > 1) {
+        this.oneRangeEach = true
+        return this.request(stretches)
+      }
       throw new ServerError(this.url, res.status)
     }
     const reply = await res.arrayBuffer()

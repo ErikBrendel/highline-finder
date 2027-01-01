@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { latticeProjector, toUtm32, toWgs84 } from './geo.js'
+import { latticeProjector, toGrid, toUtm32, toUtm33, toWgs84, type GridName } from './geo.js'
 
 /**
  * Reprojecting a raster asks where every destination cell falls in the source, and a window is
@@ -41,5 +41,18 @@ describe('latticeProjector', () => {
     const [e32] = approx(e0, n0)
     // The same ground, four hundred kilometres apart in what the two zones call it.
     expect(e32 - e0).toBeGreaterThan(400_000)
+  })
+})
+
+describe('toGrid', () => {
+  /** Each grid's origin, which its definition gives, and for Britain a point of the Ordnance Survey's. */
+  it.each<[GridName, number, number, number, number, number]>([
+    ['lambert93', 46.5, 3, 700_000, 6_600_000, 0.01],
+    ['laea', 52, 10, 4_321_000, 3_210_000, 0.01],
+    ['lv95', 46.951083, 7.438632, 2_600_000, 1_200_000, 1],
+    ['bng', 52.657977, 1.716038, 651_410, 313_177, 5],
+  ])('puts a known point where %s has it', (grid, lat, lon, x, y, within) => {
+    const [gx, gy] = toGrid(grid, ...toUtm33(lat, lon))
+    expect(Math.hypot(gx - x, gy - y)).toBeLessThan(within)
   })
 })

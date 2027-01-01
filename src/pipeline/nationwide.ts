@@ -33,6 +33,7 @@ import { corridorTiles, dropField, tilesWorthLoading } from './tiles.js'
  *   npm run nationwide -- 52_729 53_731            these chunks
  *   npm run nationwide -- --states Sachsen,Berlin   every chunk holding some of these states
  *   npm run nationwide -- --states Sachsen --part 3/20   every 20th of them, from the third
+ *   npm run nationwide -- --country Liechtenstein    another country, with its OpenStreetMap data built here first
  *   npm run nationwide -- --zoom 14 52_729         on the 3 m tiles instead of the 0.75 m ones
  *   npm run nationwide -- --store --states Sachsen   into R2, and only the chunks not in there at SEARCH_VERSION
  *
@@ -69,7 +70,7 @@ async function loadCanopy(ground: Grid, tiles: Set<string>): Promise<Grid> {
   return surface
 }
 
-async function searchChunk(chunk: string, zoom: number, p: Params): Promise<ChunkResult> {
+async function searchChunk(chunk: string, zoom: number, p: Params, country?: string): Promise<ChunkResult> {
   const bbox = loadedBounds(parseChunk(chunk))
   const seconds: Record<string, number> = {}
   const timed = async <T>(name: string, run: () => T | Promise<T>): Promise<T> => {
@@ -118,10 +119,10 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
     const scored = await timed('score', () => scoreInParallel(pool, table, found, p))
     counts.feasible = scored.pairsFeasible
     counts.distinct = scored.candidates.length
-    const best = publishable(scored.candidates)
+    const best = publishable(scored.candidates, country)
     const refined = await timed('refine', () => refineInParallel(pool, best))
     const chosen = new Set(best)
-    return result(publishable([...refined.candidates, ...scored.candidates.filter((line) => !chosen.has(line))]))
+    return result(publishable([...refined.candidates, ...scored.candidates.filter((line) => !chosen.has(line))], country))
   } finally {
     await pool.close()
   }
@@ -130,6 +131,7 @@ async function searchChunk(chunk: string, zoom: number, p: Params): Promise<Chun
 interface Asked {
   zoom: number
   store: boolean
+  country?: string
   chunks: string[]
 }
 
@@ -139,23 +141,26 @@ function asked(args: string[]): Asked {
     return at < 0 ? null : args.splice(at, 2)[1] ?? null
   }
   const zoom = Number(value('--zoom') ?? TERRAIN_ZOOM)
+  const country = value('--country') ?? undefined
   const states = value('--states')
   const [nth, of] = (value('--part') ?? '1/1').split('/').map(Number) as [number, number]
   const store = args.includes('--store')
-  const chunks = states ? [...new Set(states.split(',').flatMap(chunksOfState))] : args.filter((a) => a !== '--store')
-  return { zoom, store, chunks: chunks.filter((_, i) => i % of === nth - 1) }
+  const named = args.filter((a) => a !== '--store')
+  const areas = states?.split(',') ?? (country && !named.length ? [country] : null)
+  const chunks = areas ? [...new Set(areas.flatMap(chunksOfState))] : named
+  return { zoom, store, country, chunks: chunks.filter((_, i) => i % of === nth - 1) }
 }
 
-async function searchOne(chunk: string, { zoom, store }: Asked): Promise<void> {
-  const out = await searchChunk(chunk, zoom, DEFAULT_PARAMS)
-  if (store) await storeResult(out)
+async function searchOne(chunk: string, { zoom, store, country }: Asked): Promise<void> {
+  const out = await searchChunk(chunk, zoom, DEFAULT_PARAMS, country)
+  if (store) await storeResult(out, country)
   else await writeFile(join(RESULTS_DIR, `${chunk}.json`), JSON.stringify(out))
   console.log(`${chunk}: ${out.lines.length} lines`, JSON.stringify(out.counts), JSON.stringify(out.seconds))
 }
 
 /** Each chunk in a process of its own, so one that runs out of memory costs only itself. */
-async function searchEach({ zoom, store, chunks }: Asked): Promise<void> {
-  const done = store ? await storedChunks() : new Map<string, number>()
+async function searchEach({ zoom, store, country, chunks }: Asked): Promise<void> {
+  const done = store ? await storedChunks(country) : new Map<string, number>()
   // Shuffled, so a chunk that takes the whole machine down does not stop every run at the same place.
   const missing = chunks
     .filter((chunk) => done.get(chunk) !== SEARCH_VERSION)
@@ -165,7 +170,8 @@ async function searchEach({ zoom, store, chunks }: Asked): Promise<void> {
   console.log(`${missing.length} of ${chunks.length} chunks to search`)
   for (const [i, chunk] of missing.entries()) {
     console.log(`${i + 1}/${missing.length}`)
-    const args = [...process.execArgv, process.argv[1]!, '--zoom', String(zoom), ...(store ? ['--store'] : []), chunk]
+    const options = ['--zoom', String(zoom), ...(store ? ['--store'] : []), ...(country ? ['--country', country] : [])]
+    const args = [...process.execArgv, process.argv[1]!, ...options, chunk]
     const { status, signal } = spawnSync(process.execPath, args, { stdio: 'inherit' })
     if (status === 0) continue
     console.error(`${chunk} failed (${signal ?? `exit code ${status}`})`)

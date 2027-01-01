@@ -6,6 +6,9 @@ on:
       states:
         description: States to search, by name, separated by commas; none only publishes again
         default: ''
+      country:
+        description: Another country to search instead, by name; its lines are stored apart and not published
+        default: ''
       zoom:
         description: Terrain tiles to search on, 16 (0.75 m) or 14 (3 m)
         default: '16'
@@ -22,7 +25,7 @@ concurrency:
 
 jobs:
   search:
-    if: ${{ inputs.states != '' }}
+    if: ${{ inputs.states != '' || inputs.country != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
@@ -39,20 +42,29 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The blocks in the bucket are Germany's.
+      - if: ${{ inputs.country != '' }}
+        run: |
+          area="$(echo "$COUNTRY" | tr '[:upper:]' '[:lower:]')"
+          npm run osm -- "$area"
+          npm run osm:buildings -- "$area"
+        env:
+          COUNTRY: ${{ inputs.country }}
       # A chunk too big for the memory is to be killed itself, at once, and not slow the machine down
       # until GitHub gives it up.
       - run: |
           sudo swapoff -a
-          choom -n 1000 -- npm run nationwide -- --states "$STATES" --zoom "$ZOOM" --part "$PART/40" --store
+          choom -n 1000 -- npm run nationwide -- "$KIND" "$AREA" --zoom "$ZOOM" --part "$PART/40" --store
         env:
-          STATES: ${{ inputs.states }}
+          KIND: ${{ inputs.country != '' && '--country' || '--states' }}
+          AREA: ${{ inputs.country || inputs.states }}
           ZOOM: ${{ inputs.zoom }}
           PART: ${{ matrix.part }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   publish:
     needs: search
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.country == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -68,7 +80,7 @@ jobs:
   # Whatever failed here: a later run over the same states searches only what is missing.
   next:
     needs: publish
-    if: ${{ !cancelled() && inputs.then != '' }}
+    if: ${{ !cancelled() && inputs.then != '' && inputs.country == '' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write

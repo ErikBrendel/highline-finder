@@ -34,11 +34,11 @@ import { addSea } from './sea.js'
 
 const OUT = new URL('../../data/osm/', import.meta.url).pathname
 /**
- * All of Germany, because a line can be planned anywhere the elevation reaches, which is all of it.
+ * All of Germany unless another area is named (`npm run osm -- liechtenstein`), because a line can be planned anywhere the elevation reaches, which is all of it.
  * Anything less leaves a live fallback in the browser for the rest, and that fallback was a shared
  * public service that is down often enough to read every lake outside the extract as dry ground.
  */
-const STATE = 'germany'
+const STATE = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'germany'
 const PBF = extractPath(STATE)
 
 /** A way we intend to keep, with its classification already decided. */
@@ -143,7 +143,7 @@ async function main(): Promise<void> {
     last = id
     while (cursor < wanted.length && wanted[cursor]! < id) cursor++
     if (wanted[cursor] !== id) return
-    if (lat < 45 || lat > 60 || lon < 5 || lon > 25) {
+    if (lat < 40 || lat > 72 || lon < -12 || lon > 33) {
       outside++
       return
     }

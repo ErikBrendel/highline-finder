@@ -5,6 +5,7 @@
  * typing instead of asking on every letter.
  */
 
+import { DEV_MODE } from './devMode.js'
 import { t } from './i18n.js'
 
 type Bbox = [south: number, west: number, north: number, east: number]
@@ -29,7 +30,10 @@ export interface PhotonFeature {
   geometry: { coordinates: [number, number] }
 }
 
-const GERMANY = '5.8,47.2,15.1,55.1'
+/** Where places are looked for, and the country codes that are kept of what is found. */
+const SEARCHED = DEV_MODE
+  ? { bbox: '-6.5,41.2,31.5,71.3', countries: ['DE', 'FR', 'CH', 'LI', 'AT', 'GB', 'NO'] }
+  : { bbox: '5.8,47.2,15.1,55.1', countries: ['DE'] }
 const SHOWN = 6
 
 /** Half the least height of a view, in degrees: a crag is a point, and its surroundings are the question. */
@@ -51,7 +55,7 @@ export function toPlaces(features: PhotonFeature[]): Place[] {
   const places = new Map<string, Place>()
   for (const { properties: p, geometry } of features) {
     // The box asked for takes in some of the neighbours, where nothing here can measure a line.
-    if (!p.name || p.countrycode !== 'DE') continue
+    if (!p.name || !SEARCHED.countries.includes(p.countrycode ?? '')) continue
     const [lon, lat] = geometry.coordinates
     const [south, west, north, east] = around(lat, lon)
     const [w, n, e, s] = p.extent ?? [west, north, east, south]
@@ -71,7 +75,7 @@ export function toPlaces(features: PhotonFeature[]): Place[] {
 export async function searchPlaces(text: string, signal: AbortSignal): Promise<Place[]> {
   const coordinates = parseCoordinates(text)
   if (coordinates) return [coordinates]
-  const query = new URLSearchParams({ q: text.trim(), lang: 'de', limit: '15', bbox: GERMANY })
+  const query = new URLSearchParams({ q: text.trim(), lang: 'de', limit: '15', bbox: SEARCHED.bbox })
   const res = await fetch(`https://photon.komoot.io/api/?${query}`, { signal })
   if (!res.ok) throw new Error(`Photon answered ${res.status}`)
   return toPlaces((await res.json()).features)

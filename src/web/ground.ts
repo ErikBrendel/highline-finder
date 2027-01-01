@@ -1,7 +1,7 @@
 import { toWgs84 } from '../shared/geo.js'
 import { Grid, type Pos } from '../shared/grid.js'
 import { TERRAIN_ZOOM, decodeTerrarium, fillTerrain, terrainTileUrl, type TileHeights } from '../shared/mapterhorn.js'
-import { nearState } from './coverage.js'
+import { MEASURABLE, nearState } from './coverage.js'
 import { t } from './i18n.js'
 import { fetchIfThere, persistently } from './layers.js'
 
@@ -35,10 +35,16 @@ const tileHeights: TileHeights = (z, x, y) => {
   return job
 }
 
-/** Mapterhorn covers the world, but only here is it a survey's 1 m model. */
-export function inGermany(e: number, n: number): boolean {
+/** Mapterhorn covers the world, but only here is it known to be a survey's fine model. */
+export function measurable(e: number, n: number): boolean {
   const { lat, lon } = toWgs84(e, n)
-  return nearState('Germany', lon, lat)
+  return MEASURABLE.some((name) => nearState(name, lon, lat))
+}
+
+/** Where only the heights are known: no buildings, roads, railways, water or protected areas. */
+export function abroad(e: number, n: number): boolean {
+  const { lat, lon } = toWgs84(e, n)
+  return !nearState('Germany', lon, lat, 0) && measurable(e, n)
 }
 
 /** Metres a pixel covers at zoom 0 in the middle of Germany. */

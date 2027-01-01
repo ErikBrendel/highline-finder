@@ -2,9 +2,9 @@ import type * as maplibregl from 'maplibre-gl'
 import { cachedUrl } from './tileCache.js'
 import { shadedUrl } from './shaded.js'
 import { stackedUrl } from './stacked.js'
-import { clipped, ORTHO } from './ortho.js'
+import { clipped, ORTHO, PHOTOS } from './ortho.js'
 import {
-  BKG_ATTR, creditsFor, FEDERAL_SHADE, LGB_ATTR, ORTHO_SURVEYS, SENTINEL,
+  BKG_ATTR, creditsFor, FEDERAL_SHADE, LGB_ATTR, SENTINEL,
   SHADE_SURVEYS,
 } from './surveys.js'
 import { integration } from './integration.js'
@@ -20,7 +20,7 @@ import { terrainAttribution } from './ground.js'
  */
 export const osmAttr = () => `&copy; OpenStreetMap${t(' contributors', '-Mitwirkende')} (ODbL)`
 /** Every survey whose imagery can appear in a stacked basemap, since any of them may be on screen. */
-const BASEMAP_ATTR = creditsFor([SENTINEL, ...ORTHO_SURVEYS, FEDERAL_SHADE, ...SHADE_SURVEYS])
+const BASEMAP_ATTR = creditsFor([SENTINEL, ...PHOTOS, FEDERAL_SHADE, ...SHADE_SURVEYS])
 
 /** The surveys the surface models come from, except Brandenburg's, whose credit is the basemap's own. */
 const surfaceAttr = () => `${t('Surface models', 'Oberflächenmodelle')}: ${SOURCES.filter((s) => s !== brandenburg)

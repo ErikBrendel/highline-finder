@@ -1,7 +1,7 @@
 import type { Candidate } from '../shared/types.js'
 import type { ChunkResult } from './chunkResult.js'
 import { KEEP_APART, KEEP_PER_KM2 } from './params.js'
-import { inAnyState } from './stateGround.js'
+import { inAnyState, inState } from './stateGround.js'
 
 const KM = 1000
 
@@ -57,12 +57,14 @@ export function bestPerKm2(
     })
 }
 
-/** Both ends in Germany: the terrain and the canopy go on across the border. */
-const inGermany = ({ a, b }: Candidate): boolean => [a, b].every(({ e, n }) => inAnyState(e, n))
-
-/** The lines of one chunk that can still be published once its neighbours are known. */
-export const publishable = (lines: Candidate[]): Candidate[] =>
-  bestPerKm2(lines, KEEP_PER_KM2, KEEP_APART, inGermany)
+/**
+ * The lines of one chunk that can still be published once its neighbours are known. Both ends in Germany,
+ * or in the country searched: the terrain and the canopy go on across the border.
+ */
+export const publishable = (lines: Candidate[], country?: string): Candidate[] =>
+  bestPerKm2(lines, KEEP_PER_KM2, KEEP_APART, ({ a, b }) =>
+    [a, b].every(({ e, n }) => (country ? inState(country, e, n) : inAnyState(e, n))),
+  )
 
 export const bestOfChunk = (result: ChunkResult): Candidate[] =>
   publishable(result.lines.map((l) => ({ ...l, kind: 'natural' })))

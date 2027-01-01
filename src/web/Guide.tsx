@@ -230,8 +230,8 @@ function DevSwitch() {
     return (
       <div className="housekeeping">
         {t(
-          'Developer mode is on: the filters can add urban lines, from a roof, near Berlin only.',
-          'Der Entwicklermodus ist an: Die Filter können urbane Lines von Dächern dazunehmen, nur im Raum Berlin.',
+          'Developer mode is on: the filters can add urban lines, from a roof, near Berlin only. Lines can also be planned in France, Switzerland, Liechtenstein, Austria, England, Wales and Norway, with heights only.',
+          'Der Entwicklermodus ist an: Die Filter können urbane Lines von Dächern dazunehmen, nur im Raum Berlin. Planen geht auch in Frankreich, der Schweiz, Liechtenstein, Österreich, England, Wales und Norwegen, aber nur mit Höhendaten.',
         )}{' '}
         <button onClick={() => setDevMode(false)}>{t('Turn off', 'Ausschalten')}</button>
       </div>
@@ -249,11 +249,11 @@ function DevSwitch() {
       {t(
         <p>
           <b>Switch on developer mode?</b> It shows unfinished things: urban lines, from a roof, near Berlin
-          only, with a filter for them. The page reloads.
+          only, with a filter for them, and planning in some other countries. The page reloads.
         </p>,
         <p>
           <b>Entwicklermodus einschalten?</b> Er zeigt Unfertiges: urbane Lines von Dächern, nur im Raum
-          Berlin, mit einem Filter dafür. Die Seite lädt neu.
+          Berlin, mit einem Filter dafür, und Planen in einigen anderen Ländern. Die Seite lädt neu.
         </p>,
       )}
       <button onClick={() => setDevMode(true)}>{t('Switch on', 'Einschalten')}</button>

@@ -1,7 +1,7 @@
 import type { GeoTIFFImage } from 'geotiff'
 import { Grid } from '../shared/grid.js'
 import { blitGeoTiff } from '../shared/geotiff.js'
-import { latticeProjector, toUtm32, toWgs84 } from '../shared/geo.js'
+import { latticeProjector, toGrid, type GridName } from '../shared/geo.js'
 import { fetchCached, readCached, writeCached } from './tileCache.js'
 import { reachable } from './hosts.js'
 import { RangedFile } from './rangedFile.js'
@@ -21,9 +21,9 @@ export const isAbsent = (e: unknown): boolean =>
   e instanceof ServerError && e.status !== null && e.status >= 400 && e.status < 410
 
 /** {@link fetchCached}, with null for a file that does not exist. */
-export const fetchIfThere = (url: string): Promise<ArrayBuffer | null> =>
+export const fetchIfThere = (url: string, outside?: number): Promise<ArrayBuffer | null> =>
   fetchCached(url).catch((e: unknown) => {
-    if (isAbsent(e)) return null
+    if (isAbsent(e) || (e instanceof ServerError && e.status === outside)) return null
     throw e
   })
 
@@ -40,28 +40,20 @@ export async function persistently<T>(job: () => Promise<T>, pauses = [1000, 400
   }
 }
 
-/** Where each point of a window falls in zone 32, sampled coarsely -- see `latticeProjector`. */
-const toZone32 = (e0: number, n0: number, size: number) =>
-  latticeProjector(
-    (e, n) => {
-      const w = toWgs84(e, n)
-      return toUtm32(w.lat, w.lon)
-    },
-    e0,
-    n0,
-    size,
-  )
+/** Where each point of a window falls in another grid, sampled coarsely -- see `latticeProjector`. */
+const projector = (grid: GridName, e0: number, n0: number, size: number) =>
+  latticeProjector((e, n) => toGrid(grid, e, n), e0, n0, size)
 
 /**
- * The zone 32 box to ask for, to be sure of covering the window once it is carried back.
+ * The box of another grid to ask for, to be sure of covering the window once it is carried back.
  *
- * A square in one zone is a slightly turned quadrilateral in the next, so its corners are not the
+ * A square in one grid is a turned quadrilateral in the next, so its corners are not the
  * corners of the box that holds it. All four are projected and padded, and the padding is generous
  * because asking for a few metres too much costs nothing and asking for too little leaves a strip
  * of the window unmeasured.
  */
-function boxIn32(e0: number, n0: number, size: number): [number, number, number, number] {
-  const to = toZone32(e0, n0, size)
+function boxIn(grid: GridName, e0: number, n0: number, size: number): Box {
+  const to = projector(grid, e0, n0, size)
   const xs: number[] = []
   const ys: number[] = []
   for (const e of [e0, e0 + size]) {
@@ -77,34 +69,39 @@ function boxIn32(e0: number, n0: number, size: number): [number, number, number,
 
 /* ------------------------------------------------------------------------------ coverage services */
 
-interface WcsSpec {
+/** West, south, east, north, in whole metres. */
+type Box = [number, number, number, number]
+
+interface WindowSpec {
+  grid: GridName
+  /** The GeoTIFF of a box, a metre a pixel. */
+  url(box: Box): string
+  /** The error status it answers with outside its ground, where that is not a 4xx. */
+  outside?: number
+}
+
+interface WcsSpec extends Omit<WindowSpec, 'url'> {
   /** Full URL of the service, up to but not including the query string. */
   url: string
   coverage: string
-  /** The zone this service publishes in. 32 means every window has to be carried across. */
-  zone: 32 | 33
   /** What the service calls east and north. */
   axes?: [string, string]
 }
 
 /**
- * A WCS 2.0 coverage, asked one window at a time.
+ * A service asked one window at a time.
  *
  * Besides the projection, services differ in the envelope: some return the raster alone and some
  * wrap it in a `multipart/related` message beside a GML description of it, which is why the reply is
  * cut at the TIFF header rather than trusted to be one.
  */
-export function wcsLayer({ url, coverage, zone, axes: [east, north] = ['x', 'y'] }: WcsSpec): Layer {
+export function windowLayer({ grid, url, outside }: WindowSpec): Layer {
   return {
     async fill(e0, n0, size, into) {
-      const project = zone === 33 ? undefined : toZone32(e0, n0, size)
-      const box = project ? boxIn32(e0, n0, size) : [e0, n0, e0 + size, n0 + size]
-      const [minE, minN, maxE, maxN] = box.map((v) => v.toFixed(0))
-      const request = reachable(
-        `${url}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${coverage}&FORMAT=image/tiff` +
-          `&SUBSET=${east}(${minE},${maxE})&SUBSET=${north}(${minN},${maxN})`,
-      )
-      const bytes = await persistently(() => fetchIfThere(request))
+      const project = grid === 'utm33' ? undefined : projector(grid, e0, n0, size)
+      const box: Box = project ? boxIn(grid, e0, n0, size) : [e0, n0, e0 + size, n0 + size]
+      const request = reachable(url(box.map(Math.round) as Box))
+      const bytes = await persistently(() => fetchIfThere(request, outside))
       const tiff = bytes && tiffIn(bytes)
       if (!tiff) return false
       try {
@@ -112,7 +109,7 @@ export function wcsLayer({ url, coverage, zone, axes: [east, north] = ['x', 'y']
       } catch (e) {
         // Not the raster it promised, which the next source is a better answer to than an error
         // about DataView offsets.
-        console.warn(`[highline] unreadable coverage from ${url}:`, e)
+        console.warn(`[highline] unreadable coverage from ${request}:`, e)
         return false
       }
       // Several of these services answer nought for ground outside their state, without marking it.
@@ -120,6 +117,15 @@ export function wcsLayer({ url, coverage, zone, axes: [east, north] = ['x', 'y']
     },
   }
 }
+
+/** A WCS 2.0 coverage. */
+export const wcsLayer = ({ url, coverage, axes: [east, north] = ['x', 'y'], ...rest }: WcsSpec): Layer =>
+  windowLayer({
+    ...rest,
+    url: ([minE, minN, maxE, maxN]) =>
+      `${url}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${coverage}&FORMAT=image/tiff` +
+      `&SUBSET=${east}(${minE},${maxE})&SUBSET=${north}(${minN},${maxN})`,
+  })
 
 /** Blanks every cell that fails the test, and says whether any height is left. */
 function keepOnly(grid: Grid, real: (v: number) => boolean): boolean {
@@ -152,7 +158,7 @@ function tiffIn(bytes: ArrayBuffer): ArrayBuffer | null {
 interface TileSpec {
   /** Unlike any other layer's: decoded tiles are kept under it. */
   name: string
-  zone: 32 | 33
+  grid: GridName
   /** Metres along a tile's side. */
   side: number
   /** A corner of the lattice, where it is not a multiple of the side. */
@@ -171,7 +177,7 @@ const decoded = new Map<string, { cells: number; grid: Promise<Grid | null> }>()
 const KEEP_CELLS = 40e6
 
 function decodedTile(spec: TileSpec, e: number, n: number): Promise<Grid | null> {
-  const key = `${spec.name}:${spec.zone}_${e}_${n}`
+  const key = `${spec.name}:${e}_${n}`
   const held = decoded.get(key)
   if (held) {
     decoded.delete(key)
@@ -197,14 +203,14 @@ function decodedTile(spec: TileSpec, e: number, n: number): Promise<Grid | null>
 
 /**
  * Every tile a window reaches, not the one its middle happens to sit in: a window straddles a tile
- * boundary more often than not, and carried across from zone 32 it is a turned square besides.
+ * boundary more often than not, and carried across from another grid it is a turned square besides.
  */
 export function tileLayer(spec: TileSpec): Layer {
-  const { zone, side, origin: [atE, atN] = [0, 0] } = spec
+  const { grid, side, origin: [atE, atN] = [0, 0] } = spec
   return {
     async fill(e0, n0, size, into) {
-      const project = zone === 33 ? undefined : toZone32(e0, n0, size)
-      const [minE, minN, maxE, maxN] = project ? boxIn32(e0, n0, size) : [e0, n0, e0 + size - 1, n0 + size - 1]
+      const project = grid === 'utm33' ? undefined : projector(grid, e0, n0, size)
+      const [minE, minN, maxE, maxN] = project ? boxIn(grid, e0, n0, size) : [e0, n0, e0 + size - 1, n0 + size - 1]
       const down = (v: number, from: number) => Math.floor((v - from) / side) * side + from
       const jobs: Promise<Grid | null>[] = []
       for (let e = down(minE, atE); e <= maxE; e += side) {
@@ -261,14 +267,19 @@ export function remoteImage(url: string): Promise<GeoTIFFImage | null> {
 }
 
 /**
- * Square kilometres of zone 32 of which only the part around the line is read, in squares of
- * {@link PART} metres, for files or servers that make a whole one take too long. Reduced to the
+ * Files of which only the part around the line is read, in squares of {@link PART} metres, for files or servers that make a whole one take too long. Reduced to the
  * tallest thing in each metre, as `blitGeoTiff` does, and kept in that form.
  */
-export function partLayer(name: string, open: (eKm: number, nKm: number) => Promise<GeoTIFFImage | null>): Layer {
+export function partLayer(
+  name: string,
+  /** The file that holds this square kilometre. */
+  open: (eKm: number, nKm: number) => Promise<GeoTIFFImage | null>,
+  { grid = 'utm32', origin }: Partial<Pick<TileSpec, 'grid' | 'origin'>> = {},
+): Layer {
   return tileLayer({
     name,
-    zone: 32,
+    grid,
+    origin,
     side: PART,
     async read(e, n, into) {
       const key = `${name}:v1:${e}_${n}`

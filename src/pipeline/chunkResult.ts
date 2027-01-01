@@ -32,19 +32,23 @@ export interface ChunkResult {
  */
 export const SEARCH_VERSION = 5
 
-/** Where the results are kept between runs, so states can be searched one after the other. */
-const stored = (version: number, chunk: string) => `found/${version}/${chunk}.json.gz`
+/**
+ * Where the results are kept between runs, so states can be searched one after the other. Another
+ * country's have a folder of their own, which publishing does not read.
+ */
+const folder = (country?: string) => (country ? `lines/abroad/${country}/` : 'lines/found/')
+const stored = (version: number, chunk: string, country?: string) => `${folder(country)}${version}/${chunk}.json.gz`
 
-export async function storeResult(result: ChunkResult): Promise<void> {
+export async function storeResult(result: ChunkResult, country?: string): Promise<void> {
   const packed = await promisify(gzip)(JSON.stringify(result))
-  await put(`lines/${stored(result.searchVersion, result.chunk)}`, packed, 'application/gzip', 'no-store')
+  await put(stored(result.searchVersion, result.chunk, country), packed, 'application/gzip', 'no-store')
 }
 
 /** Every chunk searched so far, with the newest version it was searched at. */
-export async function storedChunks(): Promise<Map<string, number>> {
+export async function storedChunks(country?: string): Promise<Map<string, number>> {
   const newest = new Map<string, number>()
-  for (const key of await keysUnder('lines/found/')) {
-    const [, version, chunk] = /found\/(\d+)\/([^/]+)\.json\.gz$/.exec(key)!
+  for (const key of await keysUnder(folder(country))) {
+    const [, version, chunk] = /(\d+)\/([^/]+)\.json\.gz$/.exec(key)!
     newest.set(chunk!, Math.max(Number(version), newest.get(chunk!) ?? 0))
   }
   return newest
@@ -55,7 +59,7 @@ export const readStored = (chunk: string, version = SEARCH_VERSION): Promise<Chu
   persistently(() => readNewest(chunk, version))
 
 async function readNewest(chunk: string, version: number): Promise<ChunkResult> {
-  const packed = await get(`lines/${stored(version, chunk)}`)
+  const packed = await get(stored(version, chunk))
   if (!packed && version > 1) return readNewest(chunk, version - 1)
   if (!packed) throw new Error(`no stored result of ${chunk}`)
   return JSON.parse((await promisify(gunzip)(packed)).toString('utf8')) as ChunkResult

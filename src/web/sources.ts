@@ -1,14 +1,15 @@
 import { unzipSync } from 'fflate'
 import { Grid } from '../shared/grid.js'
 import { blitGeoTiff } from '../shared/geotiff.js'
-import { tilesForBounds, toWgs84, utm32ToWgs84 } from '../shared/geo.js'
+import { fromGrid, tilesForBounds, toWgs84, utm32ToWgs84 } from '../shared/geo.js'
 import { fromArchive } from './archive.js'
 import { proxied } from './hosts.js'
 import { nearState } from './coverage.js'
+import { DEV_MODE } from './devMode.js'
 import { report } from './report.js'
 import { ask } from './servers.js'
 import type { GeoTIFFImage } from 'geotiff'
-import { fetchIfThere, partLayer, remoteImage, tileLayer, wcsLayer, type Layer } from './layers.js'
+import { fetchIfThere, partLayer, remoteImage, tileLayer, wcsLayer, windowLayer, type Layer } from './layers.js'
 
 /**
  * Where the trees and roofs under a line come from. The ground is Mapterhorn's everywhere (ground.ts).
@@ -74,7 +75,7 @@ export const brandenburg = survey({
   id: 'bb',
   attribution: 'GeoBasis-DE/LGB, dl-de/by-2.0',
   states: ['Brandenburg', 'Berlin'],
-  surface: wcsLayer({ url: 'https://isk.geobasis-bb.de/ows/bdom_wcs', coverage: 'bb_bdom', zone: 33 }),
+  surface: wcsLayer({ url: 'https://isk.geobasis-bb.de/ows/bdom_wcs', coverage: 'bb_bdom', grid: 'utm33' }),
   cityModel: {
     states: ['Brandenburg'],
     tiles: (e0, n0, size) =>
@@ -96,7 +97,7 @@ export const sachsenAnhalt = survey({
   surface: wcsLayer({
     url: proxied('st', '/ows_INSPIRE_LVermGeo_ATKIS_EL_DOM_WCS'),
     coverage: 'Coverage1',
-    zone: 32,
+    grid: 'utm32',
   }),
 })
 
@@ -116,7 +117,7 @@ export const nordrheinWestfalen = survey({
   id: 'nw',
   attribution: 'GeoBasis-DE/NRW, dl-de/zero-2.0',
   states: ['Nordrhein-Westfalen'],
-  surface: wcsLayer({ url: 'https://www.wcs.nrw.de/geobasis/wcs_nw_dom', coverage: 'nw_dom', zone: 32 }),
+  surface: wcsLayer({ url: 'https://www.wcs.nrw.de/geobasis/wcs_nw_dom', coverage: 'nw_dom', grid: 'utm32' }),
 })
 
 /** Mecklenburg-Vorpommern, which publishes in zone 33 and needs no carrying across. */
@@ -124,7 +125,7 @@ export const mecklenburgVorpommern = survey({
   id: 'mv',
   attribution: 'GeoBasis-DE/M-V, dl-de/by-2.0',
   states: ['Mecklenburg-Vorpommern'],
-  surface: wcsLayer({ url: 'https://www.geodaten-mv.de/dienste/dom_wcs', coverage: 'mv_dom1', zone: 33 }),
+  surface: wcsLayer({ url: 'https://www.geodaten-mv.de/dienste/dom_wcs', coverage: 'mv_dom1', grid: 'utm33' }),
 })
 
 /* ------------------------------------------------------------------------------ Saxony */
@@ -158,7 +159,7 @@ export const sachsen = survey({
   states: ['Sachsen'],
   surface: tileLayer({
     name: 'sn-dom1',
-    zone: 33,
+    grid: 'utm33',
     side: SN_TILE,
     read: (e, n, into) =>
       unzipInto(
@@ -193,7 +194,7 @@ export const niedersachsen = survey({
   states: ['Niedersachsen'],
   surface: tileLayer({
     name: 'ni-dom1',
-    zone: 32,
+    grid: 'utm32',
     side: 1000,
     async read(e, n, into) {
       const { lat, lon } = utm32ToWgs84(e + 500, n + 500)
@@ -252,7 +253,7 @@ export const hessen = survey({
   id: 'he',
   attribution: 'HVBG, dl-de/zero-2.0',
   states: ['Hessen'],
-  surface: wcsLayer({ url: proxied('he', '/raster/dom1/ows'), coverage: 'dom1', zone: 32, axes: ['E', 'N'] }),
+  surface: wcsLayer({ url: proxied('he', '/raster/dom1/ows'), coverage: 'dom1', grid: 'utm32', axes: ['E', 'N'] }),
 })
 
 /** Baden-Württemberg: 2 km tiles of four GeoTIFFs in a ZIP. */
@@ -262,7 +263,7 @@ export const badenWuerttemberg = survey({
   states: ['Baden-Württemberg'],
   surface: tileLayer({
     name: 'bw-dom1',
-    zone: 32,
+    grid: 'utm32',
     side: 2000,
     origin: [1000, 0],
     read: (e, n, into) => unzipInto(proxied('bw', `/data/dom1/dom1_32_${e / 1000}_${n / 1000}_2_bw.zip`), into),
@@ -276,7 +277,7 @@ export const thueringen = survey({
   states: ['Thüringen'],
   surface: tileLayer({
     name: 'th-dom1',
-    zone: 32,
+    grid: 'utm32',
     side: 1000,
     read: (e, n, into) =>
       unzipInto(
@@ -304,7 +305,7 @@ const archiveLayer = (
 ): Layer =>
   tileLayer({
     name,
-    zone: 32,
+    grid: 'utm32',
     side: 1000,
     floor,
     async read(e, n, into) {
@@ -400,6 +401,114 @@ export function putPoints(text: Uint8Array, into: Grid): void {
   }
 }
 
+/* ------------------------------------------------------------------------------ other countries */
+
+/** IGN serves its heights as a WMS picture. Where a tile is not out yet, every cell is a hole. */
+const france = survey({
+  id: 'fr',
+  attribution: 'IGN &ndash; LiDAR HD (Licence Ouverte 2.0)',
+  states: ['France'],
+  surface: windowLayer({
+    grid: 'lambert93',
+    url: ([minE, minN, maxE, maxN]) =>
+      'https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap' +
+      '&LAYERS=IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&STYLES=&FORMAT=image/geotiff&CRS=EPSG:2154' +
+      `&BBOX=${minE},${minN},${maxE},${maxN}&WIDTH=${maxE - minE}&HEIGHT=${maxN - minN}`,
+  }),
+})
+
+const SWISS_TILES = 'https://data.geo.admin.ch/api/stac/v1/collections/ch.swisstopo.swisssurface3d-raster/items'
+const swissFiles = new Map<string, Promise<string | undefined>>()
+
+/** The newest file of a square kilometre. Its name holds the year, so the catalogue is asked for it. */
+function swissFile(e: number, n: number): Promise<string | undefined> {
+  const tile = `_${e}-${n}`
+  let job = swissFiles.get(tile)
+  if (job) return job
+  const { lat, lon } = toWgs84(...fromGrid('lv95', e * 1000 + 500, n * 1000 + 500))
+  job = ask(`${SWISS_TILES}?bbox=${lon},${lat},${lon + 1e-6},${lat + 1e-6}&limit=20`)
+    .then((res) => res.json() as Promise<{ features: { id: string; assets: Record<string, { href: string }> }[] }>)
+    .then(({ features }) => {
+      const newest = features.filter((f) => f.id.endsWith(tile)).sort((a, b) => b.id.localeCompare(a.id))[0]
+      return newest && Object.values(newest.assets).find((a) => a.href.endsWith('.tif'))?.href
+    })
+  job.catch(() => swissFiles.delete(tile))
+  swissFiles.set(tile, job)
+  return job
+}
+
+/** Without power lines and masts, which swisstopo takes out. */
+const switzerland = survey({
+  id: 'ch',
+  attribution: '&copy; swisstopo',
+  states: ['Switzerland', 'Liechtenstein'],
+  surface: partLayer(
+    'ch-dom',
+    async (e, n) => {
+      const url = await swissFile(e, n)
+      return url ? remoteImage(url) : null
+    },
+    { grid: 'lv95' },
+  ),
+})
+
+/** Files of 50 km, named by their corner. The edition is part of the address. */
+const austria = survey({
+  id: 'at',
+  attribution: 'BEV, ALS-DSM (CC BY 4.0)',
+  states: ['Austria'],
+  surface: partLayer(
+    'at-dsm',
+    (e, n) => {
+      const corner = (km: number) => `${Math.floor(km / 50) * 50}000`
+      return remoteImage(
+        `https://data.bev.gv.at/download/ALS/DSM/20250915/ALS_DSM_CRS3035RES50000mN${corner(n)}E${corner(e)}.tif`,
+      )
+    },
+    // Its cells are centred on whole metres.
+    { grid: 'laea', origin: [0.5, 0.5] },
+  ),
+})
+
+const england = survey({
+  id: 'en',
+  attribution: '&copy; Environment Agency copyright and/or database right 2022. All rights reserved. (OGL v3)',
+  states: ['England'],
+  surface: wcsLayer({
+    url: 'https://environment.data.gov.uk/spatialdata/lidar-composite-digital-surface-model-first-return-dsm-1m/wcs',
+    coverage: 'df4e3ec3-315e-48aa-aaaf-b5ae74d7b2bb__Lidar_Composite_Elevation_FZ_DSM_1m',
+    grid: 'bng',
+    axes: ['E', 'N'],
+    outside: 500,
+  }),
+})
+
+const wales = survey({
+  id: 'wa',
+  attribution: '&copy; Welsh Government (OGL v3)',
+  states: ['Wales'],
+  surface: partLayer(
+    'wa-dsm',
+    () => remoteImage('https://dmwproductionblob.blob.core.windows.net/cogs/lidar/wales_dsm_32bit_cog.tif'),
+    { grid: 'bng' },
+  ),
+})
+
+const norway = survey({
+  id: 'no',
+  attribution: '&copy; Kartverket (CC BY 4.0)',
+  states: ['Norway'],
+  surface: windowLayer({
+    grid: 'utm33',
+    url: ([minE, minN, maxE, maxN]) =>
+      'https://wcs.geonorge.no/skwms1/wcs.hoyde-dom-nhm-25833?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage' +
+      '&COVERAGE=nhm_dom_topo_25833&CRS=EPSG:25833&FORMAT=GeoTIFF' +
+      `&BBOX=${minE},${minN},${maxE},${maxN}&WIDTH=${maxE - minE}&HEIGHT=${maxN - minN}`,
+  }),
+})
+
+const ABROAD: Source[] = [france, switzerland, austria, england, wales, norway]
+
 /**
  * Around a border several cover the same window, and each is asked for what the ones before it left
  * empty. The small states come before the ones around them, whose margin reaches across all of them.
@@ -419,6 +528,7 @@ export const SOURCES: Source[] = [
   badenWuerttemberg,
   thueringen,
   bayern,
+  ...(DEV_MODE ? ABROAD : []),
 ]
 
 /**

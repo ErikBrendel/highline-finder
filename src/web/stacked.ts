@@ -2,6 +2,8 @@ import { addProtocol } from 'maplibre-gl'
 import { fetchCached, readCached } from './tileCache.js'
 import { clearWhiteEdges, makeOpaque, normaliseShade, SHADE_BASELINE } from './shadeMath.js'
 import { Outages } from './outages.js'
+import { stateInView } from './coverage.js'
+import { isAbsent } from './layers.js'
 import { report } from './report.js'
 
 /**
@@ -67,6 +69,8 @@ export interface StackLayer {
   minzoom?: number
   /** Whether this survey paints the ground outside its state white. See `clearWhiteEdges`. */
   whiteOutside?: boolean
+  /** The countries this service has tiles of, where it answers 404 for every other tile. */
+  within?: string[]
 }
 
 export interface Stack {
@@ -112,7 +116,8 @@ export function touches(layer: StackLayer, bbox: string): boolean {
   const [west, south] = degrees(x0!, y0!)
   const [east, north] = degrees(x1!, y1!)
   const [lw, ls, le, ln] = layer.bbox
-  return west <= le && east >= lw && south <= ln && north >= ls
+  if (west > le || east < lw || south > ln || north < ls) return false
+  return !layer.within || layer.within.some((name) => stateInView(name, [south, west, north, east], 0))
 }
 
 /**
@@ -141,7 +146,7 @@ export function ancestor(
 
 const outages = new Outages()
 
-async function bitmap(url: string, signal: AbortSignal): Promise<ImageBitmap | null> {
+async function bitmap(url: string, signal: AbortSignal, sparse: boolean): Promise<ImageBitmap | null> {
   const service = url.split(/\?|\/\d+\//)[0]!
   try {
     const cached = await readCached(url)
@@ -152,7 +157,7 @@ async function bitmap(url: string, signal: AbortSignal): Promise<ImageBitmap | n
   } catch (e) {
     // A survey that is down, or that answered with something that is not an image, costs its own
     // layer and nothing else: what is underneath it still draws.
-    if (signal.aborted) return null
+    if (signal.aborted || (sparse && isAbsent(e))) return null
     outages.failed(service)
     report(`fetching a basemap tile from ${service}`, e)
     return null
@@ -180,7 +185,7 @@ async function paint(url: string, signal: AbortSignal): Promise<OffscreenCanvas>
       return { layer, crop, url: fill(layer.url, String(az), String(ax), String(ay), bbox) }
     })
 
-  const tiles = await Promise.all(wanted.map((w) => bitmap(w.url, signal)))
+  const tiles = await Promise.all(wanted.map((w) => bitmap(w.url, signal, !!w.layer.within)))
   const size = tiles.find(Boolean)?.width ?? 256
   const canvas = new OffscreenCanvas(size, size)
   const ctx = canvas.getContext('2d')

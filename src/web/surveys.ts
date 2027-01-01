@@ -36,7 +36,7 @@ export const LVERMGEO_ST_ATTR = '&copy; GeoBasis-DE/LVermGeo ST (dl-de/by-2.0)'
 export const BKG_ATTR = '&copy; GeoBasis-DE/BKG (dl-de/by-2.0)'
 
 export interface SurveyLayer {
-  /** As named in states.json. More than one where a survey answers for more than one state. */
+  /** As named in states.json or countries.json. More than one where a survey answers for more than one. */
   states: string[]
   url: string
   /** The credit this survey's licence requires. */
@@ -48,6 +48,9 @@ export interface SurveyLayer {
   opaque?: boolean
   /** Whether it paints the ground outside its state white. See shadeMath. */
   whiteOutside?: boolean
+  /** See `StackLayer`. */
+  maxzoom?: number
+  within?: string[]
 }
 
 const bbWms = (path: string, layer: string) =>
@@ -140,6 +143,35 @@ export const ORTHO_SURVEYS: SurveyLayer[] = [
     url: anyWms('https://www.geodaten-mv.de/dienste/doparchiv_wms/service', 'rgb2023,rgb2024,rgb2025'),
     attr: '&copy; GeoBasis-DE/M-V (CC BY 4.0)',
   },
+]
+
+const tiles = (country: string[], url: string, attr: string): SurveyLayer => ({
+  states: country,
+  within: country,
+  url,
+  attr,
+  maxzoom: 19,
+  whiteOutside: country[0] !== 'Switzerland',
+})
+
+/** Lowest first: Switzerland's has pictures of its neighbours too, but worse ones than theirs. */
+export const ORTHO_ABROAD: SurveyLayer[] = [
+  tiles(
+    ['Switzerland', 'Liechtenstein'],
+    'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
+    '&copy; swisstopo',
+  ),
+  tiles(
+    ['France'],
+    'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal' +
+      '&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+    'IGN &ndash; BD ORTHO (Licence Ouverte 2.0)',
+  ),
+  tiles(
+    ['Austria'],
+    'https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',
+    'Data source: <a href="https://basemap.at" target="_blank" rel="noreferrer">basemap.at</a> (CC BY 4.0)',
+  ),
 ]
 
 /**

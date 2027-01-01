@@ -22,8 +22,8 @@ import { PLANNED_ID, planLine, type PlannedLine, type RigHeights } from '../shar
 import {
   DRAG_LOOKAHEAD, ensureTerrain, fetchingWindows, groundSampler, onWindowActivity, roofs, surfaceSampler,
 } from './terrain.js'
-import { stateInView } from './coverage.js'
-import { inGermany } from './ground.js'
+import { MEASURABLE, stateInView } from './coverage.js'
+import { abroad, measurable } from './ground.js'
 import { grouped, t } from './i18n.js'
 import { sourceFor } from './sources.js'
 import { coverFailure, onCoverChange, roadsFor, water } from './landcover.js'
@@ -806,9 +806,11 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const offMap = useMemo(() => {
     if (!view) return null
     const [e, n] = toUtm33((view[0] + view[2]) / 2, (view[1] + view[3]) / 2)
-    if (!inGermany(e, n)) return stateInView('Germany', view) ? null : ('nothing' as const)
+    if (!measurable(e, n)) return MEASURABLE.some((name) => stateInView(name, view)) ? null : ('nothing' as const)
     // From further out the middle of the view says little about the rest of it.
-    return zoom < LINES_FROM || sourceFor(e, n) ? null : ('estimated' as const)
+    if (zoom < LINES_FROM) return null
+    if (abroad(e, n)) return 'abroad' as const
+    return sourceFor(e, n) ? null : ('estimated' as const)
   }, [view, zoom])
 
   // The planned line is exempt from every filter and from the validity gate, by design.
@@ -1154,6 +1156,17 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
                   <>
                     <b>Bäume hier geschätzt:</b> Sie stammen aus einer Satellitenkarte, die um Meter
                     danebenliegen kann. Gebäudehöhen kommen aus OpenStreetMap.
+                  </>,
+                )
+              ) : offMap === 'abroad' ? (
+                t(
+                  <>
+                    <b>Only heights here:</b> buildings, roads, railways, water and protected areas are
+                    missing outside Germany, and nothing warns of them.
+                  </>,
+                  <>
+                    <b>Hier nur Höhen:</b> Gebäude, Straßen, Bahnen, Wasser und Schutzgebiete fehlen
+                    außerhalb Deutschlands, und nichts warnt davor.
                   </>,
                 )
               ) : (

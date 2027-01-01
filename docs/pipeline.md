@@ -10,6 +10,7 @@ npm run nationwide -- 52_729                  # one 8 km square, into data/natio
 gh workflow run nationwide.yml -f states=Brandenburg,Sachsen
 gh workflow run nationwide.yml -f states=Hessen -f then='Bayern;Berlin,Bremen'   # one run after the other
 gh workflow run nationwide.yml   # only publish again
+gh workflow run nationwide.yml -f country=Liechtenstein   # another country, stored apart and not published
 ```
 
 - **The workflow splits the states over 40 jobs.** Each square's raw result goes to R2 as soon as it is done,

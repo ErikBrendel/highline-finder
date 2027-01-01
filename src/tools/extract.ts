@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import { join } from 'node:path'
 
 /**
- * The OpenStreetMap extract for one German state, downloaded once and kept.
+ * The OpenStreetMap extract for one German state or a country, downloaded once and kept.
  *
  * Shared by the two tools that read one: `npm run osm`, which builds the roads and water the app
  * ships with, and `npm run boundaries`, which traces the borders it draws. Both are run by
@@ -16,10 +16,12 @@ import { join } from 'node:path'
  */
 
 const CACHE = new URL('../../data/cache/', import.meta.url).pathname
-const geofabrik = (state: string) =>
-  state === 'germany'
-    ? 'https://download.geofabrik.de/europe/germany-latest.osm.pbf'
-    : `https://download.geofabrik.de/europe/germany/${state}-latest.osm.pbf`
+const COUNTRIES = ['germany', 'france', 'switzerland', 'liechtenstein', 'austria', 'norway']
+const BRITISH = ['england', 'wales']
+const geofabrik = (area: string) => {
+  const folder = COUNTRIES.includes(area) ? '' : BRITISH.includes(area) ? 'united-kingdom/' : 'germany/'
+  return `https://download.geofabrik.de/europe/${folder}${area}-latest.osm.pbf`
+}
 
 export function extractPath(state: string): string {
   return join(CACHE, `${state}-latest.osm.pbf`)

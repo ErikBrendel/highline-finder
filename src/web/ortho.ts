@@ -2,7 +2,8 @@ import { toWgs84 } from '../shared/geo.js'
 import type { Pos } from '../shared/grid.js'
 import { stackedBitmap, stackedUrl, type StackLayer } from './stacked.js'
 import { stateBox } from './coverage.js'
-import { ORTHO_SURVEYS, SENTINEL, type SurveyLayer } from './surveys.js'
+import { DEV_MODE } from './devMode.js'
+import { ORTHO_ABROAD, ORTHO_SURVEYS, SENTINEL, type SurveyLayer } from './surveys.js'
 
 /**
  * The orthophoto basemap, and the same imagery as a texture for the 3D view.
@@ -49,13 +50,16 @@ export const clipped = (l: SurveyLayer): StackLayer => ({
   minzoom: SURVEYS_FROM,
 })
 
+/** The surveys whose photos are shown. */
+export const PHOTOS = [...(DEV_MODE ? ORTHO_ABROAD : []), ...ORTHO_SURVEYS]
+
 /**
  * Bottom to top, broadest first: what covers the whole country, then every state survey over it.
  *
  * Which surveys those are is in surveys.ts.
  */
 export const ORTHO = stackedUrl('ortho', {
-  layers: [SENTINEL, ...ORTHO_SURVEYS.map(clipped)],
+  layers: [SENTINEL, ...PHOTOS.map(clipped)],
 })
 
 /** Web Mercator, as every tile service means it. */

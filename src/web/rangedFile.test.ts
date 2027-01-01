@@ -37,6 +37,20 @@ it('reads the index once and everything else wanted together in one request', as
   expect(fetched.mock.calls[1]![1].headers).toEqual({ Range: 'bytes=100000-101009,250000-250499' })
 })
 
+it('asks for one range at a time where a server will not join them', async () => {
+  const joining = serve()
+  const fetched = vi.fn(async (url: string, init: RequestInit) =>
+    String((init.headers as Record<string, string>).Range).includes(',') ? new Response('all of it') : joining(url, init),
+  )
+  vi.stubGlobal('fetch', fetched)
+  const pieces = [{ offset: 100_000, length: 900 }, { offset: 250_000, length: 500 }]
+  const file = new RangedFile('https://a.example/a.tif')
+  for (const calls of [3, 5]) {
+    expect(await file.fetch(pieces)).toEqual([bytes(100_000, 900), bytes(250_000, 500)])
+    expect(fetched).toHaveBeenCalledTimes(calls)
+  }
+})
+
 it('names a server that sends the whole file instead', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('all of it', { status: 200 })))
   await expect(new RangedFile('https://a.example/a.tif').fetch([{ offset: 0, length: 8 }])).rejects.toThrow('200 for https://a.example')

@@ -10,7 +10,8 @@ against the public survey of the ground it crosses: <https://highline-finder.org
   Schleswig-Holstein, where they are estimated.
 - About 890,000 lines all over Germany, found by a program and checked by nobody. Zoomed out they are
   drawn as heat, zoomed in one by one, with filters for length, exposure, trees and fall depth.
-- **Developer mode**, at the bottom of the guide, adds 3,317 urban lines (an end on a roof) near Berlin.
+- **Developer mode**, at the bottom of the guide, adds 3,317 urban lines (an end on a roof) near Berlin, and planning in
+  France, Switzerland, Liechtenstein, Austria, England, Wales and Norway with heights only.
 
 **A line that measures well is a geometric possibility, nothing more.** Nothing here checks anchor
 strength, land ownership, access or nature protection. Rigging needs real anchor engineering and the

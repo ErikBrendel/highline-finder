@@ -1,4 +1,4 @@
-import proj4 from 'proj4'
+import proj4, { type Converter } from 'proj4'
 
 /**
  * Brandenburg geobasis rasters are EPSG:25833 (ETRS89 / UTM zone 33N) with DHHN2016 heights.
@@ -43,6 +43,29 @@ export function utm32ToWgs84(e: number, n: number): { lat: number; lon: number }
   const [lon, lat] = zone32.inverse([e, n])
   return { lat, lon }
 }
+
+/** The national grids surveys publish in. Britain's is a few metres off its official transformation. */
+const GRIDS = {
+  utm32: UTM32,
+  utm33: UTM33,
+  lambert93:
+    '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs',
+  lv95:
+    '+proj=somerc +lat_0=46.9524055555556 +lon_0=7.43958333333333 +k_0=1 +x_0=2600000 +y_0=1200000 +ellps=bessel +towgs84=674.374,15.056,405.346,0,0,0,0 +units=m +no_defs',
+  laea:
+    '+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs',
+  bng:
+    '+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 +units=m +no_defs',
+}
+export type GridName = keyof typeof GRIDS
+
+const fromZone33 = Object.fromEntries(
+  Object.entries(GRIDS).map(([name, grid]) => [name, proj4(UTM33, grid)]),
+) as Record<GridName, Converter>
+
+/** A point of this project's grid in another one, and back. */
+export const toGrid = (grid: GridName, e: number, n: number) => fromZone33[grid].forward([e, n]) as [number, number]
+export const fromGrid = (grid: GridName, x: number, y: number) => fromZone33[grid].inverse([x, y]) as [number, number]
 
 /** Half the width of the Web Mercator square, in its own metres. */
 export const MERCATOR_HALF = 20037508.342789244

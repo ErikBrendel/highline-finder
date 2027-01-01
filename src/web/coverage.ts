@@ -1,3 +1,5 @@
+import countries from './countries.json'
+import { DEV_MODE } from './devMode.js'
 import type { Bbox } from './inView.js'
 import states from './states.json'
 
@@ -24,7 +26,12 @@ export interface StateOutline {
 
 export const STATES = states as StateOutline[]
 
-const byName = new Map(STATES.map((o) => [o.name, o.rings]))
+export const COUNTRIES = countries as Omit<StateOutline, 'code'>[]
+
+/** Where lines can be measured: Germany, and in developer mode the other countries with an open surface model. */
+export const MEASURABLE = ['Germany', ...(DEV_MODE ? COUNTRIES.map((c) => c.name) : [])]
+
+const byName = new Map([...STATES, ...COUNTRIES].map((o) => [o.name, o.rings]))
 
 /**
  * How far outside a coarse outline still counts as inside it.
@@ -76,12 +83,12 @@ export function nearState(name: string, lon: number, lat: number, margin = SOURC
 }
 
 /** Whether any of a named state's ground is in the view. */
-export function stateInView(name: string, view: Bbox): boolean {
+export function stateInView(name: string, view: Bbox, margin = SOURCE_MARGIN): boolean {
   const [south, west, north, east] = view
   const inView = ([lon, lat]: number[]) => lon! >= west && lon! <= east && lat! >= south && lat! <= north
   if (byName.get(name)?.some((ring) => ring.some(inView))) return true
   // No corner of the outline is on screen, so the view is all inside, all outside or on one edge.
-  return [west, east].some((lon) => [south, north].some((lat) => nearState(name, lon, lat)))
+  return [west, east].some((lon) => [south, north].some((lat) => nearState(name, lon, lat, margin)))
 }
 
 /**
@@ -97,7 +104,7 @@ export function stateInView(name: string, view: Bbox): boolean {
  */
 export function stateBox(name: string): [number, number, number, number] {
   const rings = byName.get(name)
-  if (!rings) throw new Error(`no outline named ${name} in states.json`)
+  if (!rings) throw new Error(`no outline named ${name}`)
   const points = rings.flat()
   const lons = points.map((p) => p[0]!)
   const lats = points.map((p) => p[1]!)

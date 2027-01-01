@@ -33,6 +33,12 @@ describe('touches', () => {
     expect(touches(saxony, mercator(11.7, 51.6, 11.9, 51.8))).toBe(true)
   })
 
+  it('asks a service with no empty tiles only inside its country, not all over its box', () => {
+    const france: StackLayer = { url: '', bbox: [-5.5, 41, 10, 51.5], within: ['France'] }
+    expect(touches(france, mercator(6.3, 43.7, 6.4, 43.8))).toBe(true)
+    expect(touches(france, mercator(7.8, 48.0, 7.9, 48.1))).toBe(false)
+  })
+
   it('always asks a layer that claims no bounds', () => {
     expect(touches(everywhere, mercator(6.9, 50.9, 7.0, 51.0))).toBe(true)
   })

@@ -1,37 +1,66 @@
 import { writeFile } from 'node:fs/promises'
+import polygonClipping, { type MultiPolygon, type Ring } from 'polygon-clipping'
 
 /**
- * Everything outside Germany, for the map to darken: the world with the country cut out.
+ * Everything without data, for the map to darken: the world with the countries cut out.
  *
- * Run by hand and about never: `npm run uncovered`. The output is committed.
+ * Run by hand and about never: `npm run uncovered`. The output is committed: one file for Germany, one
+ * for developer mode with the other countries too, and their rough outlines for choosing a survey.
  *
- * From OpenStreetMap rather than from VG250 like the state borders, because its outline runs out to
+ * From OpenStreetMap rather than from VG250 like the state borders, because its outlines run out to
  * sea. Cut along the coast, the map would be dark between the islands.
  */
 
-const OUT = new URL('../web/public/uncovered.json', import.meta.url)
-
 const GERMANY = 'R51477'
-/** Degrees, about 100 m. */
-const TOLERANCE = 0.001
-
-const LOOKUP =
-  `https://nominatim.openstreetmap.org/lookup?osm_ids=${GERMANY}` +
-  `&format=geojson&polygon_geojson=1&polygon_threshold=${TOLERANCE}`
+const ABROAD = {
+  R1403916: 'France',
+  R51701: 'Switzerland',
+  R1155955: 'Liechtenstein',
+  R16239: 'Austria',
+  R58447: 'England',
+  R58437: 'Wales',
+  R1059668: 'Norway',
+}
 
 /** As far north and south as a web map goes. */
 const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
 
-async function main() {
-  const res = await fetch(LOOKUP, { headers: { 'User-Agent': 'outline-tool/1.0' } })
+/** The outer rings of each country, simplified to `tolerance` degrees. */
+async function outlines(ids: string[], tolerance: number): Promise<Map<string, Ring[]>> {
+  const res = await fetch(
+    `https://nominatim.openstreetmap.org/lookup?osm_ids=${ids}&format=geojson&polygon_geojson=1&polygon_threshold=${tolerance}`,
+    { headers: { 'User-Agent': 'outline-tool/1.0' } },
+  )
   if (!res.ok) throw new Error(`Nominatim failed: HTTP ${res.status}`)
   const { features } = (await res.json()) as GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
-  const holes = features
-    .flatMap(({ geometry }) => (geometry.type === 'MultiPolygon' ? geometry.coordinates : [geometry.coordinates]))
-    .map(([outer]) => outer!.map((point) => point.map((v) => Math.round(v * 1e4) / 1e4)))
-  const text = JSON.stringify({ type: 'Polygon', coordinates: [WORLD, ...holes] })
-  await writeFile(OUT, `${text}\n`)
-  console.log(`wrote uncovered.json: ${holes.length} holes, ${(text.length / 1024).toFixed(0)} KB`)
+  const scale = 10 / tolerance
+  return new Map(
+    features.map(({ geometry, properties }) => {
+      const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates : [geometry.coordinates]
+      const rings = polygons.map(([outer]) => outer!.map((point) => point.map((v) => Math.round(v * scale) / scale) as Ring[number]))
+      return [`R${properties!.osm_id}`, rings]
+    }),
+  )
+}
+
+async function write(path: string, data: unknown) {
+  const text = JSON.stringify(data)
+  await writeFile(new URL(`../web/${path}`, import.meta.url), `${text}\n`)
+  console.log(`wrote ${path}: ${(text.length / 1024).toFixed(0)} KB`)
+}
+
+const darkOutside = (holes: Ring[]) => ({ type: 'Polygon', coordinates: [WORLD, ...holes] })
+
+async function main() {
+  const fine = await outlines([GERMANY, ...Object.keys(ABROAD)], 0.001)
+  await write('public/uncovered.json', darkOutside(fine.get(GERMANY)!))
+
+  // Neighbours share a border that was simplified twice, so they overlap and leave gaps until joined.
+  const all: MultiPolygon = [...fine.values()].flat().map((ring) => [ring])
+  await write('public/uncovered-dev.json', darkOutside(polygonClipping.union(all).map(([outer]) => outer!)))
+
+  const rough = await outlines(Object.keys(ABROAD), 0.01)
+  await write('countries.json', Object.entries(ABROAD).map(([id, name]) => ({ name, rings: rough.get(id) })))
 }
 
 main().catch((e: unknown) => {

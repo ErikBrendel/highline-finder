@@ -1,4 +1,5 @@
 import type * as maplibregl from 'maplibre-gl'
+import { DEV_MODE } from './devMode.js'
 import { emptyCollection } from './mapFeatures.js'
 import {
   CANOPY_STATES, FOUND_COLOR, HEAT_UNTIL, LINES_FROM, MINE_COLOR, PUBLIC_COLOR, SPAN_CAPS, lineOpacity, lineWidth,
@@ -68,7 +69,7 @@ export const spotClickable = (m: maplibregl.Map, f: maplibregl.MapGeoJSONFeature
 /** Every source and layer over the basemaps, lowest first. The sources start empty. */
 export function addLayers(m: maplibregl.Map) {
   // See `npm run uncovered`. Without the file the map is only less clear, so nothing waits for it.
-  m.addSource('uncovered', { type: 'geojson', data: new URL(`${import.meta.env.BASE_URL}uncovered.json`, location.href).href })
+  m.addSource('uncovered', { type: 'geojson', data: new URL(`${import.meta.env.BASE_URL}uncovered${DEV_MODE ? '-dev' : ''}.json`, location.href).href })
   m.addLayer({
     id: 'uncovered',
     type: 'fill',
