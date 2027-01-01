@@ -24,8 +24,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The blocks in the bucket are Germany's. Built once, since Geofabrik refuses 17 downloads at a time.
+  osm:
+    if: ${{ inputs.country != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: |
+          area="$(echo "$COUNTRY" | tr '[:upper:]' '[:lower:]')"
+          npm run osm -- "$area"
+          npm run osm:buildings -- "$area"
+        env:
+          COUNTRY: ${{ inputs.country }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osm
+          path: |
+            data/osm
+            data/osm-buildings
+          retention-days: 1
+
   search:
-    if: ${{ inputs.states != '' || inputs.country != '' }}
+    needs: osm
+    if: ${{ !cancelled() && needs.osm.result != 'failure' && (inputs.states != '' || inputs.country != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
@@ -42,14 +68,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The blocks in the bucket are Germany's.
       - if: ${{ inputs.country != '' }}
-        run: |
-          area="$(echo "$COUNTRY" | tr '[:upper:]' '[:lower:]')"
-          npm run osm -- "$area"
-          npm run osm:buildings -- "$area"
-        env:
-          COUNTRY: ${{ inputs.country }}
+        uses: actions/download-artifact@v8
+        with:
+          name: osm
+          path: data
       # A chunk too big for the memory is to be killed itself, at once, and not slow the machine down
       # until GitHub gives it up.
       - run: |
