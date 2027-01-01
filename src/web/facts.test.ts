@@ -38,6 +38,10 @@ describe('lineFacts', () => {
     })
   })
 
+  it('flags a line that is more no-fall zone than walk', () => {
+    expect(fact({ ...line(), walk: 99 }, 'No-fall zones')).toMatchObject({ value: '101 m', flagged: 'bad' })
+  })
+
   it('flags trees, a steep line and a road that is too close', () => {
     const crossings = [{ d: 60, offset: 0, tier: 'street' }, { d: 90, offset: 0, tier: 'path' }] as Candidate['crossings']
     const l = line(

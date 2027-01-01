@@ -1,5 +1,5 @@
 import { requiredOver } from '../shared/roads.js'
-import type { PlannedLine } from '../shared/plan.js'
+import { groundedShare, type PlannedLine } from '../shared/plan.js'
 import type { Stretch } from '../shared/scoring.js'
 import type { Params, RoadTier } from '../shared/types.js'
 import { decimal, fixed, t } from './i18n.js'
@@ -52,12 +52,13 @@ function noFallText(zones: Stretch[], length: number): string {
 }
 
 export function lineFacts(
-  { candidate: c, metrics: m, noFall, walk }: PlannedLine,
+  line: PlannedLine,
   cover: Cover | null,
   p: Params,
   /** What is missing: some of the ground along the span, or the ground under an anchor. */
   missing: { ground: boolean; anchor: boolean },
 ): Fact[] {
+  const { candidate: c, metrics: m, noFall, walk } = line
   const short = m.clearanceMargin < 0
   const blocked = m.canopyBlockedFraction
   const crossings = c.crossings ?? []
@@ -105,7 +106,7 @@ export function lineFacts(
       value: missing.ground ? DASH : `${(c.length - walk).toFixed(0)} m`,
       detail: missing.ground ? t('not measured', 'nicht gemessen') : noFallText(noFall, c.length),
       tone: 'nofall',
-      flagged: false,
+      flagged: !missing.ground && groundedShare(line) > 0 && 'bad',
     },
     {
       label: t('Through trees', 'Durch Bäume'),

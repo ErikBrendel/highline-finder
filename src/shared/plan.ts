@@ -54,6 +54,9 @@ export interface PlannedLine {
   walk: number
 }
 
+/** By how much a line's no-fall zones exceed half of it, as a share of its length. 0 for one that is mostly walked over air. */
+export const groundedShare = ({ candidate, walk }: PlannedLine): number => Math.max(0, 0.5 - walk / candidate.length)
+
 /**
  * A height to stand an anchor on when the survey has not covered the ground under it.
  *

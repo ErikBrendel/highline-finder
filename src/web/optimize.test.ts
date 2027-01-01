@@ -12,7 +12,7 @@ import {
 import { windowsFor } from './terrain.js'
 import { measuredHalfWidth } from '../shared/profile.js'
 import { Grid } from '../shared/grid.js'
-import { planLine } from '../shared/plan.js'
+import { groundedShare, planLine } from '../shared/plan.js'
 import { DEFAULT_PARAMS } from '../pipeline/params.js'
 
 const p = DEFAULT_PARAMS
@@ -164,6 +164,26 @@ describe('optimizeFrame', () => {
       const settled = await settle(reach)
       expect(optimizeStep(settled, opts(reach), PLANNED_REFINE_FINEST)).toBeNull()
     }
+  })
+})
+
+describe('a line lying on the ground', () => {
+  it('is walked off it before its score counts', async () => {
+    // A slot 40 m wide in ground falling to the north. A longer line scores better and lies on more of the bank.
+    const slot = Grid.filled(400, 400, 408000, 5784400, 1)
+    for (let i = 0; i < slot.data.length; i++) slot.data[i] = (Math.abs((i % 400) + 0.5 - 200) < 20 ? 35 : 60) - (400 - Math.floor(i / 400)) * 0.05
+    const start = { a: at(110, 200), b: at(230, 200) }
+    const o = { origin: start, ground: slot, surface: slot, sagRatio: 0.05, params: p, rig: null, reach: 1 }
+    const grounded = (pl: typeof start) => groundedShare(planLine(pl.a, pl.b, slot, slot, 0.05, p)!)
+
+    expect(grounded(start)).toBeGreaterThan(0.15)
+    let walk: { plan: typeof start; spacing: number } | null = { plan: start, spacing: startingSpacing(1) }
+    let end = start
+    for (let i = 0; i < 500 && walk; i++) {
+      end = walk.plan
+      walk = await optimizeFrame(end, o, walk.spacing)
+    }
+    expect(grounded(end)).toBeLessThan(0.05)
   })
 })
 

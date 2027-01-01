@@ -10,7 +10,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
 
 - **A private contact and a way to remove a place**, with a list of places the search leaves out. Today there is only a public
   issue tracker.
-- **Flag a line that runs in the ground.** "No-fall zones 108 m" of 112 m carries no mark, and "optimise" can end there.
 
 ## Simplify
 

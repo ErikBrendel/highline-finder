@@ -1,5 +1,5 @@
 import type { Pos, Sampler } from '../shared/grid.js'
-import { planLine, type RigHeights } from '../shared/plan.js'
+import { groundedShare, planLine, type RigHeights } from '../shared/plan.js'
 import type { Scene } from '../shared/scene.js'
 import type { Params } from '../shared/types.js'
 import { measuredHalfWidth } from '../shared/profile.js'
@@ -12,7 +12,8 @@ import { measuredHalfWidth } from '../shared/profile.js'
  * worth more here than arriving instantly: it shows *which* direction the terrain rewards, which is
  * the thing a person planning a line actually wants to know.
  *
- * Moves are ranked by violations first and score second, so a line that does not yet qualify walks
+ * Moves are ranked by violations first and score second, both after how far a line is mostly no-fall
+ * zone: clearance is waived there, so a line lying on the ground breaks nothing. So a line that does not yet qualify walks
  * toward qualifying before it starts polishing. The count on its own is a step function with no
  * downhill direction, which is why the score carries a continuous penalty for how badly each
  * constraint is broken -- that is what gives an anchor inside a building a direction to walk. The
@@ -153,16 +154,24 @@ interface Options {
   ensure?: (plan: Plan, spacing: number) => Promise<unknown>
 }
 
-function rank(a: Pos, b: Pos, o: Options): { violations: number; score: number } | null {
-  const r = planLine(a, b, o.ground, o.surface, o.sagRatio, o.params, o.rig, o.scene)
-  if (!r) return null
-  return { violations: r.violations.length, score: r.candidate.score }
+interface Rank {
+  /** To a tenth of a per cent, so that rounding noise does not outrank the score. */
+  grounded: number
+  violations: number
+  score: number
 }
 
-const better = (
-  x: { violations: number; score: number },
-  y: { violations: number; score: number },
-) => x.violations < y.violations || (x.violations === y.violations && x.score > y.score)
+function rank(a: Pos, b: Pos, o: Options): Rank | null {
+  const r = planLine(a, b, o.ground, o.surface, o.sagRatio, o.params, o.rig, o.scene)
+  if (!r) return null
+  return { grounded: Math.round(groundedShare(r) * 1000), violations: r.violations.length, score: r.candidate.score }
+}
+
+const better = (x: Rank, y: Rank) => {
+  if (x.grounded !== y.grounded) return x.grounded < y.grounded
+  if (x.violations !== y.violations) return x.violations < y.violations
+  return x.score > y.score
+}
 
 const within = (p: Pos, origin: Pos, radius: number) =>
   Math.hypot(p.e - origin.e, p.n - origin.n) <= radius + 1e-9
