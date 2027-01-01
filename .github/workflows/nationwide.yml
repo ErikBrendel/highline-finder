@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The blocks in the bucket are Germany's. Built once, since Geofabrik refuses 17 downloads at a time.
+  # The blocks in the bucket are Germany's. Built once, to download the extract from Geofabrik once and not 40 times.
   osm:
     if: ${{ inputs.country != '' }}
     runs-on: ubuntu-latest

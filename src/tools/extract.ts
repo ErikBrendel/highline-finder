@@ -3,6 +3,7 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { join } from 'node:path'
+import { persistently } from '../pipeline/persistently.js'
 
 /**
  * The OpenStreetMap extract for one German state or a country, downloaded once and kept.
@@ -43,7 +44,7 @@ export async function ensureExtract(state: string, fresh = false): Promise<strin
   await mkdir(CACHE, { recursive: true })
   const url = geofabrik(state)
   console.log(`${state}: downloading ${url}`)
-  const res = await fetch(url, { headers: { 'User-Agent': 'highline-finder/0.1' } })
+  const res = await persistently(() => fetch(url, { headers: { 'User-Agent': 'highline-finder/0.1' } }))
   if (!res.ok || !res.body) throw new Error(`${state}: extract download failed, HTTP ${res.status}`)
   // Into a side file first, so an interrupted download is never mistaken for a cached extract.
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(`${path}.part`))
