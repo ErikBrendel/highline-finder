@@ -13,7 +13,8 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
 
 ## Simplify
 
-- **Speed.** Opening a line on a phone over 4G took 7.4 s and 12 MB, with the page blocked for up to 2.4 s.
+- **Speed.** Opening a line on a phone over 4G takes about 9 s and 12 to 13 MB, with the page blocked for up to 1.4 s.
+  Our own code is 0.7 MB of that; the rest is mostly the survey's surface model (4 MB) and aerial photos (3.5 MB).
 
 ## Planner
 

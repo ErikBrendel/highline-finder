@@ -365,9 +365,9 @@ function onQuad([ha, hb, hc, hd]: Quad, du: number, dv: number, lower: boolean):
     : hd + (hc - hd) * (1 - du) + (hb - hd) * (1 - dv)
 }
 
-
 export function meshOf(patch: Patch, datum = 0, layer: MeshLayer = 'solid'): MeshData {
   const { side, step, cover, guessed } = patch
+  if (layer === 'sketch' && !guessed) return EMPTY_MESH
   const half = ((side - 1) * step) / 2
   const positions = new Float32Array(side * side * 3)
   // Under the canopy the solid ground is brown, not green: the green has moved to its own sheet.
@@ -380,20 +380,21 @@ export function meshOf(patch: Patch, datum = 0, layer: MeshLayer = 'solid'): Mes
         ),
   )
 
-  /** A building is solid to its roof; everything else stands on the earth it is measured from. */
-  const at = (i: number) => heightOf(patch, layer, i)
-
+  const heights = new Float32Array(side * side)
   for (let row = 0; row < side; row++) {
     for (let col = 0; col < side; col++) {
       const i = row * side + col
-      const h = at(i)
+      // A building is solid to its roof; everything else stands on the earth it is measured from.
+      const h = heightOf(patch, layer, i)
+      heights[i] = h
       positions[i * 3] = col * step - half
       positions[i * 3 + 1] = Number.isNaN(h) ? 0 : h - datum
       positions[i * 3 + 2] = row * step - half
     }
   }
 
-  const indices: number[] = []
+  const room = new Uint32Array((side - 1) * (side - 1) * 6)
+  let used = 0
   const drawn = new Uint8Array((side - 1) * (side - 1))
   for (let row = 0; row + 1 < side; row++) {
     for (let col = 0; col + 1 < side; col++) {
@@ -401,21 +402,37 @@ export function meshOf(patch: Patch, datum = 0, layer: MeshLayer = 'solid'): Mes
       const b = a + 1
       const c = a + side
       const d = c + 1
-      if (Number.isNaN(at(a) + at(b) + at(c) + at(d))) continue
+      if (Number.isNaN(heights[a]! + heights[b]! + heights[c]! + heights[d]!)) continue
       const sketched = !!guessed && !!(guessed[a]! | guessed[b]! | guessed[c]! | guessed[d]!)
       if (sketched !== (layer === 'sketch')) continue
       // The canopy sheet covers only cells that are all four of them canopy. A quad with one foot
       // on open ground would slope from the treetops down to the field beside them, which is a
       // hillside that is not there. Where it stops instead, `skirt` closes it with a vertical wall.
-      if (layer === 'canopy' && [a, b, c, d].some((k) => cover[k] !== COVER.canopy)) continue
+      if (
+        layer === 'canopy' &&
+        (cover[a] !== COVER.canopy || cover[b] !== COVER.canopy || cover[c] !== COVER.canopy || cover[d] !== COVER.canopy)
+      ) continue
       drawn[row * (side - 1) + col] = 1
-      indices.push(a, c, b, b, c, d)
+      room[used++] = a
+      room[used++] = c
+      room[used++] = b
+      room[used++] = b
+      room[used++] = c
+      room[used++] = d
     }
   }
-  const mesh = { positions, colors, indices: Uint32Array.from(indices) }
+  const indices = room.slice(0, used)
+  const mesh = { positions, colors, indices }
   if (layer === 'solid') return closeCuts(patch, mesh, datum)
   if (layer !== 'canopy') return mesh
   return skirt(patch, positions, colors, indices, drawn, datum)
+}
+
+const withMore = (indices: Uint32Array, more: number[]) => {
+  const out = new Uint32Array(indices.length + more.length)
+  out.set(indices)
+  out.set(more, indices.length)
+  return out
 }
 
 /** The colour of a building's section where the edge of the model cuts through it. */
@@ -433,7 +450,7 @@ function closeCuts(patch: Patch, mesh: MeshData, datum: number): MeshData {
   const { side, height, ground, cover } = patch
   const p = mesh.positions
   const added: number[] = []
-  const indices = Array.from(mesh.indices)
+  const walls: number[] = []
   const top = (i: number) => (cover[i] === COVER.building ? height[i]! : ground[i]!)
   const last = side - 1
   // Each edge of the patch, as the index of the vertex at position k along it, and which way is out.
@@ -457,7 +474,7 @@ function closeCuts(patch: Patch, mesh: MeshData, datum: number): MeshData {
       const alongX = p[v * 3]! - p[u * 3]!
       const alongZ = p[v * 3 + 2]! - p[u * 3 + 2]!
       const outwards = alongX * outZ - alongZ * outX > 0
-      indices.push(
+      walls.push(
         ...(outwards
           ? [base, base + 2, base + 1, base + 1, base + 2, base + 3]
           : [base, base + 1, base + 2, base + 1, base + 3, base + 2]),
@@ -471,7 +488,7 @@ function closeCuts(patch: Patch, mesh: MeshData, datum: number): MeshData {
   const colors = new Float32Array(positions.length)
   colors.set(mesh.colors)
   for (let i = p.length; i < positions.length; i += 3) colors.set(CUT_RGB, i)
-  return { positions, colors, indices: Uint32Array.from(indices) }
+  return { positions, colors, indices: withMore(mesh.indices, walls) }
 }
 
 /**
@@ -495,13 +512,14 @@ function skirt(
   patch: Patch,
   sheet: Float32Array,
   sheetColors: Float32Array,
-  indices: number[],
+  indices: Uint32Array,
   drawn: Uint8Array,
   datum: number,
 ): MeshData {
   const { side, ground } = patch
   const feet: number[] = []
   const footColors: number[] = []
+  const walls: number[] = []
   const below = new Map<number, number>()
   const green = COVER_RGB[COVER.canopy]
 
@@ -518,7 +536,7 @@ function skirt(
 
   const covered = (row: number, col: number) =>
     row >= 0 && col >= 0 && row + 1 < side && col + 1 < side && drawn[row * (side - 1) + col]
-  const wall = (u: number, v: number) => indices.push(u, under(u), v, v, under(u), under(v))
+  const wall = (u: number, v: number) => walls.push(u, under(u), v, v, under(u), under(v))
 
   for (let row = 0; row + 1 < side; row++) {
     for (let col = 0; col + 1 < side; col++) {
@@ -537,7 +555,7 @@ function skirt(
   const colors = new Float32Array(sheetColors.length + footColors.length)
   colors.set(sheetColors)
   colors.set(footColors, sheetColors.length)
-  return { positions, colors, indices: Uint32Array.from(indices) }
+  return { positions, colors, indices: withMore(indices, walls) }
 }
 
 /** Stands in for a surface that is not there, so a mesh always exists and is simply empty. */
@@ -621,8 +639,12 @@ export function withFineGround(
   const half = ((side - 1) * step) / 2
   const squares = merged(wanted)
 
-  const positions = Array.from(mesh.positions)
-  const colorsAdded: number[] = []
+  const cells = squares.reduce((sum, { c0, r0, c1, r1 }) => sum + ((c1 - c0) * step + 1) * ((r1 - r0) * step + 1), 0)
+  const positions = new Float32Array(mesh.positions.length + cells * 3)
+  positions.set(mesh.positions)
+  const covers = new Uint8Array(cells)
+  const firstCell = mesh.positions.length / 3
+  let id = firstCell
   const missing = new Set<number>()
   const fineIds = squares.map(({ c0, r0, c1, r1 }) => {
     const w = (c1 - c0) * step + 1
@@ -634,11 +656,12 @@ export function withFineGround(
         const n = north - r0 * step - v
         const [ci, cj] = [Math.floor(e), Math.floor(n)]
         const height = at(ci, cj)
-        const id = positions.length / 3
         if (Number.isNaN(height)) missing.add(id)
-        positions.push(c0 * step + u - half, Number.isNaN(height) ? 0 : height - datum, r0 * step + v - half)
-        colorsAdded.push(coverAt(ci, cj))
-        ids[v * w + u] = id
+        positions[id * 3] = c0 * step + u - half
+        positions[id * 3 + 1] = Number.isNaN(height) ? 0 : height - datum
+        positions[id * 3 + 2] = r0 * step + v - half
+        covers[id - firstCell] = coverAt(ci, cj)
+        ids[v * w + u] = id++
       }
     }
     return { ids, w }
@@ -668,14 +691,22 @@ export function withFineGround(
 
   const fanned = new Set<number>()
   const quad = new Array<number>(3)
+  const untouched = new Uint32Array(mesh.indices.length)
+  let kept = 0
   for (let t = 0; t < mesh.indices.length; t += 3) {
-    const tri = [mesh.indices[t]!, mesh.indices[t + 1]!, mesh.indices[t + 2]!]
-    if (tri.some((v) => v >= side * side)) {
-      indices.push(...tri)
+    const a = mesh.indices[t]!
+    const b = mesh.indices[t + 1]!
+    const c = mesh.indices[t + 2]!
+    const col = Math.min(a % side, b % side, c % side)
+    const row = Math.floor(Math.min(a, b, c) / side)
+    const wall = a >= side * side || b >= side * side || c >= side * side
+    if (wall || !squares.some((q) => col + 1 >= q.c0 && col <= q.c1 && row + 1 >= q.r0 && row <= q.r1)) {
+      untouched[kept++] = a
+      untouched[kept++] = b
+      untouched[kept++] = c
       continue
     }
-    const col = Math.min(...tri.map((v) => v % side))
-    const row = Math.min(...tri.map((v) => Math.floor(v / side)))
+    const tri = [a, b, c]
     if (squares.some((q) => col >= q.c0 && col < q.c1 && row >= q.r0 && row < q.r1)) continue
     const corners: [number, number][] = [[col, row], [col + 1, row], [col + 1, row + 1], [col, row + 1]]
     const onEdge = corners.map(([c, r]) => squareOn(c, r))
@@ -728,8 +759,39 @@ export function withFineGround(
 
   const colors = new Float32Array(positions.length)
   colors.set(mesh.colors)
-  colors.set(colorsOf(Uint8Array.from(colorsAdded)), mesh.colors.length)
-  return { positions: Float32Array.from(positions), colors, indices: Uint32Array.from(indices) }
+  colors.set(colorsOf(covers), mesh.colors.length)
+  return { positions, colors, indices: withMore(untouched.subarray(0, kept), indices) }
+}
+
+/** The same normals as three's `computeVertexNormals`, in a fraction of its time. */
+export function normalsOf({ positions: p, indices }: MeshData): Float32Array {
+  const out = new Float32Array(p.length)
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t]! * 3
+    const b = indices[t + 1]! * 3
+    const c = indices[t + 2]! * 3
+    const ux = p[c]! - p[b]!
+    const uy = p[c + 1]! - p[b + 1]!
+    const uz = p[c + 2]! - p[b + 2]!
+    const vx = p[a]! - p[b]!
+    const vy = p[a + 1]! - p[b + 1]!
+    const vz = p[a + 2]! - p[b + 2]!
+    const nx = uy * vz - uz * vy
+    const ny = uz * vx - ux * vz
+    const nz = ux * vy - uy * vx
+    for (const i of [a, b, c]) {
+      out[i] = out[i]! + nx
+      out[i + 1] = out[i + 1]! + ny
+      out[i + 2] = out[i + 2]! + nz
+    }
+  }
+  for (let i = 0; i < out.length; i += 3) {
+    const length = Math.hypot(out[i]!, out[i + 1]!, out[i + 2]!) || 1
+    out[i] = out[i]! / length
+    out[i + 1] = out[i + 1]! / length
+    out[i + 2] = out[i + 2]! / length
+  }
+  return out
 }
 
 /** Squares that overlap or touch, drawn as the one square holding them all. */

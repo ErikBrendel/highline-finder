@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overlay, polyline, type Seg } from './segments.js'
-import { COVER, COVER_RGB, CUT_RGB, colorsOf, coverOf, drape, extentOf, fillGaps, fineSquaresAround, groundAround, meshOf, samplePatch, withFineGround, standingHeight, type Readers } from './terrainMesh.js'
+import { COVER, COVER_RGB, CUT_RGB, colorsOf, coverOf, drape, extentOf, fillGaps, fineSquaresAround, groundAround, meshOf, normalsOf, samplePatch, withFineGround, standingHeight, type Readers } from './terrainMesh.js'
 
 const centre = { e: 400_000, n: 5_785_000 }
 
@@ -55,6 +55,16 @@ describe('cover', () => {
 
   it('calls open water water', () => {
     expect(classOf({ water: () => true })).toBe(COVER.water)
+  })
+})
+
+describe('normalsOf', () => {
+  it('points up from a slope, leaning downhill', () => {
+    const slope = { ground: (e: number) => 50 + (e - centre.e), surface: (e: number) => 50 + (e - centre.e) }
+    const [x, y, z] = normalsOf(meshOf(samplePatch(centre, 10, 3, flat(slope)))).slice(12, 15)
+    expect(x).toBeCloseTo(-Math.SQRT1_2)
+    expect(y).toBeCloseTo(Math.SQRT1_2)
+    expect(z).toBeCloseTo(0)
   })
 })
 
