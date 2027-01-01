@@ -1,4 +1,5 @@
 import { osmUrl } from './hosts.js'
+import { ask } from './servers.js'
 
 /**
  * Which blocks a build produced, and under which version they are published.
@@ -20,9 +21,8 @@ interface Built {
 export function blockIndex(folder: '' | 'buildings/'): () => Promise<Built> {
   let index: Promise<Built> | null = null
   return () => {
-    index ??= fetch(osmUrl(`${folder}index.json`), { cache: 'no-cache' })
+    index ??= ask(osmUrl(`${folder}index.json`), { cache: 'no-cache' })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`${res.status} for the OSM block index ${folder}`)
         const parsed = (await res.json()) as { version: string; blocks: string[] }
         return { version: parsed.version, blocks: new Set(parsed.blocks) }
       })

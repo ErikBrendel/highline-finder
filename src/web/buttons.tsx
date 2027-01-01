@@ -1,4 +1,5 @@
 import { t } from './i18n.js'
+import { ServerError, readable } from './servers.js'
 
 export const CloseButton = ({ onClick, disabled = false, title = t('Close', 'Schließen') }: {
   onClick: () => void
@@ -6,6 +7,14 @@ export const CloseButton = ({ onClick, disabled = false, title = t('Close', 'Sch
   title?: string
 }) => (
   <button className="close" onClick={onClick} disabled={disabled} title={title} aria-label={t('Close', 'Schließen')}>&times;</button>
+)
+
+/** What went wrong, and a way to ask again where a server was the reason. */
+export const Failure = ({ error, onRetry }: { error: unknown; onRetry: () => void }) => (
+  <>
+    {readable(error)}{' '}
+    {error instanceof ServerError && <button className="again" onClick={onRetry}>{t('Try again', 'Noch einmal versuchen')}</button>}
+  </>
 )
 
 export const FullViewButton = ({ onClick, title }: { onClick: () => void; title: string }) => (

@@ -6,6 +6,7 @@ import { fromArchive } from './archive.js'
 import { proxied } from './hosts.js'
 import { nearState } from './coverage.js'
 import { report } from './report.js'
+import { ask } from './servers.js'
 import type { GeoTIFFImage } from 'geotiff'
 import { fetchIfThere, partLayer, remoteImage, tileLayer, wcsLayer, type Layer } from './layers.js'
 
@@ -197,8 +198,7 @@ export const niedersachsen = survey({
     async read(e, n, into) {
       const { lat, lon } = utm32ToWgs84(e + 500, n + 500)
       const catalogue = 'https://dom.stac.lgln.niedersachsen.de/collections/dom1/items'
-      const res = await fetch(`${catalogue}?bbox=${lon},${lat},${lon + 1e-6},${lat + 1e-6}&limit=20`)
-      if (!res.ok) throw new Error(`${res.status} for ${catalogue}`)
+      const res = await ask(`${catalogue}?bbox=${lon},${lat},${lon + 1e-6},${lat + 1e-6}&limit=20`)
       const { features } = (await res.json()) as { features: { id: string; assets: Record<string, { href: string }> }[] }
       const newest = features
         .filter((f) => f.id.startsWith(`dom1_32_${e / 1000}_${n / 1000}_`))
@@ -439,9 +439,9 @@ export const HOLES = 0.01
 
 /**
  * Fills a square of 1 m cells with as many surveys' surface models as that takes, and returns those
- * that had some of it.
+ * that had some of it. What kept the others from answering goes into `refusals`.
  */
-export async function readSurface(surface: Grid): Promise<Source[]> {
+export async function readSurface(surface: Grid, refusals: unknown[] = []): Promise<Source[]> {
   const { e0, n1, w: size, data } = surface
   const n0 = n1 - size
   const mid = { e: e0 + size / 2, n: n0 + size / 2 }
@@ -454,6 +454,7 @@ export async function readSurface(surface: Grid): Promise<Source[]> {
       if (!(await source.surface.fill(e0, n0, size, into))) continue
     } catch (e) {
       report(`fetching the surface model at ${e0},${n0} from ${source.id}`, e)
+      refusals.push(e)
       continue
     }
     const before = empty

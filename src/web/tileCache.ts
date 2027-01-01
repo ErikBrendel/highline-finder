@@ -1,5 +1,6 @@
 import { addProtocol } from 'maplibre-gl'
 import { report } from './report.js'
+import { ServerError, ask } from './servers.js'
 
 /**
  * Persistent basemap tile cache.
@@ -159,7 +160,7 @@ async function write(url: string, bytes: ArrayBuffer): Promise<void> {
 async function kept(url: string, res: Response): Promise<ArrayBuffer> {
   if (/xml|html|^text\//.test(res.headers.get('content-type') ?? '')) {
     const said = new DOMParser().parseFromString(await res.text(), 'text/html').body.textContent ?? ''
-    throw new Error(`the server answered with a message instead: ${said.replace(/\s+/g, ' ').trim().slice(0, 200)}`)
+    throw new ServerError(url, res.status, said.replace(/\s+/g, ' ').trim().slice(0, 200))
   }
   const bytes = await res.arrayBuffer()
   void write(url, bytes).catch((e: unknown) => report('writing a tile to the cache', e))
@@ -179,9 +180,7 @@ export function installTileCache(): void {
     const hit = await read(url).catch(cacheMiss)
     if (hit) return { data: hit }
 
-    const res = await fetch(url, { signal: abortController.signal })
-    if (!res.ok) throw new Error(`tile ${res.status} for ${url}`)
-    return { data: await kept(url, res) }
+    return { data: await kept(url, await ask(url, { signal: abortController.signal })) }
   })
 }
 
@@ -194,9 +193,7 @@ export function installTileCache(): void {
 export async function fetchCached(url: string, signal?: AbortSignal): Promise<ArrayBuffer> {
   const hit = await read(url).catch(cacheMiss)
   if (hit) return hit
-  const res = await fetch(url, { signal })
-  if (!res.ok) throw new Error(`${res.status} for ${url}`)
-  return kept(url, res)
+  return kept(url, await ask(url, { signal }))
 }
 
 /**

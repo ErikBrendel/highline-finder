@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
-import { CloseButton, FullViewButton } from './buttons.js'
+import { CloseButton, FullViewButton, Failure } from './buttons.js'
 import { DEV_MODE } from './devMode.js'
 import type { Candidate, Params, ProfileSample } from '../shared/types.js'
 import { DASH, lineFacts } from './facts.js'
@@ -285,8 +285,9 @@ interface Props {
   at: { a: LatLon; b: LatLon } | null
   /** Whether the line is drawn without ever being measured. */
   tooLong: boolean
-  /** Why there is no chart, or null while one may still arrive. */
-  failed: string | null
+  /** What could not be fetched for this line, each null where nothing failed. Without terrain there is no chart. */
+  failures: { terrain: unknown; surface: unknown; roads: unknown }
+  onRetry: () => void
   /** Whether elevation is still arriving, which is what makes a gap in the chart temporary. */
   fetching: boolean
   /**
@@ -368,10 +369,11 @@ const MIN_WIDTH = 360
 const KEEP_VISIBLE = 40
 
 export function Details({
-  c, profile, wings, cover, params, roadState, onRoof, planned, at, tooLong, failed, fetching,
+  c, profile, wings, cover, params, roadState, onRoof, planned, at, tooLong, failures, onRetry, fetching,
   found, canopy, assumedRoof, earthMoved, sag, onSag, whole, full, onFull, onMoveAnchor, optimizing, offer, onOptimize,
   rig, onRig, onFlip, picked, onPick, onClose, keep, editable, holding, companions, onCompanion, lineSwitches,
 }: Props) {
+  const refusedSurface = failures.surface != null && <p><Failure error={failures.surface} onRetry={onRetry} /></p>
   /**
    * How much room the profile has, which is the only thing that decides how it is drawn.
    *
@@ -600,7 +602,7 @@ export function Details({
               ? t('not measured yet', 'noch nicht gemessen')
               : tooLong
                 ? t('too long to measure', 'zu lang zum Messen')
-                : failed
+                : failures.terrain
                   ? t('could not measure', 'Messen nicht möglich')
                   : t('measuring…', 'wird gemessen …')}
         </strong>
@@ -719,19 +721,10 @@ export function Details({
                       `Lines über ${decimal(PLANNED_MAX_SPAN / 1000)} km werden nur gezeichnet, nicht gemessen.`,
                     )}
                   </span>
-                ) : failed ? (
+                ) : failures.terrain ? (
                   <span className="chartfail">
                     <strong>{noProfile()}</strong>
-                    {failed}
-                    <em>
-                      {t(
-                        'Elevation comes from the German state surveys. Outside Germany there is nothing ' +
-                          'to fetch; inside it, this is a request that failed — the browser console ' +
-                          'has the detail.',
-                        'Die Höhen kommen von den deutschen Landesvermessungsämtern. Außerhalb Deutschlands gibt es ' +
-                          'keine; innerhalb ist eine Anfrage fehlgeschlagen – Genaueres steht in der Browser-Konsole.',
-                      )}
-                    </em>
+                    <span><Failure error={failures.terrain} onRetry={onRetry} /></span>
                   </span>
                 ) : (
                   <>
@@ -768,6 +761,7 @@ export function Details({
                   ? t('Still measuring this line…', 'Diese Line wird noch gemessen …')
                   : t(`No elevation for ${pctUnmeasured} of this line`, `Keine Höhen für ${pctUnmeasured} dieser Line`)}
               </b>
+              {!fetching && failures.terrain != null && <div><Failure error={failures.terrain} onRetry={onRetry} /></div>}
               <div>
                 {assumedEnds > 0 && (
                   <>
@@ -795,11 +789,9 @@ export function Details({
                         'Vor allem beim Abstand: Die engste Stelle kann in der Lücke liegen.',
                     )
                   : t(
-                      'Its elevation could not be loaded, or it lies outside Germany. Any figures below ' +
-                        'describe the rest, which makes every one of them the best case — the tightest ' +
+                      'Any figures below describe the rest, which makes every one of them the best case — the tightest ' +
                         'clearance may be in the stretch nobody measured.',
-                      'Die Höhen ließen sich nicht laden, oder die Stelle liegt außerhalb Deutschlands. Die Zahlen ' +
-                        'unten beschreiben den Rest und sind damit der günstigste Fall – der kleinste Abstand ' +
+                      'Die Zahlen unten beschreiben den Rest und sind damit der günstigste Fall – der kleinste Abstand ' +
                         'kann in dem Stück liegen, das niemand gemessen hat.',
                     )}
               </div>
@@ -953,6 +945,7 @@ export function Details({
           {/* What the figures above are worth, one line each until asked. */}
           {canopy === 'estimated' && (
             <Caveat title={t('Tree heights are estimated', 'Baumhöhen sind geschätzt')}>
+              {refusedSurface}
               {t(
                 <>
                   No surface model for this ground can be read, so the trees come from Meta and
@@ -969,6 +962,7 @@ export function Details({
           )}
           {canopy === 'none' && (
             <Caveat title={t('No tree heights for this ground', 'Keine Baumhöhen für dieses Gelände')}>
+              {refusedSurface}
               {t(
                 <>
                   Neither a survey&rsquo;s surface model nor the canopy map could be read here, so this line
@@ -1027,15 +1021,14 @@ export function Details({
           )}
           {roadState === 'failed' && (
             <Caveat title={t('Roads and water did not load', 'Straßen und Wasser nicht geladen')}>
+              <p><Failure error={failures.roads} onRetry={onRetry} /></p>
               {t(
-                'The OpenStreetMap data for this ground could not be fetched. Until it is, a span ' +
+                'Until they do, a span ' +
                   'over a road reads as a span over a field, and a span over a lake is held to the ' +
-                  'three metres this search asks over ground rather than the one it asks over water. ' +
-                  'Moving an anchor asks again.',
-                'Die OpenStreetMap-Daten für dieses Gelände ließen sich nicht laden. Bis dahin zählt eine Line über ' +
+                  'three metres this search asks over ground rather than the one it asks over water.',
+                'Bis dahin zählt eine Line über ' +
                   'eine Straße wie eine über ein Feld, und über einem See gelten die drei Meter, die die Suche ' +
-                  'über Boden verlangt, statt des einen über Wasser. Wenn du einen Anker bewegst, wird noch ' +
-                  'einmal gefragt.',
+                  'über Boden verlangt, statt des einen über Wasser.',
               )}
             </Caveat>
           )}

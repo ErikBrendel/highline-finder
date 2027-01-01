@@ -7,14 +7,13 @@ import { linesUrl } from './hosts.js'
 import type { Bbox } from './inView.js'
 import { ALL_HEAT_FROM, HEAT_UNTIL, LINES_FROM } from './mapStyle.js'
 import { report } from './report.js'
+import { ask } from './servers.js'
 
 /** Metres loaded around the view: a line reaches 500 m out of its square, and a short pan costs nothing. */
 const MARGIN = CHUNK_M / 4
 
 async function load<T>(path: string): Promise<T> {
-  const res = await fetch(linesUrl(path))
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`)
-  return (await res.json()) as T
+  return (await (await ask(linesUrl(path))).json()) as T
 }
 
 /** Loads each path once, and again only if it failed. */
@@ -50,6 +49,7 @@ export interface Nationwide {
   lines: FoundLine[]
   loading: boolean
   error: unknown
+  retry: () => void
 }
 
 /** What the search found, a view at a time. */
@@ -59,9 +59,14 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
   const [all, setAll] = useState<Overview | null>(null)
   const [held, setHeld] = useState<{ key: string; lines: FoundLine[] }>({ key: '', lines: [] })
   const [error, setError] = useState<unknown>(null)
+  const [attempt, setAttempt] = useState(0)
+  const retry = () => {
+    setError(null)
+    setAttempt((n) => n + 1)
+  }
 
   useEffect(() => {
-    if (!enabled || index) return
+    if (!enabled || few) return
     const failed = (e: unknown) => {
       report('loading what the nationwide search found', e)
       setError(e)
@@ -72,7 +77,7 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
         setFew(await overviewFile(`${found.version}/${FEW_LINES}`))
       })
       .catch(failed)
-  }, [enabled])
+  }, [enabled, attempt])
 
   const heatKey = useMemo(() => {
     if (!enabled || !index || !view || zoom < ALL_HEAT_FROM || zoom >= HEAT_UNTIL) return ''
@@ -117,7 +122,7 @@ export function useNationwide(enabled: boolean, view: Bbox | null, zoom: number)
     return () => {
       stale = true
     }
-  }, [key])
+  }, [key, attempt])
 
-  return { index, overview, lines: held.lines, loading: enabled && !error && (!index || held.key !== key), error }
+  return { index, overview, lines: held.lines, loading: enabled && !error && (!index || held.key !== key), error, retry }
 }

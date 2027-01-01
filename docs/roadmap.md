@@ -12,9 +12,6 @@ From the code check and the synthetic user test of 01.01.2027 ([report](syntheti
   issue tracker.
 - **Protected areas as a fact on the line** (see Context), with a link to the DAV's rock closures
   (<https://www.dav-felsinfo.de>). Potential lines stand on the Battert rocks today, without a word about it.
-- **The opened line in view on phones.** The panel covers it, also when it comes from a link. A line link without a map section
-  closes onto the whole of Germany.
-- **Errors a person can read**, with a retry: proxy down, no WebGL, a survey that does not answer.
 - **Paid proxy plan.** One line in Bavaria takes 74 to 138 requests, so about 700 to 1,400 opened lines use up the free day.
 - **Flag a line that runs in the ground.** "No-fall zones 108 m" of 112 m carries no mark, and "optimise" can end there.
 - **Explain the colours and the minimum score** where they are shown.

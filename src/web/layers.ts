@@ -4,6 +4,7 @@ import { blitGeoTiff } from '../shared/geotiff.js'
 import { latticeProjector, toUtm32, toWgs84 } from '../shared/geo.js'
 import { fetchCached, readCached, writeCached } from './tileCache.js'
 import { reachable } from './hosts.js'
+import { ServerError, ask } from './servers.js'
 
 /**
  * The two shapes a survey publishes a height model in: a coverage service asked for one window at a
@@ -15,7 +16,8 @@ export interface Layer {
 }
 
 /** Whether a failed fetch says "there is no such thing" rather than that something broke. */
-export const isAbsent = (e: unknown): boolean => /^Error: 40\d for /.test(String(e))
+export const isAbsent = (e: unknown): boolean =>
+  e instanceof ServerError && e.status !== null && e.status >= 400 && e.status < 410
 
 /** {@link fetchCached}, with null for a file that does not exist. */
 export const fetchIfThere = (url: string): Promise<ArrayBuffer | null> =>
@@ -30,7 +32,8 @@ export async function persistently<T>(job: () => Promise<T>, pauses = [1000, 400
     return await job()
   } catch (e) {
     const [pause, ...later] = pauses
-    if (!pause || /^Error: /.test(String(e))) throw e
+    const final = e instanceof ServerError ? e.status !== null : /^Error: /.test(String(e))
+    if (!pause || final) throw e
     await new Promise((resolve) => setTimeout(resolve, pause))
     return persistently(job, later)
   }
@@ -245,9 +248,12 @@ export function remoteImage(url: string, blockSize = 65_536): Promise<GeoTIFFIma
   if (!job) {
     job = (async () => {
       // Asked for one byte first, because the library does not say why a request failed.
-      const probe = await fetch(url, { headers: { Range: 'bytes=0-0' } })
-      if (probe.status === 404) return null
-      if (probe.status !== 206) throw new Error(`${probe.status} for ${url} (one byte)`)
+      const probe = await ask(url, { headers: { Range: 'bytes=0-0' } }).catch((e: unknown) => {
+        if (e instanceof ServerError && e.status === 404) return null
+        throw e
+      })
+      if (!probe) return null
+      if (probe.status !== 206) throw new ServerError(url, probe.status)
       const { fromUrl } = await import('geotiff')
       // Without a block size, which its types leave out, the library reads the file's index four bytes at a time.
       const options = { allowFullFile: false, blockSize }

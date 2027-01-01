@@ -15,7 +15,8 @@ import {
 } from './terrainMesh.js'
 import { buildingMesh, type BuildingCells } from './buildingMesh.js'
 import { decimal, t } from './i18n.js'
-import { failureText, report } from './report.js'
+import { Failure } from './buttons.js'
+import { report } from './report.js'
 import type { LatLon } from './planPoints.js'
 import type { NoFall, Scene3D } from './scene3d.js'
 import { drapeCells, type CellReader } from './cellSurface.js'
@@ -262,7 +263,7 @@ export function Terrain3D({
   /** Whether there is a scene on screen, which is long before its ground is `ready`. */
   const [drawn, setDrawn] = useState(false)
   const [state, setState] = useState<'loading' | 'ready' | 'rough' | 'failed'>('loading')
-  const [failed, setFailed] = useState<string | null>(null)
+  const [failed, setFailed] = useState<unknown>(null)
   const [measured, setMeasured] = useState(1)
   /** Windows arrived and asked for, so the wait has a length, and whether the rough ground is in. */
   const [fetching, setFetching] = useState<{ done: number; total: number; rough: boolean } | null>(null)
@@ -786,7 +787,7 @@ export function Terrain3D({
     build().catch((e: unknown) => {
       report('building the 3D view of this line', e)
       if (dropped) return
-      setFailed(failureText(e))
+      setFailed(e)
       setState('failed')
     })
 
@@ -897,7 +898,7 @@ export function Terrain3D({
       )}
       {state === 'failed' && (
         <div className="scenenote" data-corner="true" data-bad="true">
-          <span>{t('No measured ground for the 3D view —', 'Kein vermessenes Gelände für die 3D-Ansicht –')} {failed}</span>
+          <span>{t('No 3D view.', 'Keine 3D-Ansicht.')} <Failure error={failed} onRetry={() => setEpoch((n) => n + 1)} /></span>
         </div>
       )}
       {textured && <span className="scenecredit">{imageryShort()}</span>}

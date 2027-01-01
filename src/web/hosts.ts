@@ -37,7 +37,7 @@ export function reachable(url: string): string {
  * change to the routes can be tried before the worker is redeployed. In Node there is no CORS to
  * get around, so the pipeline and the tools ask the host itself.
  */
-const PROXY = 'https://highline-finder-proxy.erik-brendel.workers.dev'
+export const PROXY = 'https://highline-finder-proxy.erik-brendel.workers.dev'
 
 /** The OpenStreetMap blocks, which the same worker serves out of R2 -- in development too. */
 export const osmUrl = (path: string): string => `${PROXY}/osm/${path}`

@@ -1,4 +1,5 @@
 import { inflateSync } from 'fflate'
+import { ServerError, ask } from './servers.js'
 import { readCached, writeCached } from './tileCache.js'
 
 /**
@@ -22,8 +23,8 @@ const LOCAL_HEADER = 30
 const HEADER_SLACK = 1024
 
 async function range(url: string, spec: string): Promise<Response> {
-  const res = await fetch(url, { headers: { Range: `bytes=${spec}` } })
-  if (res.status !== 206) throw new Error(`${res.status} for ${url} (bytes ${spec})`)
+  const res = await ask(url, { headers: { Range: `bytes=${spec}` } })
+  if (res.status !== 206) throw new ServerError(url, res.status)
   return res
 }
 

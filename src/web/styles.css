@@ -706,6 +706,7 @@ header[data-measuring] .spacer { flex: none; }
 
 .caveat { font-size: 11px; line-height: 1.5; color: var(--muted); }
 .caveat summary { color: var(--warn-text); cursor: pointer; }
+.caveat p { margin: 4px 0; color: var(--bad-text); }
 
 .details {
   /* A card in the bottom-left rather than a full-width bar: the map's draggable anchor markers
@@ -1293,6 +1294,8 @@ header[data-measuring] .spacer { flex: none; }
 /* Narrow screens: the details card takes the width and the controls float over it. */
 @media (max-width: 720px) {
   .controls { width: min(288px, calc(100% - 20px)); }
+  /* An open line and its card leave room for the background slider alone. */
+  .mapwrap:has(.details) .controls > :not(.basemaps) { display: none; }
   /* Full width and no resizing: there is nothing to drag it into. */
   .details { width: calc(100% - 20px); max-height: 55%; }
   .details .grip { display: none; }
@@ -1477,7 +1480,7 @@ header[data-fit~='nologo'] .logo { display: none; }
 /* Why a chart is missing, in the space the chart would have taken. */
 .chartfail { display: flex; flex-direction: column; gap: 6px; max-width: 46ch; text-align: left; }
 .chartfail strong { color: var(--text); }
-.chartfail em { font-style: normal; opacity: 0.65; line-height: 1.45; }
+.again { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 
 /* The kept lines: a column beside the map, over it on a phone. */
 .layout { position: relative; }

@@ -12,6 +12,7 @@ import { t } from './i18n.js'
 import { report } from './report.js'
 import { surfaceAt, type CellReader } from './cellSurface.js'
 import { estimateCanopy } from './canopyMap.js'
+import { ServerError } from './servers.js'
 
 /**
  * Elevation on demand, for measuring user-placed lines.
@@ -78,6 +79,8 @@ interface Window {
   assumed: Grid
   /** Where the surface came from. See {@link Canopy}. */
   canopy: Canopy
+  /** What kept the surveys that should have the surface from sending it. */
+  refusals: unknown[]
 }
 
 /**
@@ -166,11 +169,11 @@ function facesFor(url: string): Promise<LevelFace[]> {
     // A tile with no buildings in it answers 404, and saying so for every empty field in
     // Brandenburg would drown out the failures worth seeing. The catch is that the service sends
     // its CORS header on a 200 and none at all on a 404, so the browser cannot read the status and
-    // the miss arrives as a bare `TypeError: Failed to fetch` -- which is also what a dropped
+    // the miss arrives as no answer at all -- which is also what a dropped
     // connection looks like. Both are "no roofs here, carry on", and neither is worth a toast on a
     // first visit. Anything that is not a fetch failure -- a corrupt zip, a GML this parser cannot
     // read -- is a real one and still says so.
-    if (!(e instanceof TypeError) && !/\b404\b/.test(String(e))) {
+    if (!(e instanceof ServerError && (e.status === null || e.status === 404))) {
       report(`loading the city model tile ${url}`, e)
     } else {
       console.warn(`[highline] no city model tile ${url}:`, e)
@@ -221,7 +224,8 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
 
   const mid = { e: e0 + WINDOW / 2, n: n0 + WINDOW / 2 }
   if (!inGermany(mid.e, mid.n)) throw new Error(t('no elevation source covers this ground', 'für dieses Gelände gibt es keine Höhendaten'))
-  const [, sources] = await Promise.all([loadGround(ground), readSurface(surface)])
+  const refusals: unknown[] = []
+  const [, sources] = await Promise.all([loadGround(ground), readSurface(surface, refusals)])
   const models = sources.flatMap((s) => s.cityModel ?? [])
   if (ground.data.every(Number.isNaN)) throw new Error(t(`no terrain in the window at ${e0},${n0}`, `keine Geländehöhen im Ausschnitt bei ${e0},${n0}`))
 
@@ -260,7 +264,7 @@ async function loadWindow(tx: number, ty: number): Promise<void> {
   } catch (e) {
     report(`rasterising buildings into the window at ${e0},${n0}`, e)
   }
-  loaded.set(keyOf(tx, ty), { ground, surface, roof, facade, assumed, canopy })
+  loaded.set(keyOf(tx, ty), { ground, surface, roof, facade, assumed, canopy, refusals })
 }
 
 /** Whether a line passes over or stands on a building whose height is a guess. */
@@ -321,6 +325,23 @@ export function canopyAlong(a: Pos, b: Pos, margin = WINDOW): Canopy {
   const kinds = new Set(windowsFor(a, b, margin).map(([tx, ty]) => loaded.get(keyOf(tx, ty))?.canopy))
   return kinds.has('none') ? 'none' : kinds.has('estimated') ? 'estimated' : 'measured'
 }
+
+/** The windows of a corridor where a survey failed and something worse stands in for its surface model. */
+const makeshift = (a: Pos, b: Pos, margin: number) =>
+  windowsFor(a, b, margin).filter(([tx, ty]) => {
+    const win = loaded.get(keyOf(tx, ty))
+    return win && win.canopy !== 'measured' && win.refusals.length > 0
+  })
+
+/** Why the surface model along a corridor is missing where its survey should have one, or null. */
+export function surfaceRefusal(a: Pos, b: Pos, margin = WINDOW): unknown {
+  const [at] = makeshift(a, b, margin)
+  return at ? loaded.get(keyOf(...at))!.refusals[0] : null
+}
+
+/** Asks those surveys again. What stands in for them stays until they answer. */
+export const rereadSurface = (a: Pos, b: Pos, margin = WINDOW): Promise<unknown> =>
+  Promise.all(makeshift(a, b, margin).map(ensureWindow))
 
 /**
  * Windows covering the corridor between two points, fattened by `margin` metres.

@@ -179,6 +179,14 @@ function ErrorReport({ caught, onDismiss }: { caught: Caught; onDismiss: (() => 
           <button onClick={() => location.reload()}>{t('reload', 'neu laden')}</button>
         )}
       </div>
+      {caught.error instanceof Error && caught.error.name === 'GPUInitializationError' && (
+        <p>
+          {t(
+            'The map needs WebGL2, which this browser does not offer. Often it is only switched off: turn on hardware acceleration in its settings, update it, or try another one.',
+            'Die Karte braucht WebGL2, das dieser Browser nicht anbietet. Oft ist es nur ausgeschaltet: Schalte in den Einstellungen die Hardwarebeschleunigung ein, aktualisiere ihn oder nimm einen anderen.',
+          )}
+        </p>
+      )}
       <pre>{text}</pre>
     </div>
   )

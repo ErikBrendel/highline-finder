@@ -1,3 +1,4 @@
+import type { Bbox } from './inView.js'
 import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap } from 'maplibre-gl'
@@ -172,6 +173,29 @@ function spotFading(screen: number) {
   }
 }
 
+export interface Focus {
+  bbox: Bbox
+  key: number
+  /** For a line that only has to be in sight: the share of the map, from below, that its card covers. */
+  covered?: number
+}
+
+/** The share of a phone's map the open line's card may cover, as in the stylesheet. */
+export const CARD_SHARE = 0.55
+/** What the background slider takes of a phone's map at the top, in pixels. */
+const SLIDER_ROOM = 70
+/** Below this many pixels a line is too small to count as in sight. */
+const IN_SIGHT = 30
+
+/** Whether these bounds can be made out in the part of the map above the card. */
+function inSight(m: maplibregl.Map, [south, west, north, east]: Bbox, covered: number): boolean {
+  const { clientWidth, clientHeight } = m.getCanvas()
+  const a = m.project([west, south])
+  const b = m.project([east, north])
+  const within = [a, b].every((p) => p.x > 0 && p.x < clientWidth && p.y > (covered && SLIDER_ROOM) && p.y < clientHeight * (1 - covered))
+  return within && a.dist(b) > IN_SIGHT
+}
+
 const mapScreen = (m: maplibregl.Map) => Math.min(m.getCanvas().clientWidth, m.getCanvas().clientHeight)
 
 /** Once a circle starts to fade, the lines inside it are what is clicked, not the circle. */
@@ -275,7 +299,7 @@ interface Props {
   /** A line is null where the circle round a spot was clicked, which opens the spot itself. */
   onOpenSaved: (spot: string, line: number | null) => void
   /** Where to fly to; a new key flies again. */
-  focus: { bbox: [number, number, number, number]; key: number } | null
+  focus: Focus | null
   onViewport: (bbox: [number, number, number, number], zoom: number) => void
 }
 
@@ -874,8 +898,11 @@ export function MapView({
     // The side panel may have opened in the same render, and the map only notices on its next
     // frame: fitted before that, the spot would land off to one side of what is left of it.
     m.resize()
+    const { covered } = focus
+    if (covered !== undefined && inSight(m, focus.bbox, covered)) return
     // A fifth of the map round the spot on every side, so its lines are seen with their surroundings.
-    const padding = mapScreen(m) / 5
+    const around = (mapScreen(m) / 5) * (1 - (covered ?? 0))
+    const padding = { top: around + (covered ? SLIDER_ROOM : 0), left: around, right: around, bottom: around + m.getCanvas().clientHeight * (covered ?? 0) }
     m.fitBounds([[west, south], [east, north]], { padding, maxZoom: 17, duration: 800 })
   }, [focus, ready])
 

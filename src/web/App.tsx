@@ -3,10 +3,10 @@ import type { Pos } from '../shared/grid.js'
 import type { Params } from '../shared/types.js'
 import { VIEWER_PROFILE, measuredHalfWidth, unpackProfile } from '../shared/profile.js'
 import { DEFAULT_PARAMS as params } from '../pipeline/params.js'
-import { FullViewButton } from './buttons.js'
+import { FullViewButton, Failure } from './buttons.js'
 import { heatOf, passes } from './heat.js'
 import { FilterChips, Layer, type ActiveFilter } from './LayerSwitch.js'
-import { MapView } from './MapView.js'
+import { CARD_SHARE, MapView, type Focus } from './MapView.js'
 import { LINES_FROM, MINE_COLOR, MIX_DEFAULT, MIX_MAX, PUBLIC_COLOR, basemapNames, scoreColor } from './mapStyle.js'
 import { NO_LINE, place, tooLong, type CustomPoints, type LatLon, type LineSpec } from './planPoints.js'
 import { useSpots } from './useSpots.js'
@@ -22,13 +22,13 @@ import { toUtm33 } from '../shared/geo.js'
 import { PLANNED_ID, planLine, type PlannedLine, type RigHeights } from '../shared/plan.js'
 import {
   DRAG_LOOKAHEAD, ensureTerrain, fetchingWindows, groundSampler, onBuilding, onWindowActivity,
-  roofs, assumedRoofAlong, canopyAlong, earthMovedAlong, surfaceSampler, type Canopy,
+  roofs, assumedRoofAlong, canopyAlong, earthMovedAlong, rereadSurface, surfaceRefusal, surfaceSampler, type Canopy,
 } from './terrain.js'
 import { stateInView } from './coverage.js'
 import { inGermany } from './ground.js'
 import { decimal, fixed, grouped, t } from './i18n.js'
 import { sourceFor } from './sources.js'
-import { coverAlong, coverFailed, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
+import { coverAlong, coverFailure, ensureCover, onCoverChange, roadsFor, water } from './landcover.js'
 
 import { Details } from './Details.js'
 import type { WingSample } from './ProfileChart.js'
@@ -41,7 +41,7 @@ import { useRemembered } from './remembered.js'
 import { watchLocation, type Fix } from './locate.js'
 import { PlaceSearch } from './PlaceSearch.js'
 import { touches, type Bbox } from './inView.js'
-import { failureText, report } from './report.js'
+import { report } from './report.js'
 import { FallDepthSlider } from './FallDepth.js'
 import { RangeSlider, Slider } from './Slider.js'
 import { landAround, mayCross } from './patch3d.js'
@@ -282,13 +282,27 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   const activeName = (single && spots.active ? single.name : spots.active?.name) ?? (spots.open.kind === 'found' ? spots.open.name : null)
   const ownName = activeName || null
   const [lit, setLit] = useState<Lit | null>(null)
-  const [focus, setFocus] = useState<{ bbox: [number, number, number, number]; key: number } | null>(null)
+  const [focus, setFocus] = useState<Focus | null>(null)
   const focusOn = (s: Spot) => {
     setFocus({ bbox: boxOf(s.lines.flatMap((l) => [l.a, l.b])), key: Date.now() })
   }
   useEffect(() => {
     if (sharedSpot && !initial.bbox && spots.spot) focusOn(spots.spot)
   }, [])
+  // The card covers the lower half of a phone's map, and with it, often enough, the line it is about.
+  const openedLine = line.a && line.b && JSON.stringify([
+    spots.open.kind,
+    'spot' in spots.open && spots.open.spot,
+    'line' in spots.open && spots.open.line,
+    spots.open.kind === 'found' && [line.a, line.b],
+  ])
+  const justArrived = useRef(true)
+  useEffect(() => {
+    const placeless = justArrived.current && !initial.bbox && !sharedSpot
+    justArrived.current = false
+    if (!line.a || !line.b || !open || !(phone || placeless)) return
+    setFocus({ bbox: boxOf([line.a, line.b]), key: Date.now(), covered: phone ? CARD_SHARE : 0 })
+  }, [openedLine])
   /** Which line of the open spot is the planner's, and so not drawn among the kept ones. */
   const openIndex = 'line' in spots.open ? spots.open.line : null
   /** Every kept line but the open one: the public spots', the saved ones', a shared spot's and the draft. */
@@ -411,7 +425,9 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
   // which is what makes the planned line re-measure against the roads it just learned of.
   const [coverVersion, setCoverVersion] = useState(0)
   /** Why the elevation for the planned line could not be had, or null while it can. */
-  const [terrainFailed, setTerrainFailed] = useState<string | null>(null)
+  const [terrainFailed, setTerrainFailed] = useState<unknown>(null)
+  /** Counted up to ask again for what the line on screen is missing. */
+  const [attempt, setAttempt] = useState(0)
   /** Whether the pointer is on the lines count, which is the cue to make them easy to spot. */
   const [emphasiseLines, setEmphasiseLines] = useState(false)
   /** The anchor the 3D view looks at. */
@@ -517,12 +533,12 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
       })
       .catch((e: unknown) => {
         report('fetching elevation for the planned line', e)
-        if (!stale) setTerrainFailed(failureText(e))
+        if (!stale) setTerrainFailed(e)
       })
     return () => {
       stale = true
     }
-  }, [customUtm])
+  }, [customUtm, attempt])
 
   /**
    * The layers a planned line is measured against, beyond the two elevation rasters.
@@ -537,8 +553,8 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     return { roofs, roads: customUtm ? roadsFor(customUtm.a, customUtm.b) : null, water }
   }, [customUtm, coverVersion])
 
-  const roadState: 'ok' | 'loading' | 'failed' =
-    !customUtm || scene.roads ? 'ok' : coverFailed(customUtm.a, customUtm.b) ? 'failed' : 'loading'
+  const roadFailure = customUtm && !scene.roads ? coverFailure(customUtm.a, customUtm.b) : null
+  const roadState = !customUtm || scene.roads ? 'ok' : roadFailure ? 'failed' : 'loading'
 
   /**
    * The planned line, measured by the same code the search uses.
@@ -920,7 +936,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
       } catch (e: unknown) {
         report('fetching elevation for the optimiser to walk over', e)
         if (stopped) return
-        setTerrainFailed(failureText(e))
+        setTerrainFailed(e)
         return endRun()
       }
       if (stopped) return
@@ -1022,6 +1038,19 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shownEnds, terrainVersion],
   )
+  const surfaceFailure = useMemo(
+    () => shownEnds && surfaceRefusal(shownEnds.a, shownEnds.b, measuredHalfWidth(selected!.length, params)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shownEnds, terrainVersion],
+  )
+  const retry = () => {
+    setTerrainFailed(null)
+    setAttempt((n) => n + 1)
+    if (!shownEnds) return
+    rereadSurface(shownEnds.a, shownEnds.b, measuredHalfWidth(selected!.length, params)).catch((e: unknown) =>
+      report('asking for the surface model again', e),
+    )
+  }
   const assumedRoof = useMemo(
     () => !!shownEnds && assumedRoofAlong(shownEnds.a, shownEnds.b),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1051,7 +1080,7 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
       )
     }, 300)
     return () => clearTimeout(timer)
-  }, [shownEnds])
+  }, [shownEnds, attempt])
 
   /**
    * Everything measured against roads and water is rebuilt whenever any of it lands.
@@ -1402,7 +1431,9 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
             </div>
           )}
           {nationwide.error !== null && (
-            <div className="togglenote">{t('potential lines', 'Potenzielle Lines')}: {failureText(nationwide.error)}</div>
+            <div className="togglenote">
+              <strong>{t('Potential lines did not load.', 'Potenzielle Lines nicht geladen.')}</strong> <Failure error={nationwide.error} onRetry={nationwide.retry} />
+            </div>
           )}
           {locateError && <div className="togglenote">{locateError}</div>}
 
@@ -1519,7 +1550,8 @@ export function App({ arrived }: { arrived: ExportFile | null }) {
               planned={planned}
               at={line.a && line.b ? { a: line.a, b: line.b } : null}
               tooLong={tooLong(line)}
-              failed={terrainFailed}
+              failures={{ terrain: terrainFailed, surface: surfaceFailure, roads: roadFailure }}
+              onRetry={retry}
               fetching={fetchingElevation}
               canopy={canopy}
               assumedRoof={assumedRoof}

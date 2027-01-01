@@ -45,8 +45,8 @@ interface Block {
 const held = new Map<string, Block>()
 const loading = new Map<string, Promise<void>>()
 const index = blockIndex('')
-/** Blocks that would not load, until a corridor asks for them again. */
-const failed = new Set<string>()
+/** Why blocks would not load, until a corridor asks for them again. */
+const failed = new Map<string, unknown>()
 
 /**
  * Ways already taken from some block, so one lying across a boundary is indexed once.
@@ -119,7 +119,7 @@ function load(key: string): Promise<void> {
     })
     .catch((e: unknown) => {
       report(`loading the OSM block ${key}`, e)
-      failed.add(key)
+      failed.set(key, e)
       loading.delete(key)
     })
     .finally(announce)
@@ -135,8 +135,8 @@ export async function ensureCover(a: Pos, b: Pos, margin?: number): Promise<bool
   return missing.length > 0
 }
 
-/** Whether anything this corridor needs was asked for and did not arrive. */
-export const coverFailed = (a: Pos, b: Pos) => keysFor(a, b).some((k) => failed.has(k))
+/** Why something this corridor needs did not arrive, or null. */
+export const coverFailure = (a: Pos, b: Pos): unknown => failed.get(keysFor(a, b).find((k) => failed.has(k)) ?? '') ?? null
 
 /**
  * The roads under a corridor, or null until every block it needs has arrived.
