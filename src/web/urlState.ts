@@ -211,7 +211,8 @@ export function toSearch(s: UrlState): string {
     const v = s.filters[field]
     if (v !== undefined) q.set(param, String(Math.round(v * 100) / 100))
   }
-  return q.toString()
+  // A comma needs no escaping in a query, and the link is easier to read without.
+  return q.toString().replaceAll('%2C', ',')
 }
 
 /** The value, or null when it is exactly the default -- which is what keeps it out of the URL. */

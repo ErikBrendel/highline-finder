@@ -26,6 +26,7 @@ const everything: UrlState = {
 describe('url state', () => {
   it('round-trips everything it carries', () => {
     expect(parseUrl(toSearch(everything))).toEqual(everything)
+    expect(toSearch(everything)).not.toContain('%2C')
   })
 
   it('carries nothing when there is nothing to carry', () => {
